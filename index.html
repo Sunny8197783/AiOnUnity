@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>경보 이전 — Before the Siren</title>
+<meta name="description" content="가상 동네 연무동에서 정민이 되어 사흘의 준비, 정전과 공습경보, 대피소 생활, 공식 대피까지 겪는 이야기 중심 민방위 대비 게임. 게임개발실습 기말 프로젝트 · 팀 HWH.">
+<meta property="og:title" content="경보 이전 — Before the Siren">
+<meta property="og:description" content="정보를 확인하고, 상황에 맞게 판단하고, 이웃과 함께 버티는 법을 플레이로 익히는 민방위 대비 게임">
+<meta property="og:image" content="assets/title.jpg">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --bg:#0b0f17; --bg2:#111725; --card:#151c2c; --line:#26304a;
+  --ink:#eef2f8; --ink2:#aab4c8; --ink3:#7a859c;
+  --siren:#ffb020; --siren2:#ff7a1a; --calm:#5fb3ff;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Pretendard Variable",Pretendard,"Noto Sans KR",system-ui,sans-serif;line-height:1.65;word-break:keep-all;-webkit-font-smoothing:antialiased}
+img,video{max-width:100%;display:block}
+a{color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+@media (max-width:600px){.wrap{padding:0 16px}}
+
+/* nav */
+nav{position:sticky;top:0;z-index:10;background:rgba(11,15,23,.82);backdrop-filter:blur(10px);border-bottom:1px solid rgba(38,48,74,.6)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:56px;gap:16px}
+.brand{font-weight:800;letter-spacing:-.02em;text-decoration:none;display:flex;align-items:center;gap:10px}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--siren);box-shadow:0 0 0 0 rgba(255,176,32,.6);animation:pulse 2.4s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,176,32,.55)}70%{box-shadow:0 0 0 12px rgba(255,176,32,0)}100%{box-shadow:0 0 0 0 rgba(255,176,32,0)}}
+nav .links{display:flex;gap:22px;font-size:14px;color:var(--ink2)}
+nav .links a{text-decoration:none}
+nav .links a:hover{color:var(--ink)}
+@media (max-width:760px){nav .links{display:none}}
+.navbtn{font-size:14px;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:999px;background:var(--siren);color:#1a1200;white-space:nowrap}
+
+/* hero */
+.hero{position:relative;min-height:min(88vh,760px);display:flex;align-items:flex-end;overflow:hidden}
+.hero .bg{position:absolute;inset:0;background:url(assets/title.jpg) center/cover no-repeat;transform:scale(1.06);animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{to{transform:scale(1.0) translateY(-1.5%)}}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,15,23,.15) 0%,rgba(11,15,23,.55) 45%,var(--bg) 100%),linear-gradient(90deg,rgba(11,15,23,.85) 0%,rgba(11,15,23,.1) 70%)}
+.hero .wrap{position:relative;z-index:1;padding-bottom:72px;padding-top:120px}
+.kicker{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--siren);border:1px solid rgba(255,176,32,.45);padding:5px 12px;border-radius:999px;background:rgba(255,176,32,.08)}
+h1{font-size:clamp(48px,9vw,104px);line-height:1.02;margin:18px 0 6px;letter-spacing:-.045em;font-weight:900}
+.en{font-size:clamp(16px,2.2vw,22px);color:var(--ink2);letter-spacing:.18em;text-transform:uppercase;font-weight:600}
+.lead{max-width:640px;font-size:clamp(16px,1.9vw,19px);color:#d9e0ec;margin:22px 0 30px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;border-radius:12px;padding:15px 22px;font-size:17px;transition:transform .15s ease,box-shadow .15s ease}
+.btn:hover{transform:translateY(-2px)}
+.btn.primary{background:linear-gradient(135deg,var(--siren),var(--siren2));color:#1a1000;box-shadow:0 10px 30px rgba(255,140,30,.28)}
+.btn.ghost{border:1px solid var(--line);background:rgba(21,28,44,.7);color:var(--ink)}
+.btn small{font-weight:600;opacity:.75;font-size:13px}
+.meta{margin-top:16px;font-size:13px;color:var(--ink3)}
+
+section{padding:88px 0}
+section.alt{background:var(--bg2)}
+.eyebrow{color:var(--siren);font-weight:800;font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 10px}
+h2{font-size:clamp(28px,4vw,42px);line-height:1.2;margin:0 0 14px;letter-spacing:-.03em}
+.sub{color:var(--ink2);max-width:720px;margin:0 0 40px;font-size:17px}
+
+/* trailer */
+.trailer{border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#000;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.trailer video{width:100%;aspect-ratio:16/9;object-fit:cover}
+
+/* pillars */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@media (max-width:820px){.grid3{grid-template-columns:1fr}}
+.pillar{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:26px}
+.pillar b{display:block;font-size:20px;margin-bottom:6px}
+.pillar p{margin:0;color:var(--ink2)}
+.pillar .n{font-size:13px;color:var(--siren);font-weight:800;letter-spacing:.08em}
+
+/* story */
+.story{display:grid;gap:10px}
+.ch{display:grid;grid-template-columns:150px 1fr;gap:20px;align-items:baseline;padding:18px 22px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.ch .t{font-weight:800;color:var(--siren)}
+.ch .t span{display:block;color:var(--ink);font-size:18px}
+.ch p{margin:0;color:var(--ink2)}
+@media (max-width:600px){.ch{grid-template-columns:1fr;gap:4px}}
+
+/* features */
+.feat{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+@media (max-width:760px){.feat{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}
+.card .img{aspect-ratio:16/9;overflow:hidden;background:#0a0d14}
+.card .img img{width:100%;height:100%;object-fit:cover;transition:transform .6s ease}
+.card:hover .img img{transform:scale(1.04)}
+.card .tx{padding:18px 20px 20px}
+.card b{font-size:18px;display:block;margin-bottom:4px}
+.card p{margin:0;color:var(--ink2);font-size:15px}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--calm);background:rgba(95,179,255,.1);border:1px solid rgba(95,179,255,.3);border-radius:999px;padding:2px 9px;margin-bottom:8px}
+
+/* endings */
+.endings{display:grid;grid-template-columns:1.1fr .9fr;gap:28px;align-items:center}
+@media (max-width:820px){.endings{grid-template-columns:1fr}}
+.big{font-size:clamp(72px,12vw,140px);font-weight:900;line-height:1;letter-spacing:-.05em;background:linear-gradient(135deg,var(--siren),var(--siren2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chips span{font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink2)}
+
+/* learning list */
+.list{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:0;padding:0;list-style:none}
+@media (max-width:700px){.list{grid-template-columns:1fr}}
+.list li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.list li b{display:block}
+.list li span{color:var(--ink2);font-size:15px}
+
+/* download */
+.dl{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media (max-width:820px){.dl{grid-template-columns:1fr}}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:26px}
+.box h3{margin:0 0 14px;font-size:20px}
+.box ol,.box ul{margin:0;padding-left:20px;color:var(--ink2)}
+.box li{margin:6px 0}
+.box code{background:#0b1120;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px;color:var(--ink);word-break:break-all}
+.note{margin-top:14px;font-size:14px;color:var(--ink3)}
+.dlrow{margin-top:26px;display:flex;flex-wrap:wrap;gap:12px}
+
+footer{border-top:1px solid var(--line);padding:36px 0 48px;color:var(--ink3);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+footer a{color:var(--ink2)}
+
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){
+  .reveal{opacity:1;transform:none;transition:none}
+  .hero .bg,.brand i{animation:none}
+  html{scroll-behavior:auto}
+}
+:focus-visible{outline:3px solid var(--calm);outline-offset:3px;border-radius:6px}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><i></i>경보 이전</a>
+    <div class="links">
+      <a href="#about">게임 소개</a>
+      <a href="#story">이야기</a>
+      <a href="#features">핵심 기능</a>
+      <a href="#endings">엔딩</a>
+      <a href="#download">설치</a>
+    </div>
+    <a class="navbtn" href="https://github.com/Sunny8197783/AiOnUnity/releases/latest/download/BeforeTheSiren-Windows-x64.zip">다운로드</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="bg" role="img" aria-label="경보 이전 타이틀 화면"></div>
+  <div class="wrap">
+    <span class="kicker">게임개발실습 기말 프로젝트 · 팀 HWH</span>
+    <h1>경보 이전</h1>
+    <div class="en">Before the Siren</div>
+    <p class="lead">가상 동네 연무동에서 ‘정민’이 되어 사흘의 준비, 정전과 공습경보, 대피소 생활, 공식 대피까지 겪습니다. 사재기가 아니라 <b>정보를 확인하고, 상황에 맞게 판단하고, 이웃과 함께 버티는</b> 법을 플레이로 익히는 민방위 대비 게임입니다.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/Sunny8197783/AiOnUnity/releases/latest/download/BeforeTheSiren-Windows-x64.zip">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
+        Windows용 다운로드 <small>약 360MB</small>
+      </a>
+      <a class="btn ghost" href="https://github.com/Sunny8197783/AiOnUnity">GitHub 저장소</a>
+    </div>
+    <div class="meta">v0.1.0 · Windows 10/11 64비트 · 무료 · 화면에 적이나 폭력, 부상 장면은 나오지 않습니다</div>
+  </div>
+</header>
+
+<section id="trailer">
+  <div class="wrap reveal">
+    <p class="eyebrow">플레이 영상</p>
+    <h2>먼저 짧게 보세요</h2>
+    <div class="trailer">
+      <video src="assets/demo.mp4" poster="assets/demo_poster.jpg" controls muted playsinline preload="metadata"></video>
+    </div>
+  </div>
+</section>
+
+<section id="about" class="alt">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow">게임 소개</p>
+      <h2>직접 겪어 보는 민방위</h2>
+      <p class="sub">경보가 울린 뒤에 할 수 있는 일은, 경보가 울리기 전에 무엇을 해 두었는지에 달려 있습니다. 동네·인물·회사·재난문자·방송은 모두 가상이고, 안전 문장은 공식 출처를 따릅니다.</p>
+    </div>
+    <div class="grid3">
+      <div class="pillar reveal"><span class="n">01</span><b>정보 확인</b><p>확인된 사실, 추정, 소문을 나누고 공식 출처로 확인합니다.</p></div>
+      <div class="pillar reveal"><span class="n">02</span><b>상황 판단</b><p>조건이 바뀌면 답도 바뀝니다. 남을지 떠날지, 무엇을 챙길지 고릅니다.</p></div>
+      <div class="pillar reveal"><span class="n">03</span><b>이웃과 함께</b><p>304호 어르신을 챙기고, 대피소에서 서로 도우며 버팁니다.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="story">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow">이야기 구성</p>
+      <h2>준비에서 공식 대피까지</h2>
+      <p class="sub">프롤로그와 다섯 장, 그리고 갈래마다 다른 엔딩으로 이어집니다.</p>
+    </div>
+    <div class="story">
+      <div class="ch reveal"><div class="t">프롤로그<span>평소와 다른 화요일</span></div><p>확인된 사실, 추정, 소문을 나눕니다.</p></div>
+      <div class="ch reveal"><div class="t">1장<span>준비</span></div><p>여섯 칸의 시간으로 무엇을 준비할지 정합니다. 비상 가방도 직접 꾸립니다.</p></div>
+      <div class="ch reveal"><div class="t">2장<span>정전과 경보</span></div><p>불이 꺼지고 경보가 울립니다. 대피소 심폐소생술, 304호 어르신의 시점.</p></div>
+      <div class="ch reveal"><div class="t">3장<span>버티기</span></div><p>정전과 단수, 복도 화재 앞 “살펴서 대피”, 3D 소화기, 산에서 내려온 사람들.</p></div>
+      <div class="ch reveal"><div class="t">4장<span>남을까, 떠날까</span></div><p>조건이 바뀌면 답도 바뀝니다. 임시 거처의 하루.</p></div>
+      <div class="ch reveal"><div class="t">5장<span>공식 대피</span></div><p>가방 하나와 새로운 길.</p></div>
+      <div class="ch reveal"><div class="t">엔딩<span>생존 기록</span></div><p>갈래마다 다른 엔딩 시네마틱, 13가지 결말, 학습 리포트.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="features" class="alt">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow">핵심 기능</p>
+      <h2>읽는 대신, 손으로 해 봅니다</h2>
+      <p class="sub">안전 수칙을 글로 외우는 대신 장면 속에서 직접 해 보고, 끝나면 무엇을 잘했는지 돌아봅니다.</p>
+    </div>
+    <div class="feat">
+      <div class="card reveal"><div class="img"><img src="assets/rumor.jpg" alt="소문 해부 화면" loading="lazy"></div><div class="tx"><span class="tag">판단</span><b>소문 해부</b><p>확인된 사실, 추정, 소문을 나누고 공식 출처로 확인해 정정합니다.</p></div></div>
+      <div class="card reveal"><div class="img"><img src="assets/cpr_compress.jpg" alt="대피소 심폐소생술 화면" loading="lazy"></div><div class="tx"><span class="tag">미니게임</span><b>대피소 심폐소생술</b><p>특정인을 지목해 119·AED를 요청하고, 분당 100~120회 박자에 맞춰 압박하고, 지치기 전에 교대합니다.</p></div></div>
+      <div class="card reveal"><div class="img"><img src="assets/extinguisher.jpg" alt="소화기 사용 화면" loading="lazy"></div><div class="tx"><span class="tag">미니게임</span><b>3D 소화기</b><p>작은 불은 직접 끄고, 커지면 알리고 대피합니다.</p></div></div>
+      <div class="card reveal"><div class="img"><img src="assets/clue_check.jpg" alt="문 손잡이 확인 화면" loading="lazy"></div><div class="tx"><span class="tag">미니게임</span><b>문 열기 전 확인</b><p>복도 화재 앞에서 문을 열기 전에 손잡이부터 살핍니다.</p></div></div>
+      <div class="card reveal"><div class="img"><img src="assets/report119.jpg" alt="119 신고 화면" loading="lazy"></div><div class="tx"><span class="tag">미니게임</span><b>119 신고</b><p>어디서, 무슨 일인지 또박또박 알립니다.</p></div></div>
+      <div class="card reveal"><div class="img"><img src="assets/elder_pov.jpg" alt="304호 어르신 시점 화면" loading="lazy"></div><div class="tx"><span class="tag">다른 사람의 시선</span><b>304호 어르신 시점</b><p>같은 경보를 어르신이 되어 다시 겪으며, 무엇이 들리고 어떤 도움이 필요한지 체감합니다.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="endings">
+  <div class="wrap endings">
+    <div class="reveal">
+      <p class="eyebrow">엔딩</p>
+      <h2>연무동의 열세 가지 끝</h2>
+      <p class="sub" style="margin-bottom:0">마지막 날의 길과 그동안 한 일이 결말을 정합니다. 이웃을 도운 일이 쌓이면 동네가 달라집니다. 끝에는 엔딩 문서와 학습 리포트로 내 선택이 무엇을 바꿨는지 돌아봅니다.</p>
+      <div class="chips"><span>버스</span><span>걸어서</span><span>서연과 함께</span><span>남기</span><span>자원봉사</span><span>공동 부엌</span><span>다시 문을 연 가게</span><span>돌봄 순번표</span></div>
+    </div>
+    <div class="reveal" style="text-align:center">
+      <div class="big">13</div>
+      <div style="color:var(--ink2);margin-top:8px">가지 결말 · 엔딩 시네마틱 6종</div>
+    </div>
+  </div>
+</section>
+
+<section id="learning" class="alt">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow">배움과 접근성</p>
+      <h2>누구나, 수업 한 시간 안에도</h2>
+      <p class="sub">플레이 전후의 변화를 확인하고, 수업과 심사에서 필요한 장면으로 바로 갈 수 있습니다.</p>
+    </div>
+    <ul class="list">
+      <li class="reveal"><b>사전·사후 퀴즈와 학습 리포트</b><span>플레이 전후로 무엇이 달라졌는지 확인합니다.</span></li>
+      <li class="reveal"><b>교사용 30분 모드</b><span>수업 한 차시에 맞춘 경로입니다.</span></li>
+      <li class="reveal"><b>장면 바로가기</b><span>대표 장면 12개를 처음부터 하지 않고 바로 시작합니다.</span></li>
+      <li class="reveal"><b>쉬운 한국어 · 저시력 · 화면 밝기</b><span>읽기 쉬운 문장과 보기 편한 화면을 고를 수 있습니다.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow">설치</p>
+      <h2>받아서 바로 실행</h2>
+    </div>
+    <div class="dl">
+      <div class="box reveal">
+        <h3>실행 방법</h3>
+        <ol>
+          <li><code>BeforeTheSiren-Windows-x64.zip</code>(약 360MB)을 받습니다.</li>
+          <li>압축을 풀고 <code>AiOn.exe</code>를 실행합니다.</li>
+          <li>“Windows의 PC 보호” 창이 뜨면 <b>추가 정보 → 실행</b>을 누릅니다.</li>
+        </ol>
+        <p class="note">코드 서명을 하지 않은 학생 프로젝트라서 Windows가 안내 창을 띄웁니다.</p>
+      </div>
+      <div class="box reveal">
+        <h3>권장 환경</h3>
+        <ul>
+          <li>Windows 10/11 64비트</li>
+          <li>DirectX 12를 지원하는 그래픽카드</li>
+          <li>메모리 8GB 이상, 저장 공간 약 1.5GB</li>
+          <li>키보드와 마우스</li>
+        </ul>
+        <p class="note">4K 이상 화면에서는 3D 장면을 1440p 수준으로 그린 뒤 키워서 더 가볍게 돌아갑니다.</p>
+      </div>
+    </div>
+    <div class="dlrow reveal">
+      <a class="btn primary" href="https://github.com/Sunny8197783/AiOnUnity/releases/latest/download/BeforeTheSiren-Windows-x64.zip">Windows용 다운로드 <small>v0.1.0</small></a>
+      <a class="btn ghost" href="https://github.com/Sunny8197783/AiOnUnity/releases">모든 릴리스 보기</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>경보 이전 (Before the Siren) · 게임개발실습 기말 프로젝트 · 팀 HWH · Unity 6.3 URP</div>
+    <div><a href="https://github.com/Sunny8197783/AiOnUnity/blob/main/Assets/_AiOn/ThirdParty/THIRD_PARTY.md">외부 에셋과 라이선스</a> · <a href="https://github.com/Sunny8197783/AiOnUnity">GitHub</a></div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var els=document.querySelectorAll('.reveal');
+  if(!('IntersectionObserver' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches){els.forEach(function(e){e.classList.add('in')});return;}
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}})},{rootMargin:'0px 0px -8% 0px'});
+  els.forEach(function(e){io.observe(e)});
+})();
+</script>
+</body>
+</html>
