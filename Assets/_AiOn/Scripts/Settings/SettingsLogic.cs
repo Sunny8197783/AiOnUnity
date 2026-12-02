@@ -77,6 +77,25 @@ namespace AiOn.Settings
             }
         }
 
+        /// <summary>The most pixels the 3D view is drawn at: 2560×1440 (see <see cref="ScreenRenderScale"/>).</summary>
+        public const double MaxWorldPixels = 2560.0 * 1440.0;
+
+        /// <summary>Screens up to this much over <see cref="MaxWorldPixels"/> (2560×1600 laptops, 3440×1440) keep the tier's scale.</summary>
+        public const double ScreenSlack = 1.4;
+
+        /// <summary>
+        /// The render scale for a tier on a screen of this size (pure; tested). Full screen is the screen's own resolution,
+        /// so a 4K display drew 2.25× the pixels of 1440p (SSAO, SMAA, bloom and depth of field all at full size) for little
+        /// visible gain: a screen well over 1440p draws the 3D view at about 1440p worth of pixels and scales it up, never
+        /// below 0.5. The UI is not scaled and stays sharp. 1080p, 1440p and 2560×1600 keep the tier's own scale.
+        /// </summary>
+        public static float ScreenRenderScale(float tierScale, int width, int height)
+        {
+            double px = (double)Math.Max(1, width) * Math.Max(1, height);
+            if (px <= MaxWorldPixels * ScreenSlack) return tierScale;
+            return (float)Math.Max(0.5, Math.Min(tierScale, Math.Sqrt(MaxWorldPixels / px)));
+        }
+
         // pr scale, sun shadow (0 = none), shadow map sizes, smaa and flash, as quality.js PROFILES gives them up.
         public static Knobs KnobsOf(string tier) => Norm(tier, "high") switch
         {

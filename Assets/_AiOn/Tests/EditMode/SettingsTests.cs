@@ -70,6 +70,21 @@ namespace AiOn.Tests
             }
         }
 
+        [Test]
+        public void BigScreensDrawTheWorldAtAbout1440p()
+        {
+            Assert.AreEqual(1f, QualityTiers.ScreenRenderScale(1f, 1920, 1080), "1080p keeps the tier's scale");
+            Assert.AreEqual(1f, QualityTiers.ScreenRenderScale(1f, 2560, 1440), "1440p too");
+            Assert.AreEqual(1f, QualityTiers.ScreenRenderScale(1f, 2560, 1600), "a 2560x1600 laptop too");
+            Assert.AreEqual(1f, QualityTiers.ScreenRenderScale(1f, 3440, 1440), "an ultrawide too");
+            Assert.AreEqual(0.75f, QualityTiers.ScreenRenderScale(0.75f, 1920, 1080), "the tier's own scale stands");
+            float uhd = QualityTiers.ScreenRenderScale(1f, 3840, 2160);
+            Assert.AreEqual(2f / 3f, uhd, 1e-4, "4K draws 2560x1440 worth");
+            Assert.AreEqual(uhd, QualityTiers.ScreenRenderScale(0.75f, 3840, 2160), 1e-4, "never above the screen cap");
+            Assert.AreEqual(0.5f, QualityTiers.ScreenRenderScale(1f, 7680, 4320), "never below 0.5");
+            Assert.AreEqual(1f, QualityTiers.ScreenRenderScale(1f, 0, 0), "no screen yet: unchanged");
+        }
+
         // ------------------------------------------------------------------ governor
 
         static int Run(FrameGovernor g, double fps, double seconds, bool busy = false, bool floor = false)

@@ -118,8 +118,10 @@ namespace AiOn.Settings
 
         static UniversalRenderPipelineAsset s_asset;
         static float s_rs0, s_sd0; static int s_cc0, s_ms0, s_ls0, s_po0;
+        int _screenW, _screenH;
 
-        /// <summary>Applies a tier at once: crowd rows, the URP asset knobs, the camera's anti-aliasing, flashlight shadows.</summary>
+        /// <summary>Applies a tier at once: crowd rows, the URP asset knobs (render scale also by the screen's size), the
+        /// camera's anti-aliasing, flashlight shadows.</summary>
         public void SetTier(string tier)
         {
             Tier = QualityTiers.Norm(tier, "high");
@@ -135,7 +137,8 @@ namespace AiOn.Settings
                     s_rs0 = asset.renderScale; s_sd0 = asset.shadowDistance; s_cc0 = asset.shadowCascadeCount;
                     s_ms0 = asset.mainLightShadowmapResolution; s_ls0 = asset.additionalLightsShadowmapResolution; s_po0 = asset.maxAdditionalLightsCount;
                 }
-                asset.renderScale = k.RenderScale;
+                asset.renderScale = QualityTiers.ScreenRenderScale(k.RenderScale, Screen.width, Screen.height);
+                _screenW = Screen.width; _screenH = Screen.height;
                 asset.shadowDistance = k.ShadowDistance;
                 asset.shadowCascadeCount = k.Cascades;
                 asset.mainLightShadowmapResolution = k.MainShadowMap;
@@ -160,6 +163,15 @@ namespace AiOn.Settings
             _gov.Hold(4);
         }
 
+        /// <summary>The window changed size (full screen, a resize): the 3D view's scale follows the screen.</summary>
+        void FollowScreen()
+        {
+            if (Screen.width == _screenW && Screen.height == _screenH) return;
+            _screenW = Screen.width; _screenH = Screen.height;
+            var asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (asset && asset == s_asset) asset.renderScale = QualityTiers.ScreenRenderScale(QualityTiers.KnobsOf(Tier).RenderScale, _screenW, _screenH);
+        }
+
         static void RestoreAsset()
         {
             if (!s_asset) return;
@@ -172,7 +184,9 @@ namespace AiOn.Settings
         // lowest tier, never while no level is up, the window is in the background or a cutscene camera plays.
         void Update()
         {
-            if (Tier == null || (Application.isEditor && !GovernInEditor)) return;
+            if (Tier == null) return;
+            FollowScreen();
+            if (Application.isEditor && !GovernInEditor) return;
             var rig = _host ? _host.cameraRig : null;
             bool busy = !Application.isFocused || (_host && (_host.LevelId == null || _host.Loading)) || (rig && rig.overrideActive);
             if (!_gov.Sample(Time.unscaledDeltaTime, busy, QualityTiers.Rank(Tier) == 0)) return;
