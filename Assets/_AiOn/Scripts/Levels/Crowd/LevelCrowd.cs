@@ -84,6 +84,7 @@ namespace AiOn.Levels.Crowd
         public bool Apply(string key, JToken value)
         {
             if (_logic == null || !_logic.Apply(key, value)) return false;
+            _view.Moved(); // bodies may have jumped (a new mode, closures): look for twins again on the next sync
             SyncNpcs();
             if (_street) _street.OnState();
             return true;

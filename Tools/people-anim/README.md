@@ -24,6 +24,36 @@ The Python tools need Pillow and numpy; run them with `python -I`.
 | `glb_rig.py` | Reads a baked game person (`Art/People/person-*.glb`) and reports its skeleton. | `blender ... glb_rig.py -- <in.glb> <out.fbx> <out.json>` |
 | `game_clips.py` | `Anim/game_{male,female,elder}.fbx`: the game's own takes (floor sit, stairs, cover, one-shots) for retargeting. | `blender ... game_clips.py -- <person.glb> <out.fbx> <report.json> <take,take,...>` |
 
+| `outfits.py` | `<prefix>_body_o1_color.jpg`, `_o2_...`: two colourways of a crowd avatar's clothes, and with `--hair-dark F` `<prefix>_head_hd_color.jpg` (the hair painted on the scalp multiplied by F, sRGB). Skin is kept by colour against the avatar's own face (cheek and forehead samples of the head map); garments are k-means clusters of a blurred Lab image, merged when they are one dye (lit/shaded halves, stone-washed denim), each recoloured from a palette of muted everyday colours of the same lightness class (dark clothes stay dark, so the shoes in the dark cluster stay plausible), folds kept as luminance relative to the garment's mean; no two garments of one colourway, and no garment in two colourways, get close colours. A colourway whose mean ΔE over the clothing (`distinctness`) is under `MIN_DISTINCT` (10) from the own clothes or an earlier colourway is tried again with other picks, then with the wider palettes (a black suit may become navy, slate or olive, a white shirt dusty blue, camel or taupe), so the casting's "other outfit" never reads as a twin; the log prints each colourway's ΔE. `--uv` restricts it to the UV islands and regrows the fill around them (otherwise the fill joins a garment and tints the seams). Deterministic (seeded by prefix). `--sheet` writes a review strip (original, skin mask, colourways, labels). | `python -I outfits.py <Textures> <prefix> [--n 2] [--uv <prefix>_body_uv.npy] [--hair-dark F] [--sheet out.png]` |
+| `uv_islands.py` | `<slot>_uv.npy`: the UV triangles of each material slot of a model, for `outfits.py --uv`. | `blender ... uv_islands.py -- <Model/Avatar.fbx> <out dir>` |
+| `crowd_lineup.py` | A review sheet: each crowd avatar in its own clothes, its colourways and its dark-hair variant, front view, same light. Look at it before committing outfit maps. | `blender ... crowd_lineup.py -- <spec.json> <out.png>` |
+
 After the files are replaced, use **AiOn → People → Import Person Clips**, then **AiOn → Build People**.
 Build People also solves the arm poses (cart, sitKnees, sitBack), builds the controllers (hero and crowd versions),
 measures each prefab's gait scale, and writes the prefabs.
+
+## Crowd wave 2 (crowd7..crowd20) and the casting
+
+The crowd had six avatars picked by `seed % 6`, and the cutscenes' extras all fell back to the first one, so the same face
+showed everywhere. Fourteen more Rocketbox adults were added (`RocketboxCast.ExtraCrowd`) and every crowd avatar got two
+colourways; `People/CrowdCasting.cs` casts each extra so no two bodies within 12 m wear the same avatar + outfit and the
+extras of one cutscene shot never share a face (heroes are never in the pool). The library's East Asian avatars were all
+cast already, so the new ones are dark-haired, plainly dressed adults seen from a distance (no uniforms, religious dress,
+swimwear or printed jerseys; Gardener_Male_01 was tried and dropped for his work gloves).
+
+Steps that made them (repeat to rebuild; raw downloads stay outside the repository):
+
+1. Download `<Avatar>_facial.fbx` and `Textures/*.tga` (not `*_wrinkle*`, not Male_Adult_02's `m003_head_normal - wr.tga`,
+   which `prep_textures.py` would take for a colour map) from the commit above, `raw.githubusercontent.com` (these files
+   are plain git objects, not LFS).
+2. `fix_model.py <in> <out> --no-shapes` for each, then `prep_textures.py <raw Avatars root> <out root> <Avatar ...>`.
+   Heights in `RocketboxCast` are the `dims` z that `fix_model.py` prints. The older adults (Male_Adult_14,
+   Business_Male_07, Business_Female_02) use `OlderMaleScale` / `OlderFemaleScale`.
+3. `uv_islands.py` on each crowd model, then `outfits.py <Textures> <prefix> --uv <prefix>_body_uv.npy` for all 20 crowd
+   avatars, adding `--hair-dark F` where `RocketboxCast` has `DarkHair` F (F = about 17 / the hair cards' mean luma,
+   so the hair lands near the heroes' dark brown). Business_Female_02's blonde-grey hair is too close to skin for the scalp
+   mask, so she keeps it (an older woman greying).
+4. `crowd_lineup.py` review sheet; reject anything blotchy.
+5. In Unity: **AiOn → People → Import Rocketbox**, **AiOn → Build People** (prefabs, then
+   `Resources/People/CrowdWardrobe.asset` with the colourway and dark-hair materials; **AiOn → People → Build Crowd
+   Wardrobe** re-runs only that part).

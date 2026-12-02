@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using AiOn.Levels.Crowd;
+using AiOn.Levels.Vehicles;
 using AiOn.Story;
 using UnityEngine;
 
@@ -36,7 +37,17 @@ namespace AiOn.Levels.Town
         bool _gridLost;
         string _env; // the env name of the last Tick (the crowd frame's)
 
-        sealed class CarView { public TrafficCar Car; public GameObject Go; public Collider Col; public GameObject Beam; public bool On = true, Beamed; }
+        sealed class CarView
+        {
+            public TrafficCar Car; public GameObject Go; public Collider Col; public GameObject Beam; public bool On = true, Beamed;
+            /// <summary>The realistic prefab driving this car (null: the original's baked template parts).</summary>
+            public VehicleRig Rig; public double LastU = double.NaN, LastV; public bool Brake;
+        }
+        readonly List<VehicleRig> _idling = new();
+        /// <summary>Moving cars drawn by the realistic prefabs (0 when the prefabs are not built).</summary>
+        public int RealisticCars { get; private set; }
+        /// <summary>Parked cars swapped for realistic prefabs.</summary>
+        public int ParkedRealistic { get; private set; }
         readonly List<CarView> _cars = new();
         readonly List<Object> _made = new();
         Material _lampMoving;
@@ -75,6 +86,7 @@ namespace AiOn.Levels.Town
             var all = root ? root.GetComponentsInChildren<Transform>(true) : new Transform[0];
             // Each part on its own: a cosmetic failure must not abort the crowd or the level load.
             Safe(() => s.BuildTraffic(all));
+            Safe(() => s.BuildStreetVehicles(all));
             Safe(() => s.BuildSignals(all));
             Safe(() => s.BuildClosures(all));
             Safe(() => s.BuildStateSolids(root, layout));
@@ -208,6 +220,10 @@ namespace AiOn.Levels.Town
             var bodyColor = new Dictionary<string, Material>();
             var lampSrc = baked.Find(b => b.Part == "lamp");
             if (lampSrc != null) _lampMoving = Copy(lampSrc.Mr.sharedMaterial);
+            // realistic prefabs (Resources/Vehicles): every baked car is replaced; the baked meshes stay as the fallback
+            bool real = VehicleLibrary.Has("Sedan");
+            var measured = new Dictionary<string, (int body, int glass)>();
+            var idle = new List<(string type, ParkedPose pose)>();
             foreach (var type in new[] { "sedan", "suv", "truck" })
             {
                 var body = baked.Find(b => b.Type == type && b.Part == "body");
@@ -229,6 +245,15 @@ namespace AiOn.Levels.Town
                     lanes[b] = TownTraffic.LaneOf(along[b], c.x, -c.z);
                     if (lanes[b] >= 0) { found.Add((type, c.x, -c.z, along[b])); if (tpl < 0) tpl = b; }
                 }
+                if (real)
+                {
+                    var glassBk = baked.Find(b => b.Type == type && b.Part == "glass");
+                    int pg = glassBk != null && glassBk.World.Length % k == 0 ? glassBk.World.Length / k : 0;
+                    measured[type] = (per, pg);
+                    var poses = VehicleLook.SplitParked(body.World, per, glassBk?.World, pg, type == "truck",
+                        StreetVehicles.Baked.TryGetValue(type, out var bt) ? bt.clearance : 0.3f);
+                    for (int b = 0; b < k && b < poses.Count; b++) if (lanes[b] < 0) idle.Add((type, poses[b]));
+                }
                 foreach (var part in PartNames)
                 {
                     var bk = baked.Find(b => b.Type == type && b.Part == part);
@@ -240,6 +265,7 @@ namespace AiOn.Levels.Town
                         templates[type + ":" + part] = Template(bk, tpl * pp, pp, centres[tpl], Travel(lane));
                         if (!mats.ContainsKey(type + ":" + part)) mats[type + ":" + part] = bk.Mr.sharedMaterial;
                     }
+                    if (real) { bk.Mr.enabled = false; continue; } // the idling cars come back as prefabs below
                     KeepParked(bk, k, pp, lanes); // the cars idling in a lot stay where they are
                     // the idling cars run their engines: their lamps share the moving pool's (town-traffic.js lampMat)
                     if (part == "lamp" && bk.Mr.enabled && _lampMoving) bk.Mr.sharedMaterial = _lampMoving;
@@ -257,12 +283,34 @@ namespace AiOn.Levels.Town
             var beamMesh = BeamMesh();
             var root = new GameObject("Traffic").transform;
             root.SetParent(transform, false);
+            if (real)
+            {
+                var parked = new GameObject("ParkedCars").transform;
+                parked.SetParent(transform, false);
+                ParkedRealistic = StreetVehicles.ReplaceParked(all, parked, measured);
+                // the cars idling in a lot run their engines (town-traffic.js lampMat): lamps on, see Lamps
+                foreach (var (type, pose) in idle)
+                {
+                    int seed = VehicleLook.SeedAt(pose.Centre.x, pose.Centre.z, 3);
+                    var rig = VehicleLibrary.Spawn(VehicleLook.ModelFor(type, seed), parked, pose.Centre, Quaternion.LookRotation(pose.Forward), seed);
+                    if (rig) { rig.name = "Idling_" + type; _idling.Add(rig); }
+                }
+            }
             for (int i = 0; i < _sim.Pool.Count; i++)
             {
                 var car = _sim.Pool[i];
-                var go = new GameObject($"Car_{i}_{car.Type}");
+                VehicleRig rig = null;
+                if (real)
+                {
+                    int seed = 1000 + i * 7919;
+                    var model = VehicleLook.ModelFor(car.Type, seed);
+                    rig = VehicleLibrary.Spawn(model, root, Vector3.zero, Quaternion.identity, seed, car.Color); // falls back to the sedan
+                }
+                var go = rig ? rig.gameObject : new GameObject();
+                go.name = $"Car_{i}_{car.Type}";
                 go.transform.SetParent(root, false);
-                foreach (var part in PartNames)
+                if (rig) RealisticCars++;
+                foreach (var part in rig ? System.Array.Empty<string>() : PartNames)
                 {
                     if (!templates.TryGetValue(car.Type + ":" + part, out var mesh)) continue;
                     var p = new GameObject(part); p.transform.SetParent(go.transform, false);
@@ -294,7 +342,7 @@ namespace AiOn.Levels.Town
                     br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; br.receiveShadows = false;
                     beam.SetActive(false);
                 }
-                _cars.Add(new CarView { Car = car, Go = go, Col = col, Beam = beam });
+                _cars.Add(new CarView { Car = car, Go = go, Col = col, Beam = beam, Rig = rig });
             }
             PoseCars();
         }
@@ -428,7 +476,35 @@ namespace AiOn.Levels.Town
                 cv.Go.transform.SetPositionAndRotation(new Vector3((float)c.X, 0, -(float)c.Z), Quaternion.LookRotation(Travel(lane)));
                 if (cv.Col.enabled != c.SolidOn) cv.Col.enabled = c.SolidOn;
                 if (cv.Beamed != beams) { cv.Beamed = beams; if (cv.Beam) cv.Beam.SetActive(beams); }
+                if (cv.Rig) DriveRig(cv, night);
             }
+        }
+
+        /// <summary>
+        /// A realistic car's wheels turn by the distance it moved along its lane (the lane wraps at +-LaneSpan), its brake
+        /// lamps light while it slows or waits, its headlamps follow the hour (daytime running lamps by day).
+        /// </summary>
+        void DriveRig(CarView cv, bool night)
+        {
+            var c = cv.Car;
+            if (!double.IsNaN(cv.LastU))
+            {
+                double du = c.U - cv.LastU;
+                if (du < -TownTraffic.LaneSpan) du += 2 * TownTraffic.LaneSpan;
+                if (du > TownTraffic.LaneSpan) du -= 2 * TownTraffic.LaneSpan;
+                cv.Rig.Roll((float)du);
+                cv.Brake = VehicleLook.Braking(cv.LastV, c.V, Mathf.Max(Time.deltaTime, 1e-3f));
+            }
+            cv.LastU = c.U; cv.LastV = c.V;
+            cv.Rig.SetLamps(night ? HeadLamp.Night : HeadLamp.Day, cv.Brake ? TailLamp.Brake : night ? TailLamp.Night : TailLamp.Off);
+        }
+
+        /// <summary>The racks' bicycles and the store's delivery scooter (the original's toy bikes are hidden).</summary>
+        void BuildStreetVehicles(Transform[] all)
+        {
+            var parent = new GameObject("StreetVehicles").transform;
+            parent.SetParent(transform, false);
+            StreetVehicles.PlaceBikesAndScooter(all, parent, Hy);
         }
 
         /// <summary>The preset the level shows now (the environment's own; the host's name before the first level); only
@@ -452,6 +528,7 @@ namespace AiOn.Levels.Town
             if (_lampMoving) SetEmission(_lampMoving, Color.white * (night ? 2f : 0.25f));
             float parked = env == "blackout" ? 0 : night ? 0.04f : 0.25f;
             foreach (var m in _lampParked) SetEmission(m, Color.white * parked);
+            foreach (var r in _idling) if (r) r.SetLamps(night ? HeadLamp.Night : HeadLamp.Day, night ? TailLamp.Night : TailLamp.Off);
         }
 
         // ---------------------------------------------------------------- signals

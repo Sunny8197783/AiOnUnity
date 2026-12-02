@@ -652,16 +652,51 @@ namespace AiOn.Story
             var G = ctx.G;
             G.Chapter = "ending";
             GameRules.RecordEvent(G, "ending", new JObject { ["load"] = ctx.Rules.BagLoad(G).WeightKg });
-            // C2: what the early choices led to, over the town at dusk, then where 정민 is now. Never blocks the ending.
-            try { await Cutscenes.RippleMontage(ctx, Ripples.Of(G), KnowString(G, "path")); }
-            catch (Exception) { /* the original logs '[cine] ripple montage failed; the story goes on' */ }
-            ctx.Cine?.Release(); // a departure held in black that no montage shot took over
+            // C2, now the epilogue (competition upgrade): what the early choices led to over the town at dusk, then a short
+            // film of where 정민 is now on his path, and a quiet title card. Never blocks the ending (EndingEpilogue).
+            if (EpiloguePart != null) await EpiloguePart(ctx);
+            ctx.Cine?.Release(); // the epilogue (or a departure no shot took over) held its black
             await ctx.Engine.FadeTo(1, 1.0); // a second of black between the last shot and the ending sheet
             if (ctx.RecordRun != null) await ctx.RecordRun(); // the ending gallery (and the records) count the run once its closing scene has played
             var record = Debrief.EndingRecord(ctx.Rules, G, id => ctx.Facts.Text(id), id => ctx.Facts.SourceId(id));
             var picked = await EndingDocument(ctx, record);
             _ = ctx.Engine.FadeTo(0, 0.4);
             return picked;
+        }
+
+        /// <summary>
+        /// The closing film before the ending document (Epilogue.EpilogueRun). A seam like ShelterLifePart: null plays nothing.
+        /// </summary>
+        public static Func<StoryContext, Task<string>> EpiloguePart = EndingEpilogue;
+
+        /// <summary>
+        /// The epilogue of this run, fail-safe: whatever it throws, the ending goes on (the ripple montage plays instead when
+        /// it failed before showing anything), and after <see cref="Epilogue.EpilogueRun.WatchdogSeconds"/> it is skipped.
+        /// Completes with the epilogue's result, "timeout" or "failed".
+        /// </summary>
+        public static async Task<string> EndingEpilogue(StoryContext ctx)
+        {
+            var G = ctx.G;
+            var report = new Epilogue.EpilogueRun.Report();
+            try
+            {
+                var plan = Epilogue.EpiloguePlan.For(G);
+                var play = Epilogue.EpilogueRun.Play(ctx, plan, Ripples.Of(G), report);
+                var guard = ctx.Wait(Epilogue.EpilogueRun.WatchdogSeconds);
+                if (await Task.WhenAny(play, guard) == play) return await play;
+                ctx.Cine?.Skip();
+                return "timeout";
+            }
+            catch (Exception)
+            {
+                try { (ctx.Cine?.Fx as Epilogue.IEpilogueFx)?.End(); } catch (Exception) { /* cosmetic */ }
+                if (!report.Started)
+                {
+                    // the original logs '[cine] ripple montage failed; the story goes on'
+                    try { await Cutscenes.RippleMontage(ctx, Ripples.Of(G), KnowString(G, "path")); } catch (Exception) { }
+                }
+                return "failed";
+            }
         }
 
         /// <summary>

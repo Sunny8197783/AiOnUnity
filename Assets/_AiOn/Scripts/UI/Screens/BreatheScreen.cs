@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using AiOn.Game;
 using AiOn.Story;
+using AiOn.UI.Polish;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -18,8 +19,10 @@ namespace AiOn.UI
     /// Options { profile, reduceMotion, with ("child"|""), mind, tension, toggle, wide, facts { id: { text, source } } }
     /// (tension: the 마음 line settles as each breath finishes, by ShelterLifeLogic.BreathDrop.)
     /// -> { played, breaths, mode ("hold"|"toggle"), short }. Esc stops with the breaths so far.
+    /// Competition polish (minigames-b): the hall's soft room tone and the breath's own air under the circle
+    /// (BreathSound), a singing-bowl tone and a bloom of the circle as each breath completes, a fuller one at the third.
     /// </summary>
-    public class BreatheScreen : UiScreen
+    public partial class BreatheScreen : UiScreen
     {
         JObject _o;
         BreathLogic _b;
@@ -128,6 +131,12 @@ namespace AiOn.UI
             _stop = Action(right, "그만하기 (Esc)", false, () => Finish(Result()), 290, 286, 270, 56);
             _done = Action(right, "돌아가기 (Enter)", true, () => Finish(Result()), 0, 286, 560, 56);
             _done.gameObject.SetActive(false);
+            foreach (var b in new[] { tog, _start, _stop, _done }) PressFeel.On(b);
+            _sound = BreathSound.Create(Root);
+            _bloom = UiKit.Box("Bloom", _stage, new Color(1f, 1f, 1f, 0f));
+            _bloom.sprite = Orb; _bloom.preserveAspect = true;
+            Centre(_bloom.rectTransform, 460);
+            _bloom.transform.SetSiblingIndex(_discImg.transform.GetSiblingIndex()); // under the breath
 
             float y = 360;
             var breath = Fact("mind_breath");
@@ -244,6 +253,14 @@ namespace AiOn.UI
 
             // draw
             float fill = (float)_b.Fill;
+            if (_sound) _sound.Fill = fill;
+            if (_b.Breaths != _bells)
+            {
+                // a breath done: a soft bowl tone and the circle blooms (a fuller bloom at the last)
+                bool last = _b.Breaths >= BreathLogic.Target;
+                if (_b.Breaths > _bells) Bloom(last);
+                _bells = _b.Breaths;
+            }
             if (_reduce) _discImg.fillAmount = fill;
             else { float k = 0.3f + 0.7f * HudMotion.OutCubic(fill); _disc.localScale = new Vector3(k, k, 1); }
             var count = Digits[Mathf.Clamp(_b.Count4, 0, 4)];
@@ -262,6 +279,29 @@ namespace AiOn.UI
     }
 
     /// <summary>The breathing circle's hit area: takes the mouse and touch, draws nothing.</summary>
+    public partial class BreatheScreen
+    {
+        BreathSound _sound;
+        Image _bloom;
+        int _bells;
+
+        void Bloom(bool last)
+        {
+            TactileAudio.Play(TactileAudio.Bell, last ? 0.75f : 0.5f, last ? 0.84f : 1f);
+            var img = _bloom;
+            if (!img) return;
+            var rt = img.rectTransform;
+            float reach = last ? 1.35f : 1.15f;
+            Tween.Run(img.gameObject, last ? 1.4f : 0.9f, k =>
+            {
+                if (!img) return;
+                float a = Mathf.Sin(Mathf.Clamp01(k) * Mathf.PI) * (last ? 0.45f : 0.28f);
+                img.color = new Color(0.75f, 1f, 0.95f, a);
+                if (!_reduce) rt.localScale = Vector3.one * Mathf.Lerp(0.85f, reach, Ease.OutCubic(k));
+            }, () => { if (img) img.color = new Color(1, 1, 1, 0); }, "bloom");
+        }
+    }
+
     public sealed class BreatheHitArea : Graphic
     {
         protected override void OnPopulateMesh(VertexHelper vh) => vh.Clear();

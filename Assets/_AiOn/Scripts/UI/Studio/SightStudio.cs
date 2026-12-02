@@ -2,7 +2,11 @@
 // as 정민 remembers it, a lit 3D strip seen from a little above: the dirt path and the scrub of the hill on the left, the
 // pavement toward the main road on the right, two trails of wet shoe prints walking toward the road (left and right
 // feet, one pair larger with a longer stride, drying as they go), two torn sneaker tags and a black backpack lying on
-// its back by the path. Nobody is there. Nothing moves, so it is drawn once. SightingScreen shows it in the traces strip.
+// its back by the path. Nobody is there. SightingScreen shows it in the traces strip.
+// Competition polish (minigames-a): it is a memory, and it looks like one: a little drained of colour, a shallow
+// focus on the prints and the bag with the ends of the strip soft, and the view drifting very slowly along the path the
+// way a remembered place is looked over (a still picture with reduce motion).
+using AiOn.UI.Studio.Polish;
 using UnityEngine;
 
 namespace AiOn.UI.Studio
@@ -12,12 +16,13 @@ namespace AiOn.UI.Studio
         MiniStudio _s;
         public MiniStudio Studio => _s;
 
-        public static SightStudio Create(Component owner, Vector2Int pixels)
+        public static SightStudio Create(Component owner, Vector2Int pixels, bool reduceMotion = false)
         {
             var s = MiniStudio.Create("Sighting", owner, pixels, new Color(0.04f, 0.05f, 0.05f));
             var me = s.gameObject.AddComponent<SightStudio>();
             me._s = s;
             me.Build();
+            me.Remember(reduceMotion);
             return me;
         }
 
@@ -92,6 +97,20 @@ namespace AiOn.UI.Studio
             var zip = _s.Lit(new Color(0.02f, 0.02f, 0.022f), 0.6f, 0.4f);
             var pull = _s.Lit(new Color(0.55f, 0.56f, 0.58f), 0.7f, 0.9f);
             var bag = _s.Empty("Bag", root, new Vector3(-1.72f, 0, -0.3f), new Vector3(0, 22, 0)).transform;
+            // the modelled daypack (Resources/Minigames/A/Backpack.glb: padded body, pocket, zips, fallen straps), else the boxes
+            var packModel = PropKit.Load(PropKit.Backpack);
+            if (packModel)
+            {
+                var dress = new System.Collections.Generic.Dictionary<string, Material>
+                {
+                    ["PackBody"] = bagMat, ["Pocket"] = bagMat, ["PackHandle"] = webbing, ["Strap1"] = webbing, ["Strap2"] = webbing,
+                    ["MainZip"] = zip, ["PocketZip"] = zip, ["ZipPull"] = pull,
+                    // the piped seams, the straps' ladder-lock buckles and their webbing tails (build_models.py)
+                    ["Piping"] = webbing, ["PocketPiping"] = webbing, ["Tail1"] = webbing, ["Tail2"] = webbing,
+                    ["Buckle1"] = zip, ["Buckle2"] = zip,
+                };
+                if (PropKit.Place(_s, packModel, null, bag, Vector3.zero, Quaternion.identity, Vector3.one, dress, bagMat)) { LightAndAim(); return; }
+            }
             _s.SoftBox("Body", bag, new Vector3(0, 0.07f, 0), Vector3.zero, new Vector3(0.3f, 0.14f, 0.42f), 0.055f, bagMat);
             _s.SoftBox("Pocket", bag, new Vector3(0, 0.145f, -0.06f), new Vector3(-3, 0, 0), new Vector3(0.22f, 0.045f, 0.19f), 0.02f, bagMat);
             _s.Part(PrimitiveType.Cube, "Zip", bag, new Vector3(0, 0.166f, 0.03f), Vector3.zero, new Vector3(0.18f, 0.004f, 0.006f), zip, false);
@@ -105,13 +124,31 @@ namespace AiOn.UI.Studio
                 _s.SoftBox("StrapLow", bag, new Vector3(x - 0.05f, 0.008f, -0.12f), new Vector3(0, -18 - k * 10, 0), new Vector3(0.03f, 0.008f, 0.16f), 0.003f, webbing);
             }
             _s.SoftBox("Handle", bag, new Vector3(0, 0.11f, 0.215f), new Vector3(20, 0, 0), new Vector3(0.07f, 0.01f, 0.035f), 0.004f, webbing);
+            LightAndAim();
+        }
 
+        void LightAndAim()
+        {
             // an overcast morning: a broad cool light from above, a little warm bounce
             _s.Spot("Sky", new Vector3(-0.3f, 4.2f, 1.4f), new Vector3(0.2f, 0, 0), new Color(0.88f, 0.92f, 1f), 15f, 9f, 100f, true);
             _s.Spot("Bounce", new Vector3(1.8f, 1.4f, 2.4f), new Vector3(0.2f, 0, 0), new Color(1f, 0.92f, 0.82f), 4f, 7f, 90f, false);
             _s.Aim(new Vector3(0.25f, 2.5f, 1.3f), new Vector3(0.25f, 0, -0.04f), 24f);
             var v = _s.Vignette;
             if (v != null) v.intensity.Override(0.1f); // a wide strip: a strong vignette darkens its ends
+        }
+
+        /// <summary>The memory's look and its slow drift along the path, from the hill's side toward the road.</summary>
+        void Remember(bool reduce)
+        {
+            var g = _s.Grade;
+            if (g != null) { g.saturation.Override(-22f); g.postExposure.Override(0.05f); }
+            var cam = StudioCam.On(_s, reduce);
+            cam.SwayMetres = 0.003f; cam.SwayDegrees = 0.05f; cam.SwayRate = 0.12f;
+            var at = new Vector3(0.25f, 0, -0.04f);
+            if (reduce) { cam.Cut(new Vector3(0.25f, 2.5f, 1.3f), at, 24f); return; }
+            cam.Cut(new Vector3(0.45f, 2.38f, 1.24f), at + new Vector3(0.12f, 0, 0), 23f);
+            cam.Go(new Vector3(0.12f, 2.52f, 1.32f), at + new Vector3(-0.08f, 0, 0), 24f, 14f);
+            StudioLens.Focus(_s, 2.75f, 6f, 55f);
         }
     }
 }

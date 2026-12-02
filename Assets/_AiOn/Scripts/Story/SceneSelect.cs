@@ -92,7 +92,38 @@ namespace AiOn.Story
                 Line = "대피 안내 문자를 받고 가방 하나를 꾸려 집결지로 갑니다." },
         };
 
-        public static DemoMoment Get(string id) => id == null ? null : Moments.FirstOrDefault(m => m.Id == id);
+        public static DemoMoment Get(string id) => id == null ? null : Moments.FirstOrDefault(m => m.Id == id) ?? Epilogues.FirstOrDefault(m => m.Id == id);
+
+        // ---------- the ending epilogues (competition upgrade: the judges' "wow" moment) ----------
+
+        public const string EpilogueTitle = "엔딩 시네마틱 미리보기";
+        public const string EpilogueNote = "엔딩마다 다른 마지막 장면(약 1분 30초)을 바로 봅니다. Space를 길게 누르면 건너뜁니다.";
+        /// <summary>The prepared saves' resume key: the ending chapter's own start (Evac.Ending, epilogue then document).</summary>
+        public const string EpilogueKey = "ending";
+        public const string EpiloguePrefix = "epilogue_";
+
+        /// <summary>
+        /// One preview per last-day path: a prepared state at the start of the ending chapter with that path chosen (made from
+        /// the default playthrough's evac state, EpilogueSaves_Write), so the run goes straight into the epilogue and then the
+        /// ending document. Ids are epilogue_&lt;path&gt; (Resources Demo/epilogue_&lt;path&gt;.json).
+        /// </summary>
+        public static readonly IReadOnlyList<DemoMoment> Epilogues = new[]
+        {
+            Epi("bus", "남쪽에서 온 편지", "남부 임시 주거단지의 밤 · 램프 하나, 이웃의 편지, 집으로 거는 전화"),
+            Epi("seoyeon", "같은 속도로", "해 질 무렵 · 움직이지 않던 리프트, 함께 터진 웃음, 같은 차로 떠나기"),
+            Epi("stay", "지킨 사람", "새벽의 103동 · 박 소장과 나르는 물, 문밖까지 나온 304호 어르신"),
+            Epi("volunteer", "남은 손", "급수대에서 304호까지 · 계단 세 층 위의 물 한 통과 어르신의 손"),
+            Epi("walk", "국도의 끝", "국도 위의 긴 줄 · 나눠 마신 물 한 모금"),
+            Epi("missed", "두 번째 버스", "텅 빈 집결지, 사흘 뒤의 버스 · 곁에서 기다려 준 사람"),
+        };
+
+        static DemoMoment Epi(string path, string title, string line) => new DemoMoment
+        {
+            Id = EpiloguePrefix + path, No = "엔딩", Chapter = "ending", Key = EpilogueKey, Title = title, When = path, Line = line,
+        };
+
+        /// <summary>The path of an epilogue preview id (epilogue_bus -> bus), or null.</summary>
+        public static string EpiloguePath(string id) => id != null && id.StartsWith(EpiloguePrefix, StringComparison.Ordinal) ? id.Substring(EpiloguePrefix.Length) : null;
 
         // ---------- teacher mode ----------
 
@@ -131,6 +162,12 @@ namespace AiOn.Story
             ["moments"] = new JArray(Moments.Select(m => new JObject
             {
                 ["id"] = m.Id, ["no"] = m.No, ["title"] = m.Title, ["when"] = m.When, ["line"] = m.Line,
+                ["ready"] = m.Ready && (hasSave == null || hasSave(m.Id)),
+            })),
+            // the epilogue previews (their own list behind the screen's "엔딩 시네마틱 미리보기" button)
+            ["epilogues"] = new JArray(Epilogues.Select(m => new JObject
+            {
+                ["id"] = m.Id, ["path"] = m.When, ["title"] = m.Title, ["line"] = m.Line,
                 ["ready"] = m.Ready && (hasSave == null || hasSave(m.Id)),
             })),
         };

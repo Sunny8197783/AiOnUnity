@@ -1,7 +1,8 @@
 // 3D 소화기 (competition upgrade): the story side of the first-person extinguisher, and the 1장 pressure-gauge check.
 //
 // Run3D: a roam with the controls on (the way Endure's retreat runs the smoke escape inside a handler), the extinguisher
-// in hand (HeldExtinguisher, built by the Unity host through View), the rules ticked here (HeldExtinguisherLogic), the
+// in hand (HeldExtinguisher, built by the Unity host through View; if building it throws, the 2D screen runs instead of
+// leaving a half-built view with the keys off), the rules ticked here (HeldExtinguisherLogic), the
 // steps on the objective panel (guided), the logic's lines as toasts. It returns the 2D screen's result shape
 // ({ sequence, result } plus the 3D details) so the chapters score it with Drills.EvalExtinguisher as before, records an
 // "ext_use" event (the learning report reads it) and puts view, controls and grade back as they were.
@@ -113,7 +114,15 @@ namespace AiOn.Story
             try
             {
                 ctx.HandsFull = true;
-                v = View?.Invoke(ctx, logic, place);
+                try { v = View?.Invoke(ctx, logic, place); }
+                catch (Exception e)
+                {
+                    // the hand-held view could not be built (a player build once lacked a shader it asked for by name, and
+                    // the half-built view froze every key): the 2D screen does the same drill instead of a dead end
+                    UnityEngine.Debug.LogWarning("[Extinguisher] the 3D view failed, the 2D screen instead: " + e);
+                    ctx.HandsFull = false;
+                    return await Screen2D(ctx, setup);
+                }
                 en.SetView("first");
                 en.SetControls(true);
                 Steps();
@@ -144,7 +153,7 @@ namespace AiOn.Story
                         if (!logic.Ended) return null;
                         // a beat on the result (the fire out, or driven back) before the story moves on: the hand on the
                         // handle (Space) lets go first, so it does not skip the next card
-                        if (logic.EndKind == "retreat" || logic.EndKind == "stopped" || (endT += dt) >= EndHold) return logic.Result();
+                        if (logic.EndKind == "retreat" || logic.EndKind == "stopped" || (endT += dt) >= Hold(logic, v)) return logic.Result();
                         return null;
                     },
                     On =
@@ -175,6 +184,23 @@ namespace AiOn.Story
                 en.SetControls(controls);
                 ctx.Objective(null); // the chapter sets its own again (Endure's ShowObjective, the prep list)
             }
+        }
+
+        /// <summary>
+        /// Seconds to hold on the end before the story goes on: EndHold, or longer on a fire put out when the view has an
+        /// ending of its own to play (the flames collapsing into steam, the glow fading: IExtinguisherOutro).
+        /// </summary>
+        public static double Hold(HeldExtinguisherLogic logic, IDisposable view) =>
+            logic?.EndKind == "out" && view is IExtinguisherOutro o ? Math.Max(EndHold, Math.Min(6, o.OutroSeconds)) : EndHold;
+
+        /// <summary>The 2D screen with the same setup (the fallback when the 3D view cannot be built).</summary>
+        static async Task<JObject> Screen2D(StoryContext ctx, ExtinguisherSetup setup)
+        {
+            var o = new JObject { ["mode"] = setup.Mode, ["fire"] = setup.Fire };
+            if (setup.Low) o["low"] = true;
+            if (setup.Practice) o["practice"] = true;
+            var res = await ctx.Ui.Open("extinguisher", o);
+            return res as JObject ?? new JObject { ["sequence"] = new JArray("fight") };
         }
 
         // ------------------------------------------------------------------ 1장 gauge check

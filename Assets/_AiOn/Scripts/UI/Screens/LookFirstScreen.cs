@@ -8,12 +8,16 @@
 // button), and with "길게 누르기 대신 켜 두기" one press keeps going (on by default in the mobility, wheelchair and
 // guardian modes); while it goes only its gauge is redrawn, not the page.
 // The rules live in AiOn.Game.LookFirstLogic; this class only draws and forwards input. Returns LookFirstLogic.Result().
+// Competition polish (minigames-a): the picture fades up as the screen opens; the camera goes to what was just checked
+// (the handle, the slit, the door's face) and stands back for the decisions; each kick at the partition is heard and
+// jolts the view, and the break-through lands with a heavier crunch and a moment's dip of the picture.
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using AiOn.Game;
 using AiOn.Story;
+using AiOn.UI.Studio.Polish;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -77,6 +81,10 @@ namespace AiOn.UI
             if (_studio)
             {
                 _view = _studio.Studio.Show(_stage);
+                _reveal = StudioReveal.On(_view, _reduce);
+                _kickSrc = gameObject.AddComponent<AudioSource>();
+                _kickSrc.playOnAwake = false; _kickSrc.spatialBlend = 0; _kickSrc.ignoreListenerPause = true;
+                _kickSrc.volume = 0.6f * AiOn.Settings.AudioBus.Ui;
                 _art = UiKit.Rect("Art", _stage);
                 UiKit.Fill(_art);
             }
@@ -96,6 +104,10 @@ namespace AiOn.UI
 
         AiOn.UI.Studio.LookStudio _studio;
         RawImage _view;
+        StudioReveal _reveal;
+        AudioSource _kickSrc;
+        int _kicksHeard;
+        bool _broke;
         RectTransform _art;
         /// <summary>Where the captions and the phone go: over the studio picture, or the flat stage.</summary>
         RectTransform Art => _art ? _art : _stage;
@@ -323,8 +335,28 @@ namespace AiOn.UI
             if (_pushLabel) _pushLabel.text = PushText();
             if (_wallImg) _wallImg.color = WallShade();
             if (_studio) _studio.Push(L.Push);
+            KickFeel();
             int n = Mathf.RoundToInt((float)L.Push * _cracks.Count);
             for (int i = 0; i < _cracks.Count; i++) if (_cracks[i]) _cracks[i].SetActive(i < n);
+        }
+
+        /// <summary>
+        /// The kicks felt: each fifth of the way through (a press is one kick; a hold kicks on as it goes) a thud and a
+        /// jolt of the view; at the break-through a heavier crunch and the picture dips for a moment.
+        /// </summary>
+        void KickFeel()
+        {
+            int kicks = Mathf.FloorToInt((float)L.Push * 5f + 1e-4f);
+            bool deaf = L.Setup.Profile == "deaf";
+            if (kicks > _kicksHeard)
+            {
+                _kicksHeard = kicks;
+                bool breaks = L.Push >= AiOn.UI.Studio.LookStudio.HoleAt && !_broke;
+                if (breaks) _broke = true;
+                if (_kickSrc && !deaf) { _kickSrc.pitch = UnityEngine.Random.Range(0.93f, 1.05f); _kickSrc.PlayOneShot(PolishAudio.Kick(breaks)); }
+                if (_studio) _studio.Kick(breaks);
+                if (breaks && _reveal && !_reduce) _reveal.Beat(0.35f, 0.45f);
+            }
         }
 
         void RenderReport(System.Text.StringBuilder spoken)
@@ -446,6 +478,7 @@ namespace AiOn.UI
             if (p == LookPhase.Partition)
             {
                 _studio.Partition(L.BoxesLeft, L.Push);
+                KickFeel();
                 Plate(0, H - 74, W, 74);
                 Caption("302호 베란다", 40, H - 52, UiKit.Ink);
                 Plate(W / 2 - 150, 22, 300, 40);
@@ -455,6 +488,8 @@ namespace AiOn.UI
             }
             string handle = !L.Examined.Contains("handle") ? "none" : large ? "hot" : "warm";
             bool sealing = L.Phase == LookPhase.Seal || (p == LookPhase.Done && L.Act == "stay");
+            // the camera on what was just checked (on the 살피기 page only); the decisions stand back
+            _studio.Focus(!_review && p == LookPhase.Look && L.Examined.Count > 0 ? L.Examined[L.Examined.Count - 1] : null);
             _studio.Door(large, handle, sealing && L.Sealed.Contains("towel"), L.Wet);
             if (sealing && (L.Sealed.Contains("window") || L.Sealed.Contains("away")))
             {

@@ -505,6 +505,7 @@ namespace AiOn.UI
 
         static void SetMeter(MeterRow row, float k, Color color, string word)
         {
+            if (!row.Fill || !row.Word) return;
             k = Mathf.Clamp01(k);
             if (k < row.Shown - 0.004f) row.LossAt = Time.unscaledTime; // the trail holds, then drains
             if (k > row.TrailK) row.TrailK = k;
@@ -595,7 +596,7 @@ namespace AiOn.UI
 
         // ---------- IStoryHud ----------
 
-        public void SetClock(string text) => _clock.text = text ?? "";
+        public void SetClock(string text) { if (_clock) _clock.text = text ?? ""; } // a story step can land while the app quits
 
         bool _mind;
         Stats _lastStats;
@@ -613,7 +614,7 @@ namespace AiOn.UI
 
         public void SetStats(Stats s)
         {
-            if (s == null) return;
+            if (s == null || !this) return; // the overlay is already gone (a modal resolving while the app quits)
             _lastStats = s;
             if (!_statsWanted) { _statsWanted = true; ShowPart(_stats, !_hidden); }
             _health = (float)s.Health;

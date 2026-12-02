@@ -3,6 +3,8 @@
 //                 which StoryCine.Play already turns on through the HUD).
 //   Title(lines)  typed-out place / time lines in the top-left corner under the top bar; TitleOut() fades them.
 //   Fill(...)     a soft point light that stays on the subject (intensity 0 = off), position in the original frame.
+//   HoldSkip(on)  the ending epilogue: its own "hold to skip" hint replaces "Space · 건너뛰기", the corner title moves under
+//                 its 2.39:1 bars. IEpilogueFx (bars, lens, practical lights, score, title card) is UnityEpilogueFx, made here.
 //   Missile(...)  a slim dark body (0.4 x 4 m) with a hot emissive tail, a short fire trail and a thin smoke trail,
 //                 from -> to over seconds along a slight arc; at impact it is gone and the trail thins out in a
 //                 second or two; Dispose removes it all at once.
@@ -12,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using AiOn.Levels;
+using AiOn.Story.Epilogue;
 using AiOn.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -19,7 +22,7 @@ using Object = UnityEngine.Object;
 
 namespace AiOn.Story
 {
-    public class UnityCineFx : ICineFx
+    public class UnityCineFx : ICineFx, IEpilogueFx
     {
         // ------------------------------------------------------------------ pure logic (EditMode-tested)
 
@@ -111,6 +114,31 @@ namespace AiOn.Story
 
         public void Overlay(bool on) => Ui.SetOn(on);
 
+        public void HoldSkip(bool on) => Ui.SetEpilogue(on);
+
+        // ------------------------------------------------------------------ the ending epilogue's extras (IEpilogueFx)
+
+        UnityEpilogueFx _epi;
+        UnityEpilogueFx Epi
+        {
+            get
+            {
+                if (_epi) return _epi;
+                _epi = UnityEpilogueFx.Create(Root, () => _host && _host.cameraRig ? _host.cameraRig.cam : Camera.main);
+                return _epi;
+            }
+        }
+
+        public void Letterbox(double aspect, double seconds) => Epi.Letterbox(aspect, seconds);
+        public void Focus(Func<double[]> at, double aperture, double seconds) => Epi.Focus(at, aperture, seconds);
+        public void Practical(int slot, double x, double y, double z, double intensity, string color, double range) => Epi.Practical(slot, x, y, z, intensity, color, range);
+        public void Music(string name, double volume, double fadeSeconds) => Epi.Music(name, volume, fadeSeconds);
+        public void Card(IReadOnlyList<string> lines, string footer, double fadeSeconds) => Epi.Card(lines, footer, fadeSeconds);
+        public void Dissolve(double seconds) => Epi.Dissolve(seconds);
+        public bool SkipHeld => _epi && _epi.SkipHeld;
+        public void SkipProgress(double k) { if (_epi) _epi.SkipProgress(k); }
+        public void End() { if (_epi) _epi.End(); }
+
         public void Title(IReadOnlyList<string> lines) => Ui.SetTitle(lines);
 
         public void TitleOut() { if (_ui) _ui.TitleOut(); }
@@ -198,6 +226,22 @@ namespace AiOn.Story
             _onFor = 0;
             if (!on) _skipGroup.alpha = 0;
         }
+
+        bool _epilogue;
+
+        /// <summary>
+        /// The ending epilogue: a press does not skip there (StoryCine.HoldToSkip), so this hint goes (the epilogue draws its
+        /// own "hold" hint), and the corner title moves down under its taller 2.39:1 bars.
+        /// </summary>
+        public void SetEpilogue(bool on)
+        {
+            _epilogue = on;
+            _skipGroup.gameObject.SetActive(!on);
+            if (_titleBox) UiKit.At(_titleBox, Left, (on ? EpilogueBar : Bar) + 22, 1100, 200);
+        }
+
+        /// <summary>The 2.39:1 bar on a 16:9 1080p reference (UnityEpilogueFx.BarFraction), rounded up.</summary>
+        const float EpilogueBar = 140;
 
         public void SetTitle(IReadOnlyList<string> lines)
         {

@@ -1,0 +1,11 @@
+{
+  "_comment": "Where the held extinguisher sits in the first-person camera's space (Unity: metres, degrees). HeldKit.cs uses the same numbers (HoldAt, HoldTilt, HoldYaw, HoldScale, NozzleAt); build_held.py aims the forearms at the shoulders from here and preview_held.py renders it.",
+  "hold": [0.25, -0.8, 0.6],
+  "tilt": [-6, 0, -5],
+  "yaw": 205,
+  "scale": 1.0,
+  "nozzle": [-0.03, -0.24, 0.62],
+  "shoulderR": [0.2, -0.3, -0.05],
+  "shoulderL": [-0.2, -0.3, -0.05],
+  "elbowDrop": [0.03, -0.28, 0.3]
+}

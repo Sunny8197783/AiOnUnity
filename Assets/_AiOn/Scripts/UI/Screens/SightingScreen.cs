@@ -279,7 +279,7 @@ namespace AiOn.UI
 
         /// <summary>The remembered path mouth as a lit set (UI/Studio/SightStudio); made once, null if it cannot be.</summary>
         AiOn.UI.Studio.SightStudio _studio;
-        bool _studioTried;
+        bool _studioTried, _revealOnce;
 
         /// <summary>The path's mouth seen from above: the pavement, two trails of wet prints (one larger), two tags, the bag. Nobody.</summary>
         void DrawTraces(float x, float y, float w, float h)
@@ -287,7 +287,9 @@ namespace AiOn.UI
             if (_studio == null && !_studioTried)
             {
                 _studioTried = true;
-                _studio = AiOn.UI.Studio.SightStudio.Create(this, AiOn.UI.Studio.MiniStudio.PixelsFor(Root.GetComponent<Canvas>(), new Vector2(w, h)));
+                bool reduce = _o["reduceMotion"]?.Type == JTokenType.Boolean && (bool)_o["reduceMotion"];
+                _studio = AiOn.UI.Studio.SightStudio.Create(this, AiOn.UI.Studio.MiniStudio.PixelsFor(Root.GetComponent<Canvas>(), new Vector2(w, h)), reduce);
+                _revealOnce = true; // the first picture fades up; later redraws of the page show it at once
             }
             if (_studio)
             {
@@ -295,7 +297,8 @@ namespace AiOn.UI
                 var view = UiKit.Box("Ground", _stage, Ground).rectTransform;
                 UiKit.At(view, x, y, w, h);
                 view.gameObject.AddComponent<RectMask2D>();
-                _studio.Studio.Show(view);
+                var pic = _studio.Studio.Show(view);
+                if (_revealOnce) { _revealOnce = false; AiOn.UI.Studio.Polish.StudioReveal.On(pic, _o["reduceMotion"]?.Type == JTokenType.Boolean && (bool)_o["reduceMotion"], 0.8f, 0.15f); }
                 var lp = UiKit.Box("HillPlate", view, new Color(0.02f, 0.03f, 0.04f, 0.68f)).rectTransform; UiKit.At(lp, 8, 8, 130, 28);
                 UiKit.At(UiKit.Label("HillLabel", view, "뒷산 산책로", 16, UiKit.Ink, TextAnchor.MiddleCenter).rectTransform, 8, 8, 130, 28);
                 var rp = UiKit.Box("RoadPlate", view, new Color(0.02f, 0.03f, 0.04f, 0.68f)).rectTransform; UiKit.At(rp, w - 196, 8, 188, 28);

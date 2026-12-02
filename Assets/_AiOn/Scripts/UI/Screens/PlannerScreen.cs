@@ -58,7 +58,16 @@ namespace AiOn.UI
         {
             var board = UiKit.Box("Board", Window, Paper).rectTransform;
             UiKit.Fill(board);
+            // the calendar's paper: a faint grain over the flat colour, and its tear-off strip's punched holes
+            // (competition polish, minigames-b), and tactile cards and buttons
+            var grain = ScreenDecor.Raw("Grain", board, AiOn.UI.Studio.StudioTextures.Plaster, new Color(0.55f, 0.5f, 0.42f, 0.12f));
+            UiKit.Fill((RectTransform)grain.transform);
+            grain.uvRect = new Rect(0, 0, W / 420f, H / 420f);
+            grain.raycastTarget = false;
             UiKit.At(UiKit.Box("Strip", board, Strip).rectTransform, 0, 0, W, 16);
+            for (int k = 0; k < 14; k++)
+                UiKit.At(MapPainter.Disc("Hole", board, Hex("#3b1210")).rectTransform, 60 + k * ((W - 120) / 13f) - 5, 3, 10, 10);
+            AiOn.UI.Polish.PressFeelAuto.On(Window);
 
             UiKit.At(UiKit.Label("Eyebrow", board, "준비 계획표", 22, Hex("#a4610a"), style: FontStyle.Bold).rectTransform, 40, 38, 900, 30);
             var close = UiKit.Button("Close", board, "닫기", 22, new Color(0, 0, 0, 0.06f), PInk);

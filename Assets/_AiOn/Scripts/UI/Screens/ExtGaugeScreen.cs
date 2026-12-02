@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using AiOn.Game;
 using AiOn.Story;
+using AiOn.UI.Studio.Polish;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -15,6 +17,9 @@ namespace AiOn.UI
     /// management office (ext_manage) or leave it. Keys: 1-3 pick, Esc leaves without checking ({}).
     /// Options { needle, profile, reduceMotion, facts { id: { text, source } } } -> { answer, action, needle }.
     /// Rules: <see cref="ExtinguisherCheck"/>.
+    /// Competition polish (minigames-a): the gauge picture comes in from arm's length and fades up; a click on the dial
+    /// (or T) leans closer and knocks the glass (a tick, the needle wobbling back onto the same reading); reduce motion
+    /// keeps the view still.
     /// </summary>
     public class ExtGaugeScreen : UiScreen
     {
@@ -24,8 +29,10 @@ namespace AiOn.UI
         RectTransform _right;
         readonly List<Button> _choices = new();
         AiOn.Settings.HostSettings _speech;
-        bool _lowVision;
+        bool _lowVision, _reduce;
         AiOn.UI.Studio.GaugeStudio _studio;
+        AudioSource _tapSrc;
+        Text _tapHint;
 
         public static async Task<JToken> Open(JObject options)
         {
@@ -44,22 +51,35 @@ namespace AiOn.UI
         {
             _needle = _o["needle"] != null && (_o["needle"].Type == JTokenType.Float || _o["needle"].Type == JTokenType.Integer) ? (double)_o["needle"] : ExtinguisherCheck.CorridorNeedle;
             _lowVision = _o["profile"]?.ToString() == "lowvision";
+            _reduce = _o["reduceMotion"]?.Type == JTokenType.Boolean && (bool)_o["reduceMotion"];
             Title("소화기 점검 · 3층 복도 옥내소화전 옆", "압력계를 봅니다");
 
             var dial = UiKit.Box("Dial", Window, new Color(0.1f, 0.11f, 0.12f)).rectTransform;
             UiKit.At(dial, 40, 140, 600, 560);
             // the extinguisher itself, close up at its gauge (UI/Studio/GaugeStudio); the flat dial if the model is missing
-            _studio = AiOn.UI.Studio.GaugeStudio.Create(this, AiOn.UI.Studio.MiniStudio.PixelsFor(Root.GetComponent<Canvas>(), new Vector2(600, 560)), _needle, _lowVision);
+            _studio = AiOn.UI.Studio.GaugeStudio.Create(this, AiOn.UI.Studio.MiniStudio.PixelsFor(Root.GetComponent<Canvas>(), new Vector2(600, 560)), _needle, _lowVision, _reduce);
             if (_studio)
             {
                 dial.gameObject.AddComponent<RectMask2D>();
-                _studio.Studio.Show(dial);
+                var view = _studio.Studio.Show(dial);
+                StudioReveal.On(view, _reduce, 0.7f, 0.1f);
+                // the dial is touchable: a click leans closer and knocks the glass
+                view.raycastTarget = true;
+                var et = view.gameObject.AddComponent<EventTrigger>();
+                var click = new EventTrigger.Entry { eventID = EventTriggerType.PointerClick };
+                click.callback.AddListener(_ => Tap());
+                et.triggers.Add(click);
+                _tapSrc = gameObject.AddComponent<AudioSource>();
+                _tapSrc.playOnAwake = false; _tapSrc.spatialBlend = 0; _tapSrc.ignoreListenerPause = true;
+                _tapSrc.volume = 0.6f * AiOn.Settings.AudioBus.Ui;
                 var top = UiKit.Box("CaptionPlate", dial, new Color(0.02f, 0.03f, 0.04f, 0.7f)).rectTransform;
                 UiKit.At(top, 0, 0, 600, 58);
                 var bottom = UiKit.Box("LegendPlate", dial, new Color(0.02f, 0.03f, 0.04f, 0.7f)).rectTransform;
                 UiKit.At(bottom, 0, 494, 600, 66);
                 UiKit.At(UiKit.Label("Caption", dial, "압력계 (소화기 손잡이 옆)", 20, UiKit.Ink, TextAnchor.UpperCenter).rectTransform, 0, 16, 600, 30);
                 UiKit.At(UiKit.Label("Legend", dial, "<color=#F2B33D>■</color> 낮음   <color=#4CC38A>■</color> 정상   <color=#E64849>■</color> 높음", 20, UiKit.Ink, TextAnchor.UpperCenter).rectTransform, 0, 513, 600, 30);
+                _tapHint = UiKit.Label("TapHint", Window, "압력계를 클릭(T)하면 더 가까이 봅니다", 17, UiKit.Dim, TextAnchor.UpperCenter);
+                UiKit.At(_tapHint.rectTransform, 40, 708, 600, 26);
                 _right = UiKit.Rect("Right", Window);
                 UiKit.At(_right, 680, 140, 680, 640);
                 Read();
@@ -185,6 +205,15 @@ namespace AiOn.UI
             Say(fb + " 어떻게 할까? 1, 관리사무소에 알려 교체를 부탁한다. 2, 일단 그대로 둔다.");
         }
 
+        /// <summary>Leans closer (or back) and knocks the glass: a tick, and the needle settles back on the same reading.</summary>
+        void Tap()
+        {
+            if (!_studio) return;
+            bool close = _studio.Tap();
+            if (_tapSrc && !(_o["profile"]?.ToString() == "deaf")) { _tapSrc.pitch = Random.Range(0.94f, 1.06f); _tapSrc.PlayOneShot(PolishAudio.GlassTap()); }
+            if (_tapHint) _tapHint.text = close ? "다시 클릭(T)하면 처음 거리로" : "압력계를 클릭(T)하면 더 가까이 봅니다";
+        }
+
         static readonly Key[] NumberKeys = { Key.Digit1, Key.Digit2, Key.Digit3 };
 
         protected override void Update()
@@ -192,6 +221,7 @@ namespace AiOn.UI
             base.Update();
             var kb = Keyboard.current;
             if (kb == null || Time.unscaledTime - OpenedAt < 0.25f) return;
+            if (kb.tKey.wasPressedThisFrame) { Tap(); return; }
             for (int i = 0; i < NumberKeys.Length && i < _choices.Count; i++)
                 if (kb[NumberKeys[i]].wasPressedThisFrame) { _choices[i].onClick.Invoke(); return; }
         }

@@ -61,6 +61,7 @@ namespace AiOn.UI
 
         protected override void Build()
         {
+            AiOn.UI.Polish.PressFeelAuto.On(Window); // tactile buttons (competition polish, minigames-b)
             bool view = _req.View;
             Title(RoutemapLogic.Eyebrow(view), RoutemapLogic.Heading(view));
             // The help-ladder tag (안내 있음 / 힌트 가능 / 혼자 판단) as a rounded tag, not a button. Just looking at the map

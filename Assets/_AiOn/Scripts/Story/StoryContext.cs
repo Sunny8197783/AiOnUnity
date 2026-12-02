@@ -96,7 +96,10 @@ namespace AiOn.Story
         /// <summary>levelId -> { key: value } re-applied on every enter.</summary>
         public Dictionary<string, Dictionary<string, JToken>> LevelStates = new();
         /// <summary>True while a Roam runs.</summary>
-        public bool Roaming;
+        /// <summary>A roam is running. Counted, so a roam inside a point's handler (the extinguisher, the smoke escape)
+        /// leaves the chapter's own roam on when it ends, and an outer roam that ends first is not switched back on.</summary>
+        public bool Roaming => _roamDepth > 0;
+        int _roamDepth;
         /// <summary>Both hands on the 3D extinguisher (ExtinguisherScene.Run3D): the view, chalk and first-aid keys wait.</summary>
         public bool HandsFull;
 
@@ -435,7 +438,7 @@ namespace AiOn.Story
             var tcs = new TaskCompletionSource<JToken>(TaskCreationOptions.RunContinuationsAsynchronously);
             double prevRate = Rate;
             Rate = o.Rate ?? Rate;
-            Roaming = true;
+            _roamDepth++;
             bool busy = false, done = false;
             var armed = new HashSet<string>();
             string lastL = null;
@@ -449,7 +452,7 @@ namespace AiOn.Story
                 Engine.Interact -= onInteract;
                 Engine.Frame -= onFrame;
                 Rate = prevRate;
-                Roaming = false;
+                _roamDepth--;
                 if (err != null) tcs.TrySetException(err); else tcs.TrySetResult(value);
             }
 

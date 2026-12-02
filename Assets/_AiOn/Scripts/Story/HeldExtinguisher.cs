@@ -1,18 +1,32 @@
-// 3D 소화기 (competition upgrade): the extinguisher in 정민's hands, first person. The CC0 한국형 소화기 model
-// (Poly Haven korean_fire_extinguisher_01, made into Resources/Props/KoreanExtinguisher by AiOn → Props → Build
-// Extinguisher Prefab) sits low in the bottom right with a hose to the nozzle; the nozzle follows the view.
-// Input (hold inputs become toggles when the setup says so):
+// 3D 소화기 (competition upgrade): the extinguisher in 정민's hands, first person. The kit (Story/Extinguisher/HeldKit:
+// Resources/Props/KoreanExtinguisherHeld.glb, the CC0 한국형 소화기 with gloved hands, our pin and seal, the nozzle horn)
+// sits low on the right with the right hand on the lever; the left hand holds the nozzle where the view points, and a
+// rubber hose (HoseMesh) runs between them. The gauge's needle falls as the powder runs out.
+// Input (hold inputs become toggles when the setup says so), read here every frame whether or not the cursor is locked:
 //   pin      drag the mouse down with the left button held (the view stays still meanwhile), or hold R / gamepad LB
 //   handle   the left mouse button (after the pin is out and the button was let go once), or hold Space / gamepad RT
 //            (jumping is off meanwhile; F stays the flashlight)
 //   sweep    move the view left and right across the base of the fire while squeezing
 //   T        "불이야!"     Q twice / gamepad Select twice   물러나 알리기 (one press asks)     Y   hint (H stays 조작법)
+//   Esc      the menu (the Director's, as anywhere); the hands let go meanwhile
+// A gamepad trigger or shoulder counts only once it has been seen at rest (PadGuard): a device whose axis rests high
+// used to squeeze and pull on its own. The panel on the left lists every control with the current step marked and the
+// way out (Q twice) last, scaled to fit the safe area at any resolution; after a few idle seconds a line says what to
+// press. The cursor is locked when the extinguisher comes out and again when the window gets the focus back.
 // While it is held: the general key strip, the prompts of the fire and the extinguisher points, and PlayerHands' keys
 // stand aside (what was in hand is set down and falls as usual); the view, chalk and first-aid keys wait (ctx.HandsFull).
 // Each frame it measures the aim (HeldExtinguisherLogic.Aim against the fire's base and flames, a wall in the way
 // blocks it), the distance, whether the exit is behind, and hands that to the logic as its Input; the story ticks the
-// logic (ExtinguisherScene.Run3D). It draws what the logic says: the powder cone and the puff where it lands, the fire's
-// level (FireFx.SetLevel), extra smoke when the exit is not behind, the HUD (powder left, the fire, the exit, keys).
+// logic (ExtinguisherScene.Run3D). It draws what the logic says: the powder (PowderFx: jet, impact puffs, the cloud
+// over the base, settling dust, all lit by the fire), the fire's level (FireFx.SetLevel), extra smoke when the exit is
+// not behind, the sound (ExtinguisherAudio: pin, seal, lever, the discharge roar and its tail, coughs and a muffled
+// world in thick smoke), the feel (recoil and a fine shake while it discharges, the breath in the hands; none under
+// reduce motion) and the "out" moment (ExtinguisherOutro: the flames collapse into steam, the glow fades, a quiet beat).
+//
+// Robustness (the build bug where nothing answered once it was in hand): nothing here asks for a shader by name
+// (SafeMaterials); if building the view throws anyway, Begin undoes what it changed (keys, prompts, jump) and the story
+// falls back to the 2D screen (ExtinguisherScene.Run3D); a control gate held far longer than any card while it is out
+// is reported in development builds (GateWatch).
 using System;
 using AiOn.Game;
 using AiOn.Interaction;
@@ -20,19 +34,17 @@ using AiOn.Levels;
 using AiOn.Player;
 using AiOn.UI;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace AiOn.Story
 {
-    [DefaultExecutionOrder(1001)] // after the camera rig placed the camera (the model rides on it)
-    public class HeldExtinguisher : MonoBehaviour, IDisposable
+    [DefaultExecutionOrder(1001)] // after the camera rig placed the camera (the kit rides on it)
+    public class HeldExtinguisher : MonoBehaviour, IDisposable, IExtinguisherOutro
     {
-        public const string PrefabPath = "Props/KoreanExtinguisher";
-        /// <summary>Where the extinguisher hangs in view (camera space, metres) and where the nozzle is.</summary>
-        static readonly Vector3 HoldAt = new(0.3f, -0.68f, 0.74f), NozzleAt = new(0.05f, -0.22f, 0.72f);
-        /// <summary>The model's scale in hand (it is held low, so only the handle, the gauge and the hose show).</summary>
-        const float HoldScale = 0.9f;
+        /// <summary>The older model, the stand-in when the held kit (.glb) is missing.</summary>
+        public const string PrefabPath = HeldKit.FallbackPath;
         /// <summary>Mouse pixels of downward drag for a full pull of the pin.</summary>
         const float PinPixels = 170f;
         /// <summary>Seconds of a held key for a full pull.</summary>
@@ -42,37 +54,68 @@ namespace AiOn.Story
         HeldExtinguisherLogic _logic;
         ExtinguisherScene.Place _place;
         Camera _cam;
-        Transform _model, _pin, _nozzle;
-        LineRenderer _hose;
-        ParticleSystem _powder, _puff;
+        Transform _modelRoot, _nozzleRoot;
+        HeldKit _kit;
+        HoseMesh _hose;
+        PowderFx _powder;
+        readonly ExtinguisherOutro _outro = new();
         FireFx _fire, _ownFire;
         SmokeFx _smoke;
-        float _smokeBase, _smokeSet = -1, _fxShown = -1;
-        Vector3 _fireAt, _exitAt;
+        float _smokeBase, _smokeSet = -1, _fxShown = -1, _smokeNow;
+        Vector3 _fireAt, _exitAt, _hitAt;
         PlayerHands _hands;
-        bool _handsKeysWere;
+        bool _handsKeysWere, _handsSuppressed, _muted, _stripped, _jumpChanged;
         float _sens = -1;
-        bool _dragging, _needRelease, _toggleOn, _hintOpen, _disposed;
-        AudioSource _hiss;
+        bool _dragging, _needRelease, _toggleOn, _hintOpen, _disposed, _built, _wasFree;
         float _lightWas = 1f;
         bool _jumpWas;
         Light _fill;
-        float _recoil;
+
+        // input guards
+        readonly PadGuard _padSqueeze = new(), _padPin = new();
+        Gamepad _padSeen;
+        readonly GateWatch _gate = new();
+        float _idle;
+
+        // feel
+        float _recoil, _squeezeK, _tug, _needle = -1, _lower, _cough;
+        Quaternion _nozzleAim = Quaternion.identity;
+        bool _aimSet, _wasSpraying, _sealHeard, _pinHeard;
+
+        // sound
+        AudioSource _roar, _sfx;
+        float _roarEnv;
+        AudioLowPassFilter _lowPass;
+        bool _lowPassOurs;
+        float _coughIn = 6f, _steamIn = -1;
 
         // HUD
         Canvas _canvas;
-        RectTransform _powderFill, _fireFill, _pinFill, _pinBar;
-        Image _powderImg, _fireImg, _reticle;
-        Text _powderText, _fireText, _exitText, _hint, _keys;
-        int _keysShown = -1, _fireShown = -1;
+        RectTransform _panel, _powderFill, _fireFill, _pinFill, _pinBar;
+        Image _powderImg, _fireImg, _reticle, _hintPlate;
+        Text _powderText, _fireText, _exitText, _hint, _guide, _exitKeys;
+        int _fireShown = -1, _guideShown = -1;
+        string _hintShown = "";
+        Vector2Int _screenSeen;
+        Rect _safeSeen;
 
         public HeldExtinguisherLogic Logic => _logic;
+
+        /// <summary>How long the story holds on a fire put out before the recap (ExtinguisherScene waits for it).</summary>
+        public double OutroSeconds => _logic != null && _logic.Practice ? ExtinguisherScene.EndHold : ExtinguisherOutro.Seconds;
 
         public static HeldExtinguisher Begin(UnityStoryHost host, HeldExtinguisherLogic logic, ExtinguisherScene.Place place)
         {
             var go = new GameObject("HeldExtinguisher");
             var h = go.AddComponent<HeldExtinguisher>();
-            h.Init(host, logic, place);
+            try { h.Init(host, logic, place); }
+            catch (Exception)
+            {
+                // a half-built view must not stay behind with the keys turned off (the build bug): undo, then let the
+                // story fall back to the 2D screen
+                h.Dispose();
+                throw;
+            }
             return h;
         }
 
@@ -96,7 +139,7 @@ namespace AiOn.Story
                 box.transform.SetParent(transform, false);
                 box.transform.position = _fireAt + Vector3.up * 0.2f * (float)place.Scale;
                 box.transform.localScale = new Vector3(0.55f, 0.4f, 0.45f) * (float)place.Scale;
-                box.GetComponent<Renderer>().material.color = new Color(0.62f, 0.47f, 0.3f);
+                SafeMaterials.Apply(box.GetComponent<Renderer>(), SafeMaterials.Lit("PracticeBox", new Color(0.62f, 0.47f, 0.3f), 0.15f));
             }
             else { _fire = host.StoryFire; _lightWas = _fire.LightScale; _fire.LightScale = 0.3f; } // up close: less glare on the boxes
             _smoke = host ? host.StorySmoke : null;
@@ -104,13 +147,32 @@ namespace AiOn.Story
             _hands = host ? host.GetComponent<PlayerHands>() : null;
             if (!_hands) _hands = FindFirstObjectByType<PlayerHands>();
             // G/Q stay off while both hands hold it; what was in hand is set down and falls (PlayerHands keeps running)
-            if (_hands) { _hands.Drop(); _handsKeysWere = _hands.SuppressKeys; _hands.SuppressKeys = true; }
+            if (_hands) { _hands.Drop(); _handsKeysWere = _hands.SuppressKeys; _hands.SuppressKeys = true; _handsSuppressed = true; }
             foreach (var id in ExtinguisherScene.MutedPoints) PlayerInteractor.Muted.Add(id);
+            _muted = true;
             UiKeys.StripSuppressed = true;
-            if (host && host.player) { _jumpWas = host.player.canJump; host.player.canJump = false; } // Space is the handle
+            _stripped = true;
+            if (host && host.player) { _jumpWas = host.player.canJump; host.player.canJump = false; _jumpChanged = true; } // Space is the handle
             BuildModel();
             BuildHud();
             if (_fire) { _fxShown = FxLevel(logic.FireLv); _fire.SetLevel(_fxShown); }
+            // the hands are on it now: the mouse belongs to the view and the pin (a click on a card just before may have
+            // left the cursor free in a player), and no button the last card selected may take Space or Enter as Submit
+            LockCursor();
+            if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
+            _built = true;
+        }
+
+        static void LockCursor()
+        {
+            if (!PlayerInputReader.PointerWanted && !InputGate.Blocked) PlayerInputReader.SetCursorLocked(true);
+        }
+
+        void OnApplicationFocus(bool focused)
+        {
+            // alt-tab or a click on another window let the cursor go; back in the game with the extinguisher out, it is
+            // locked again at once instead of waiting for the click that would also squeeze the handle
+            if (focused && _built && !_disposed) LockCursor();
         }
 
         /// <summary>
@@ -123,110 +185,21 @@ namespace AiOn.Story
 
         void BuildModel()
         {
-            var root = new GameObject("Extinguisher").transform;
-            root.SetParent(transform, false);
-            _model = root;
-            var prefab = Resources.Load<GameObject>(PrefabPath);
-            if (prefab)
-            {
-                var m = Instantiate(prefab, root);
-                m.transform.localPosition = Vector3.zero;
-                m.transform.localRotation = Quaternion.Euler(0, 200f, 0); // the handle and hose towards the view's left
-                foreach (var c in m.GetComponentsInChildren<Collider>()) Destroy(c);
-                foreach (var r in m.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
-            else
-            {
-                // no prefab built yet: a red cylinder stands in
-                var c = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                Destroy(c.GetComponent<Collider>());
-                c.transform.SetParent(root, false);
-                c.transform.localScale = new Vector3(0.24f, 0.28f, 0.24f);
-                c.transform.localPosition = new Vector3(0, 0.28f, 0);
-                c.GetComponent<Renderer>().material.color = new Color(0.75f, 0.08f, 0.06f);
-            }
-            // the safety pin: a small yellow ring on the handle (gone once pulled)
-            var pin = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(pin.GetComponent<Collider>());
-            pin.name = "Pin";
-            pin.transform.SetParent(root, false);
-            pin.transform.localPosition = new Vector3(0.05f, 0.6f, 0.02f);
-            pin.transform.localRotation = Quaternion.Euler(0, 0, 90);
-            pin.transform.localScale = new Vector3(0.06f, 0.006f, 0.06f);
-            var pr = pin.GetComponent<Renderer>();
-            pr.material.color = new Color(1f, 0.82f, 0.1f);
-            pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _pin = pin.transform;
+            _modelRoot = new GameObject("Extinguisher").transform;
+            _modelRoot.SetParent(transform, false);
+            _nozzleRoot = new GameObject("Nozzle").transform;
+            _nozzleRoot.SetParent(transform, false);
+            _kit = HeldKit.Build(_modelRoot, _nozzleRoot);
 
-            _nozzle = new GameObject("Nozzle").transform;
-            _nozzle.SetParent(transform, false);
-            var nz = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(nz.GetComponent<Collider>());
-            nz.transform.SetParent(_nozzle, false);
-            nz.transform.localRotation = Quaternion.Euler(90, 0, 0);
-            nz.transform.localScale = new Vector3(0.028f, 0.05f, 0.028f);
-            nz.transform.localPosition = new Vector3(0, 0, -0.05f);
-            var nr = nz.GetComponent<Renderer>();
-            nr.material.color = new Color(0.08f, 0.08f, 0.09f);
-            // rubber, not glossy plastic: its round end faced the camera and mirrored the fire as a white disc (visual QA)
-            if (nr.material.HasProperty("_Smoothness")) nr.material.SetFloat("_Smoothness", 0.12f);
-            if (nr.material.HasProperty("_SpecularHighlights")) { nr.material.SetFloat("_SpecularHighlights", 0f); nr.material.EnableKeyword("_SPECULARHIGHLIGHTS_OFF"); }
-            if (nr.material.HasProperty("_EnvironmentReflections")) { nr.material.SetFloat("_EnvironmentReflections", 0f); nr.material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF"); }
-            nr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
+            // a soft light on the hands and the valve (the corridor can be dark and the fire is ahead, not behind)
             _fill = new GameObject("HandLight").AddComponent<Light>();
             _fill.transform.SetParent(transform, false);
-            _fill.type = LightType.Point; _fill.range = 1.1f; _fill.intensity = 0.5f; _fill.color = new Color(1f, 0.93f, 0.85f); _fill.shadows = LightShadows.None;
+            _fill.type = LightType.Point; _fill.range = 1.1f; _fill.intensity = 0.45f; _fill.color = new Color(1f, 0.93f, 0.85f); _fill.shadows = LightShadows.None;
 
-            _hose = new GameObject("Hose").AddComponent<LineRenderer>();
-            _hose.transform.SetParent(transform, false);
-            _hose.positionCount = 6; _hose.widthMultiplier = 0.022f; _hose.useWorldSpace = true;
-            _hose.material = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { color = new Color(0.07f, 0.07f, 0.08f) };
-            _hose.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
-            _powder = Particles("Powder", 1400);
-            var main = _powder.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.75f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(7f, 9.5f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.12f);
-            main.startColor = new Color(0.96f, 0.96f, 0.94f, 0.5f);
-            main.gravityModifier = 0.2f;
-            var sh = _powder.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 6f; sh.radius = 0.015f;
-            var sol = _powder.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 1, 1, 7f));
-            var col = _powder.colorOverLifetime; col.enabled = true;
-            var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(new Color(0.92f, 0.92f, 0.9f), 1) },
-                new[] { new GradientAlphaKey(0.6f, 0), new GradientAlphaKey(0.3f, 0.5f), new GradientAlphaKey(0, 1) });
-            col.color = g;
-            var cl = _powder.collision; cl.enabled = true; cl.type = ParticleSystemCollisionType.World; cl.mode = ParticleSystemCollisionMode.Collision3D;
-            cl.dampen = 0.7f; cl.bounce = 0.05f; cl.lifetimeLoss = 0.3f; cl.quality = ParticleSystemCollisionQuality.Low; cl.radiusScale = 0.3f;
-
-            _puff = Particles("Puff", 300);
-            var pm = _puff.main;
-            pm.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.0f);
-            pm.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.6f);
-            pm.startSize = new ParticleSystem.MinMaxCurve(0.5f, 1.1f);
-            pm.startColor = new Color(0.95f, 0.95f, 0.93f, 0.4f);
-            pm.gravityModifier = -0.02f;
-            var ps = _puff.shape; ps.shapeType = ParticleSystemShapeType.Sphere; ps.radius = 0.3f;
-            var pc = _puff.colorOverLifetime; pc.enabled = true;
-            var pg = new Gradient();
-            pg.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
-                new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(0.5f, 0.2f), new GradientAlphaKey(0, 1) });
-            pc.color = pg;
-        }
-
-        ParticleSystem Particles(string name, int max)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(transform, false);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = ps.main; main.loop = true; main.simulationSpace = ParticleSystemSimulationSpace.World; main.maxParticles = max; main.playOnAwake = false;
-            var em = ps.emission; em.rateOverTime = 0;
-            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = StoryFx.SmokeMat;
-            ps.Play();
-            return ps;
+            var rubber = SafeMaterials.Lit("HoseRubber", new Color(0.035f, 0.035f, 0.04f), 0.32f);
+            if (rubber && rubber.HasProperty("_Cull")) rubber.SetFloat("_Cull", 0f); // either winding draws
+            _hose = HoseMesh.Create(transform, rubber);
+            _powder = PowderFx.Create(transform);
         }
 
         // ---------------------------------------------------------------- HUD
@@ -253,22 +226,29 @@ namespace AiOn.Story
             _pinFill = pf;
             _pinBar.gameObject.SetActive(false);
 
-            // the panel: bottom left, above the vitals (the extinguisher is in the bottom right of the view)
+            // the panel: bottom left, above the vitals (the extinguisher is in the bottom right of the view). It grows with
+            // the guide and is scaled down to fit the safe area (LayoutPanel)
             var plate = HudTheme.Plate("Panel", root).rectTransform;
             plate.anchorMin = plate.anchorMax = plate.pivot = new Vector2(0, 0);
-            plate.anchoredPosition = new Vector2(HudTheme.Edge, HudTheme.Edge + 128);
-            plate.sizeDelta = new Vector2(440, 226);
+            _panel = plate;
             var title = UiKit.Label("Title", plate, _logic.Practice ? "소화기 · 가상 연습" : "소화기", HudTheme.Eyebrow + 1, HudTheme.Muted, TextAnchor.UpperLeft, FontStyle.Bold);
             UiKit.At(title.rectTransform, 20, 14, 390, 22);
             var chip = ExtinguisherLogic.ModeText.TryGetValue(_logic.Mode ?? "", out var mt) ? mt : null;
-            if (chip != null) UiKit.At(UiKit.Label("Mode", plate, chip, HudTheme.Eyebrow, HudTheme.Accent, TextAnchor.UpperRight).rectTransform, 220, 14, 190, 22);
+            if (chip != null) UiKit.At(UiKit.Label("Mode", plate, chip, HudTheme.Eyebrow, HudTheme.Accent, TextAnchor.UpperRight).rectTransform, 240, 14, 200, 22);
 
             (_powderFill, _powderImg, _powderText) = Meter(plate, 44, "남은 분말");
             (_fireFill, _fireImg, _fireText) = Meter(plate, 96, "불");
             _exitText = UiKit.Label("Exit", plate, "", HudTheme.Value, HudTheme.Text);
-            UiKit.At(_exitText.rectTransform, 20, 146, 390, 26);
-            _keys = UiKit.Label("Keys", plate, "", HudTheme.Eyebrow, HudTheme.Muted);
-            UiKit.At(_keys.rectTransform, 20, 176, 410, 44);
+            UiKit.At(_exitText.rectTransform, 20, 146, 420, 26);
+            var hr = UiKit.Box("Rule", plate, HudTheme.Hairline).rectTransform;
+            UiKit.At(hr, 20, 178, 420, 1);
+            UiKit.At(UiKit.Label("GuideTitle", plate, "조작법", HudTheme.Eyebrow, HudTheme.Muted, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform, 20, 186, 200, 20);
+            _guide = UiKit.Label("Guide", plate, "", HudTheme.Label, HudTheme.Text);
+            _guide.lineSpacing = 1.12f;
+            UiKit.At(_guide.rectTransform, 20, 210, 420, 120);
+            // the way out, on its own line in amber: always there, never inside a wrapped paragraph
+            _exitKeys = UiKit.Label("WayOut", plate, HeldControls.ExitLine(_logic.Practice), HudTheme.Label, HudTheme.Warn, TextAnchor.UpperLeft, FontStyle.Bold);
+            UiKit.At(_exitKeys.rectTransform, 20, 330, 420, 24);
 
             // the next step / hint line: bottom centre, on its own dark plate (bare text was lost on the bright flames)
             _hintPlate = HudTheme.Plate("HintPlate", root);
@@ -278,23 +258,65 @@ namespace AiOn.Story
             _hint = UiKit.Label("Hint", hp, "", HudTheme.Body + 2, HudTheme.Text, TextAnchor.MiddleCenter);
             UiKit.Fill(_hint.rectTransform, 24, 4);
             _hintPlate.gameObject.SetActive(false);
+            Guide(true);
         }
-
-        Image _hintPlate;
-        string _hintShown = "";
 
         (RectTransform fill, Image img, Text text) Meter(RectTransform plate, float y, string label)
         {
             UiKit.At(UiKit.Label("Label", plate, label, HudTheme.Label, HudTheme.Muted).rectTransform, 20, y, 200, 22);
             var t = UiKit.Label("Value", plate, "", HudTheme.Label, HudTheme.Text, TextAnchor.UpperRight);
-            UiKit.At(t.rectTransform, 160, y, 250, 22);
+            UiKit.At(t.rectTransform, 160, y, 280, 22);
             var track = UiKit.Box("Track", plate, HudTheme.Track).rectTransform;
-            UiKit.At(track, 20, y + 26, 390, 10);
+            UiKit.At(track, 20, y + 26, 420, 10);
             var img = UiKit.Box("Fill", track, HudTheme.Accent);
             img.sprite = HudTheme.GradientSprite;
             var f = img.rectTransform;
             f.anchorMin = Vector2.zero; f.anchorMax = new Vector2(1, 1); f.offsetMin = f.offsetMax = Vector2.zero;
             return (f, img, t);
+        }
+
+        /// <summary>The guide's lines for now (rebuilt when the step changes), then the panel's size and fit.</summary>
+        void Guide(bool force)
+        {
+            var l = _logic;
+            int key = (l.PinOut ? 1 : 0) | (l.Ended ? 2 : 0) | (_guide.fontSize << 2); // the 글자 크기 setting resizes it too
+            if (!force && key == _guideShown) return;
+            _guideShown = key;
+            var lines = HeldControls.Guide(l.Setup.Toggle, l.PinOut, l.Practice, l.Mode == "hint", l.Ended);
+            lines.RemoveAt(lines.Count - 1); // the way out has its own amber line
+            _guide.text = string.Join("\n", lines);
+            float gh = Mathf.Max(22f, _guide.preferredHeight);
+            _guide.rectTransform.sizeDelta = new Vector2(420, gh);
+            float exitY = 210 + gh + 6;
+            UiKit.At(_exitKeys.rectTransform, 20, exitY, 420, Mathf.Max(24f, _exitKeys.preferredHeight));
+            _panel.sizeDelta = new Vector2(460, exitY + Mathf.Max(24f, _exitKeys.preferredHeight) + 14);
+            LayoutPanel(true);
+        }
+
+        /// <summary>
+        /// Keeps the panel inside the screen's safe area at any resolution and text size: its corner sits above the vitals
+        /// at the safe area's left, and it shrinks (never below about half) when the room above is shorter than it is.
+        /// </summary>
+        void LayoutPanel(bool force)
+        {
+            var root = (RectTransform)_canvas.transform;
+            var size = new Vector2Int(Screen.width, Screen.height);
+            var safe = Screen.safeArea;
+            if (!force && size == _screenSeen && safe == _safeSeen) return;
+            _screenSeen = size; _safeSeen = safe;
+            float k = Screen.width > 0 ? root.rect.width / Screen.width : 1f; // pixels -> canvas units
+            float left = safe.xMin * k, bottom = safe.yMin * k, top = (Screen.height - safe.yMax) * k;
+            float x = left + HudTheme.Edge, y = bottom + HudTheme.Edge + 128;
+            float availW = root.rect.width - x - HudTheme.Edge - (Screen.width - safe.xMax) * k;
+            float availH = root.rect.height - y - top - HudTheme.Edge;
+            float s = HeldControls.FitScale(availW, availH, _panel.sizeDelta.x, _panel.sizeDelta.y);
+            if (s < 0.999f && availH < _panel.sizeDelta.y * s)
+            {
+                // not even scaled does it fit above the vitals: let it come down over the bottom margin instead
+                y = Mathf.Max(bottom + 8f, root.rect.height - top - HudTheme.Edge - _panel.sizeDelta.y * s);
+            }
+            _panel.anchoredPosition = new Vector2(x, y);
+            _panel.localScale = Vector3.one * s;
         }
 
         // ---------------------------------------------------------------- input and aim
@@ -304,17 +326,32 @@ namespace AiOn.Story
             if (_disposed || _logic == null || !_cam) return;
             var l = _logic;
             float dt = Time.deltaTime;
+            // the gate held far longer than any card or menu while the extinguisher is out: say who holds it (the logs of a
+            // development build), so a leak shows up instead of a game that silently stops answering
+            if (_gate.Tick(Time.unscaledDeltaTime, InputGate.Blocked) && Debug.isDebugBuild)
+                Debug.LogWarning($"[Extinguisher] the control gate has been held for {GateWatch.WarnAfter:0} s with the extinguisher out " +
+                                 $"(holds {InputGate.Holds}, screens open {UiScreen.OpenCount}, pointer wanted {PlayerInputReader.PointerWanted}, timeScale {Time.timeScale})");
             bool free = !InputGate.Blocked && Time.timeScale > 0;
+            // Init ran inside the roam point's modal (the gate held), so LockCursor could not lock then: the first free
+            // frame does it, or the look stays dead until a click that would also squeeze the handle
+            if (free && !_wasFree) LockCursor();
+            _wasFree = free;
             var mouse = Mouse.current; var kb = Keyboard.current; var pad = Gamepad.current;
+            if (pad != _padSeen) { _padSeen = pad; _padSqueeze.Reset(); _padPin.Reset(); } // another device: it shows it is at rest first
+            bool padSqueeze = _padSqueeze.Update(pad != null ? pad.rightTrigger.ReadValue() : 0f);
+            bool padPin = _padPin.Update(pad != null && pad.leftShoulder.isPressed ? 1f : 0f);
             var a = l.Input;
             a.Squeeze = false;
             if (!free) l.Hold(); // a menu or the pause: the hands let go (the roam does not tick meanwhile)
             if (free && !l.Ended)
             {
-                bool lmbDown = mouse != null && mouse.leftButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
+                // the mouse works whether or not the cursor is locked (a player that lost the lock to a focus change or a
+                // card's click still pulls and squeezes; the click that locks it again is the same press)
+                bool lmbDown = mouse != null && mouse.leftButton.isPressed;
                 bool lmbPress = mouse != null && mouse.leftButton.wasPressedThisFrame;
-                bool rHeld = (kb != null && kb.rKey.isPressed) || (pad != null && pad.leftShoulder.isPressed);
-                bool rPress = (kb != null && kb.rKey.wasPressedThisFrame) || (pad != null && pad.leftShoulder.wasPressedThisFrame);
+                bool rHeld = (kb != null && kb.rKey.isPressed) || padPin;
+                bool rPress = (kb != null && kb.rKey.wasPressedThisFrame) || _padPin.Pressed;
+                if (lmbPress || rPress || (kb != null && kb.spaceKey.wasPressedThisFrame) || _padSqueeze.Pressed) _idle = 0;
                 if (!l.PinOut)
                 {
                     if (l.Setup.Toggle)
@@ -332,13 +369,13 @@ namespace AiOn.Story
                         else if (rHeld) l.PullPin(dt / PinHold);
                         else if (_dragging || l.PinProgress > 0) { if (_dragging) { _dragging = false; Freeze(false); } l.ReleasePin(); }
                     }
-                    if (l.PinOut) { _needRelease = true; Sound("pin"); }
+                    if (l.PinOut) { _needRelease = true; PinFree(); }
                 }
                 if (l.PinOut && _dragging) { _dragging = false; Freeze(false); }
                 if (_needRelease && (mouse == null || !mouse.leftButton.isPressed) && !rHeld) _needRelease = false;
 
-                bool fHeld = (kb != null && kb.spaceKey.isPressed) || (pad != null && pad.rightTrigger.ReadValue() > 0.5f);
-                bool fPress = (kb != null && kb.spaceKey.wasPressedThisFrame) || (pad != null && pad.rightTrigger.wasPressedThisFrame);
+                bool fHeld = (kb != null && kb.spaceKey.isPressed) || padSqueeze;
+                bool fPress = (kb != null && kb.spaceKey.wasPressedThisFrame) || _padSqueeze.Pressed;
                 if (l.Setup.Toggle)
                 {
                     if ((fPress || (lmbPress && !_needRelease)) && l.PinOut) _toggleOn = !_toggleOn;
@@ -352,6 +389,7 @@ namespace AiOn.Story
                     if (l.Shout()) Sound("shout");
                 if ((kb != null && kb.qKey.wasPressedThisFrame) || (pad != null && pad.selectButton.wasPressedThisFrame)) l.RetreatPress();
                 if ((kb != null && kb.yKey.wasPressedThisFrame) || (pad != null && pad.dpad.down.wasPressedThisFrame)) _hintOpen = !_hintOpen;
+                if (!a.Squeeze && !_dragging && !rHeld) _idle += dt; else _idle = 0;
             }
             else if (_dragging) { _dragging = false; Freeze(false); }
 
@@ -391,11 +429,30 @@ namespace AiOn.Story
             else if (_sens >= 0) { pl.sensitivity = _sens; _sens = -1; }
         }
 
+        bool Reduced => _host && _host.ReduceMotion;
+
+        void PinFree()
+        {
+            if (_pinHeard) return;
+            _pinHeard = true;
+            _kit?.ReleasePin(Reduced);
+            Play("pin", 0.9f);
+            _tug = 1f;
+        }
+
         void Sound(string what)
         {
             if (!_host) return;
-            if (what == "pin") _host.Cue("click");
             if (what == "shout") _host.Cue("door");
+        }
+
+        void Play(string clip, float volume, float pitch = 1f)
+        {
+            var c = ExtinguisherAudio.Clip(clip);
+            if (!c) return;
+            if (!_sfx) { _sfx = gameObject.AddComponent<AudioSource>(); _sfx.spatialBlend = 0; _sfx.playOnAwake = false; }
+            _sfx.pitch = pitch;
+            _sfx.PlayOneShot(c, volume * AiOn.Settings.AudioBus.Effects);
         }
 
         // ---------------------------------------------------------------- drawing
@@ -405,45 +462,86 @@ namespace AiOn.Story
             if (_disposed || _logic == null || !_cam) return;
             var l = _logic;
             var c = _cam.transform;
-            float dt = Time.deltaTime;
-            bool reduced = _host && _host.ReduceMotion;
-            // only while the controls are on: behind a menu the powder, the puff and the hiss stop
+            float dt = Time.deltaTime, t = Time.time;
+            bool reduced = Reduced;
+            // only while the controls are on: behind a menu the powder, the puff and the roar stop
             bool live = !InputGate.Blocked && !l.Ended;
             bool spraying = live && l.Spraying, hitting = live && l.Hitting;
-            _recoil = Mathf.Lerp(_recoil, spraying && !reduced ? 1f : 0f, 1f - Mathf.Exp(-10f * dt));
-            float jitter = spraying && !reduced ? Mathf.PerlinNoise(Time.time * 18f, 0.4f) - 0.5f : 0f;
-            _model.SetPositionAndRotation(c.TransformPoint(HoldAt + new Vector3(0, 0.01f * jitter, -0.02f * _recoil)), c.rotation * Quaternion.Euler(4f, 0, -6f));
-            _model.localScale = Vector3.one * HoldScale;
-            if (_pin) _pin.gameObject.SetActive(!l.PinOut);
-            if (_pin && !l.PinOut) _pin.localPosition = new Vector3(0.05f + 0.06f * (float)l.PinProgress, 0.6f, 0.02f);
-            _nozzle.SetPositionAndRotation(c.TransformPoint(NozzleAt + new Vector3(0.004f * jitter, 0, 0)), c.rotation);
-            _fill.transform.position = c.TransformPoint(new Vector3(0.1f, -0.2f, 0.25f));
+            bool outro = l.Ended && l.EndKind == "out";
+            float pressure = l.Capacity > 0 ? Mathf.Clamp01((float)(l.Powder / l.Capacity)) : 0f;
 
-            // hose: from the handle's side down and up to the nozzle, a soft sag
-            var a0 = _model.TransformPoint(new Vector3(-0.08f, 0.55f, 0.02f));
-            var a1 = _nozzle.position - _nozzle.forward * 0.08f;
-            for (int i = 0; i < 6; i++)
+            // ---- the feel: recoil and a fine shake while it discharges, the hands' breath, the pin's tug (none reduced)
+            _recoil = Mathf.Lerp(_recoil, spraying && !reduced ? (l.Low ? 0.6f : 1f) : 0f, 1f - Mathf.Exp(-12f * dt));
+            _tug = Mathf.MoveTowards(_tug, 0f, dt * 3f);
+            _lower = Mathf.MoveTowards(_lower, outro ? 1f : 0f, dt * 0.8f); // the arms come down a little once it is out
+            float jitter = spraying && !reduced ? Mathf.PerlinNoise(t * 21f, 0.4f) - 0.5f : 0f;
+            float jitter2 = spraying && !reduced ? Mathf.PerlinNoise(0.8f, t * 17f) - 0.5f : 0f;
+            float breath = reduced ? 0f : 1f;
+            var sway = new Vector3(Mathf.Sin(t * 0.73f) * 0.003f, Mathf.Sin(t * 1.21f) * 0.004f, 0) * breath;
+            // the rig places the camera afresh every frame, so a kick added after it never builds up; a camera nobody
+            // resets (no rig: a test scene) gets none
+            if (!reduced && _host && _host.cameraRig && _host.cameraRig.cam == _cam)
             {
-                float t = i / 5f;
-                var pt = Vector3.Lerp(a0, a1, t) + c.up * (-0.12f * Mathf.Sin(t * Mathf.PI));
-                _hose.SetPosition(i, pt);
+                // the view itself: a small kick up and back while discharging, the tug as the pin comes free, a cough's jolt
+                float cough = _cough > 0 ? Mathf.Sin(_cough * 30f) * _cough : 0f;
+                c.rotation *= Quaternion.Euler(-0.35f * _recoil + jitter * 0.35f - 0.8f * _tug * _tug + cough * 1.2f, jitter2 * 0.3f, jitter * 0.25f);
+                c.position += c.rotation * new Vector3(jitter2 * 0.004f, jitter * 0.004f, -0.006f * _recoil);
             }
+            _cough = Mathf.MoveTowards(_cough, 0f, dt * 2.5f);
 
-            // the powder
-            _powder.transform.SetPositionAndRotation(_nozzle.position, _nozzle.rotation);
-            var em = _powder.emission; em.rateOverTime = spraying ? (l.Low ? 160f : 300f) : 0f;
-            var main = _powder.main; main.startSpeedMultiplier = l.Low ? 0.75f : 1f;
-            var pe = _puff.emission; pe.rateOverTime = hitting ? 45f : 0f;
+            _modelRoot.SetPositionAndRotation(
+                c.TransformPoint(HeldKit.HoldAt + sway + new Vector3(0, 0.006f * jitter - 0.06f * _lower, -0.018f * _recoil)),
+                c.rotation * Quaternion.Euler(HeldKit.HoldTilt + new Vector3(4f * _lower, 0, 0)));
+            _modelRoot.localScale = Vector3.one * HeldKit.HoldScale;
+
+            // the nozzle: in the left hand, pointing where the view's centre lands (so the powder goes to the ring on screen)
+            var nozzlePos = c.TransformPoint(HeldKit.NozzleAt + sway * 1.3f + new Vector3(0.004f * jitter2, 0.003f * jitter - 0.05f * _lower, -0.012f * _recoil));
+            var target = Physics.Raycast(c.position, c.forward, out var aimHit, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                         && !(_host && _host.player && aimHit.collider.transform.IsChildOf(_host.player.transform))
+                ? aimHit.point : c.position + c.forward * 6f;
+            var wantAim = Quaternion.LookRotation((target - nozzlePos).normalized, c.up) * Quaternion.Euler(10f * _lower, 0, 0);
+            _nozzleAim = _aimSet ? Quaternion.Slerp(_nozzleAim, wantAim, 1f - Mathf.Exp(-18f * dt)) : wantAim;
+            _aimSet = true;
+            _nozzleRoot.SetPositionAndRotation(nozzlePos, _nozzleAim);
+            _fill.transform.position = c.TransformPoint(new Vector3(0.1f, -0.25f, 0.3f));
+
+            // ---- the kit: the pin as it is drawn, the lever as it is squeezed, the gauge as it empties
+            if (_kit != null)
+            {
+                if (!l.PinOut)
+                {
+                    _kit.SetPin((float)l.PinProgress, reduced);
+                    if (!_sealHeard && l.PinProgress > 0.35) { _sealHeard = true; Play("seal", 0.7f); }
+                }
+                bool pressing = l.Input.Squeeze && !InputGate.Blocked && !l.Ended;
+                float squeezeWant = spraying ? 1f : pressing && !l.PinOut ? 0.12f : 0f; // the pin holds the lever: it barely moves
+                _squeezeK = Mathf.MoveTowards(_squeezeK, squeezeWant, dt * 9f);
+                _kit.SetSqueeze(_squeezeK);
+                float needle = (float)HeldControls.Needle(l.Low, l.Practice, l.Powder, l.Capacity);
+                _needle = _needle < 0 ? needle : Mathf.Lerp(_needle, needle + (spraying && !reduced ? (Mathf.PerlinNoise(t * 13f, 2.1f) - 0.5f) * 0.02f : 0f), 1f - Mathf.Exp(-6f * dt));
+                _kit.SetNeedle(_needle);
+                _kit.Tick(dt);
+                if (_hose && _kit.HoseOut && _kit.HoseOutDir && _kit.HoseIn && _kit.HoseInDir)
+                {
+                    var d0 = (_kit.HoseOutDir.position - _kit.HoseOut.position).normalized;
+                    var d3 = (_kit.HoseInDir.position - _kit.HoseIn.position).normalized;
+                    _hose.Lay(_kit.HoseOut.position - d0 * 0.006f, d0, _kit.HoseIn.position + d3 * 0.004f, d3, 0.09f);
+                }
+            }
+            if (spraying && !_wasSpraying) Play("lever", 0.6f);
+            _wasSpraying = spraying;
+
+            // ---- the powder: from the nozzle; the cloud and the dust where it meets the base (or the floor in front)
             if (hitting)
             {
                 var o = c.position; var d = c.forward;
-                // the puff at the base, where the nozzle meets the fire's plane (or the floor in front of it)
-                float t = Mathf.Max(0.5f, Vector3.Dot(_fireAt - o, Flat(d)) / Mathf.Max(0.2f, Vector3.Dot(d, Flat(d))));
-                var at = o + d * t; at.y = Mathf.Max(_fireAt.y + 0.2f, Mathf.Min(at.y, _fireAt.y + 0.6f));
-                _puff.transform.position = at;
+                float tt = Mathf.Max(0.5f, Vector3.Dot(_fireAt - o, Flat(d)) / Mathf.Max(0.2f, Vector3.Dot(d, Flat(d))));
+                var at = o + d * tt; at.y = Mathf.Max(_fireAt.y + 0.2f, Mathf.Min(at.y, _fireAt.y + 0.6f));
+                _hitAt = at;
             }
+            _powder?.Tick(dt, spraying, hitting, l.Low, pressure, _nozzleRoot.position, _nozzleRoot.rotation, _hitAt);
 
-            // the fire and the smoke follow the rules
+            // ---- the fire and the smoke follow the rules
             float fx = FxLevel(l.FireLv);
             if (_fire && Mathf.Abs(fx - _fxShown) > 0.002f) { _fxShown = fx; _fire.SetLevel(fx); }
             if (_smoke)
@@ -453,28 +551,87 @@ namespace AiOn.Story
                 float want = Mathf.Clamp01(_smokeBase + (float)l.SmokeExtra);
                 if (Mathf.Abs(want - _smoke.Density) > 0.001f) _smoke.SetDensity(want);
                 _smokeSet = _smoke.Density;
+                _smokeNow = _smoke.Density;
             }
-            Hiss(spraying);
-            Hud();
+
+            // ---- the out moment
+            if (outro && !l.Practice)
+            {
+                if (!_outro.Running && _outro.Elapsed <= 0)
+                {
+                    float glow = FireFx.LightIntensity * (float)_place.Scale * 0.5f * (_fire ? _fire.LightScale : 0.3f);
+                    _outro.Begin(transform, _fireAt, (float)_place.Scale, glow);
+                    _powder?.Settle(_fireAt);
+                    _steamIn = 0.12f;
+                }
+                _outro.Tick(dt);
+            }
+            if (_steamIn >= 0 && (_steamIn -= dt) < 0) Play("steam", 0.75f);
+
+            Sounds(dt, spraying, pressure, live);
+            Hud(dt);
         }
 
         static Vector3 Flat(Vector3 v) { v.y = 0; return v.sqrMagnitude > 1e-6f ? v.normalized : Vector3.forward; }
 
-        const string ExitOk = "<color=#3DC7B5>✓</color> 출구가 등 뒤에 있다", ExitNo = "<color=#F2B33D>△</color> 출구를 등지고 서세요";
+        // ---------------------------------------------------------------- sound
 
-        /// <summary>The panel's key line: what each key does now (practice: no alarm, Q stops practising).</summary>
-        static string KeysText(HeldExtinguisherLogic l)
+        void Sounds(float dt, bool spraying, float pressure, bool live)
         {
-            string tail = l.Practice ? " · Q 두 번 연습 그만" : " · T 불이야! · Q 두 번 물러나기";
-            if (l.Mode == "hint") tail += " · Y 힌트";
-            if (!l.PinOut) return (l.Setup.Toggle ? "R·클릭 핀 뽑기" : "마우스 누른 채 아래로 끌기(R 길게) 핀 뽑기") + tail;
-            return "마우스 왼쪽 " + (l.Setup.Toggle ? "누르기" : "길게") + "(Space) 손잡이 · 좌우로 쓸기" + tail;
+            var l = _logic;
+            // the discharge: a hard attack, then a tail that dies away when the hand lets go (or the powder runs out)
+            _roarEnv = ExtinguisherAudio.Envelope(_roarEnv, spraying, dt);
+            if (_roarEnv > 0.002f || spraying)
+            {
+                if (!_roar)
+                {
+                    _roar = gameObject.AddComponent<AudioSource>();
+                    _roar.clip = ExtinguisherAudio.Clip("roar"); _roar.loop = true; _roar.spatialBlend = 0; _roar.playOnAwake = false;
+                }
+                float sputter = pressure < 0.25f ? 0.55f + 0.45f * Mathf.PerlinNoise(Time.time * 9f, 0.3f) : 1f;
+                _roar.volume = 0.62f * _roarEnv * AiOn.Settings.AudioBus.Effects * (l.Low ? 0.7f : 1f) * Mathf.Lerp(0.55f, 1f, pressure) * sputter;
+                _roar.pitch = (l.Low ? 0.86f : 1f) * Mathf.Lerp(0.88f, 1f, pressure);
+                if (_roar.clip && !_roar.isPlaying) _roar.Play();
+            }
+            else if (_roar && _roar.isPlaying) _roar.Stop();
+
+            // thick smoke: the world goes muffled and 정민 coughs now and then (not in practice: no real smoke)
+            float muffle = l.Practice ? 0f : ExtinguisherAudio.Muffle(_smokeNow);
+            if (muffle > 0.01f || _lowPass)
+            {
+                if (!_lowPass)
+                {
+                    var listener = FindFirstObjectByType<AudioListener>();
+                    if (listener)
+                    {
+                        _lowPass = listener.GetComponent<AudioLowPassFilter>();
+                        if (!_lowPass) { _lowPass = listener.gameObject.AddComponent<AudioLowPassFilter>(); _lowPassOurs = true; _lowPass.cutoffFrequency = 22000f; }
+                    }
+                }
+                if (_lowPass && _lowPassOurs) _lowPass.cutoffFrequency = Mathf.Lerp(_lowPass.cutoffFrequency, ExtinguisherAudio.Cutoff(muffle), 1f - Mathf.Exp(-3f * dt));
+            }
+            if (live && muffle > 0.3f)
+            {
+                _coughIn -= dt;
+                if (_coughIn <= 0)
+                {
+                    _coughIn = UnityEngine.Random.Range(5f, 9f) * Mathf.Lerp(1.4f, 0.8f, muffle);
+                    Play("cough", 0.5f, UnityEngine.Random.Range(0.95f, 1.05f));
+                    _cough = 0.5f;
+                }
+            }
         }
 
-        void Hud()
+        // ---------------------------------------------------------------- HUD
+
+        const string ExitOk = "<color=#3DC7B5>✓</color> 출구가 등 뒤에 있다", ExitNo = "<color=#F2B33D>△</color> 출구를 등지고 서세요";
+
+        void Hud(float dt)
         {
             var l = _logic;
             var a = l.Input;
+            LayoutPanel(false);
+            Guide(false);
             float share = (float)l.PowderShare;
             _powderFill.anchorMax = new Vector2(share, 1);
             _powderImg.color = share > 0.45f ? HudTheme.Accent : share > 0.15f ? HudTheme.Warn : HudTheme.Danger;
@@ -485,51 +642,30 @@ namespace AiOn.Story
             // the texts change a few times a try: rebuilt only when what they say changes (no per-frame strings)
             int fk = (l.FireLv > 0.66 ? 3 : l.FireLv > 0.25 ? 2 : l.FireLv > 0.02 ? 1 : 0) | (l.Grown ? 4 : 0);
             if (fk != _fireShown) { _fireShown = fk; _fireText.text = HeldExtinguisherLogic.FireWord(l.FireLv) + (l.Grown ? " · 번졌다" : ""); }
-            _exitText.text = a.ExitBehind ? ExitOk : ExitNo;
-            int kk = l.PinOut ? 1 : 0;
-            if (kk != _keysShown) { _keysShown = kk; _keys.text = KeysText(l); }
+            string exit = a.ExitBehind ? ExitOk : ExitNo;
+            if (!ReferenceEquals(_exitText.text, exit)) _exitText.text = exit;
+            bool done = l.Ended;
+            _reticle.enabled = !done; // the out moment is the fire's, not the HUD's
             _reticle.color = a.OnBase ? new Color(0.24f, 0.78f, 0.71f, 0.95f) : a.OnFlame ? new Color(0.95f, 0.7f, 0.24f, 0.9f) : new Color(1, 1, 1, 0.4f);
             _reticle.rectTransform.sizeDelta = Vector2.one * (l.Spraying ? 54f : 46f);
             _pinBar.gameObject.SetActive(!l.PinOut && l.PinProgress > 0);
             _pinFill.anchorMax = new Vector2((float)l.PinProgress, 1);
             bool showHint = l.Mode == "guided" || (l.Mode == "hint" && _hintOpen);
-            string hint = showHint && !l.Ended ? l.Hint() ?? "" : "";
+            string hint = showHint && !done ? l.Hint() ?? "" : "";
+            // nothing pressed for a while (and the try has barely started): what to press, in the guided and hint modes
+            if (!done && l.Mode != "free" && _idle > HeldControls.NudgeAfter && !l.Done("squeeze"))
+                hint = HeldControls.Nudge(l.Setup.Toggle, l.PinOut);
             if (hint != _hintShown)
             {
                 _hintShown = hint;
                 _hint.text = hint;
                 _hintPlate.gameObject.SetActive(hint.Length > 0);
-                if (hint.Length > 0) _hintPlate.rectTransform.sizeDelta = new Vector2(Mathf.Min(1100, _hint.preferredWidth + 48), 48);
-            }
-        }
-
-        // ---------------------------------------------------------------- sound
-
-        static AudioClip _hissClip;
-
-        void Hiss(bool on)
-        {
-            if (!_hiss)
-            {
-                if (!on) return;
-                if (!_hissClip)
+                if (hint.Length > 0)
                 {
-                    int rate = 22050, n = rate; // one second of soft filtered noise, looped
-                    var data = new float[n];
-                    var rng = new System.Random(7);
-                    float lp = 0;
-                    for (int i = 0; i < n; i++) { float w = (float)(rng.NextDouble() * 2 - 1); lp += (w - lp) * 0.35f; data[i] = (w - lp) * 0.5f; }
-                    for (int i = 0; i < 400; i++) { float k = i / 400f; data[i] *= k; data[n - 1 - i] *= k; }
-                    _hissClip = AudioClip.Create("ExtinguisherHiss", n, 1, rate, false);
-                    _hissClip.SetData(data, 0);
+                    var root = (RectTransform)_canvas.transform;
+                    _hintPlate.rectTransform.sizeDelta = new Vector2(Mathf.Min(root.rect.width - 2 * HudTheme.Edge, Mathf.Min(1100, _hint.preferredWidth + 48)), 48);
                 }
-                _hiss = gameObject.AddComponent<AudioSource>();
-                _hiss.clip = _hissClip; _hiss.loop = true; _hiss.spatialBlend = 0; _hiss.playOnAwake = false;
             }
-            float want = on ? 0.55f * AiOn.Settings.AudioBus.Effects * (_logic.Low ? 0.6f : 1f) : 0f;
-            _hiss.volume = Mathf.MoveTowards(_hiss.volume, want, Time.deltaTime * 4f);
-            if (want > 0 && !_hiss.isPlaying) _hiss.Play();
-            else if (want <= 0 && _hiss.volume <= 0.001f && _hiss.isPlaying) _hiss.Stop();
         }
 
         // ---------------------------------------------------------------- end
@@ -548,14 +684,24 @@ namespace AiOn.Story
             if (!_disposed) { _disposed = true; Restore(); }
         }
 
+        /// <summary>Puts back exactly what Init changed (safe on a half-built view: each change is undone only if it was made).</summary>
         void Restore()
         {
             Freeze(false);
-            if (_hands) _hands.SuppressKeys = _handsKeysWere;
-            foreach (var id in ExtinguisherScene.MutedPoints) PlayerInteractor.Muted.Remove(id);
-            UiKeys.StripSuppressed = false;
+            if (_handsSuppressed && _hands) _hands.SuppressKeys = _handsKeysWere;
+            _handsSuppressed = false;
+            if (_muted) foreach (var id in ExtinguisherScene.MutedPoints) PlayerInteractor.Muted.Remove(id);
+            _muted = false;
+            if (_stripped) UiKeys.StripSuppressed = false;
+            _stripped = false;
             if (_fire && _fire != _ownFire) _fire.LightScale = _lightWas;
-            if (_host && _host.player) _host.player.canJump = _jumpWas;
+            if (_jumpChanged && _host && _host.player) _host.player.canJump = _jumpWas;
+            _jumpChanged = false;
+            if (_lowPass && _lowPassOurs) Destroy(_lowPass);
+            _lowPass = null;
+            _kit?.Dispose();
+            _powder?.Dispose();
+            _outro.Dispose();
         }
     }
 }

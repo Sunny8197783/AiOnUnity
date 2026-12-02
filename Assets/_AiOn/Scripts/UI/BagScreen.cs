@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AiOn.Game;
 using AiOn.Player;
+using AiOn.UI.Polish;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -146,6 +147,11 @@ namespace AiOn.UI
     /// X 정리, LB/RB lists, Start 다 챙겼다. The side panel scores the bag so it teaches: the official list (sourced),
     /// how things lie (game hints), the weight limit and the experience mode's own things. Nothing is applied to the
     /// game until it closes.
+    /// Competition polish (minigames-b): the grid is drawn as the open bag's lining and each piece is a photograph of
+    /// the thing (rendered offline, MinigameArt), turned with the piece. Things put in drop into place with a thump
+    /// (heavier ones lower and longer), lifting one out rustles, a piece under the pointer lifts; the backpack beside the
+    /// weight meter fills, bulges and hangs lower as it gets heavier; '다 챙겼다' closes the lid and runs the zipper shut
+    /// before the screen goes. 움직임 줄이기 keeps the sounds and drops the motion.
     /// </summary>
     public class BagScreen : MonoBehaviour
     {
@@ -190,6 +196,16 @@ namespace AiOn.UI
         readonly List<(RectTransform rt, string text)> _hoverLines = new(); // also the score's rows for the keyboard (focus 3), in order
         readonly List<(RectTransform rt, BagPiece p)> _pieceRects = new();
         string _hoverShown;
+
+        // polish: what the last render showed (to animate what moved or arrived), the backpack's picture, the closing lid
+        readonly Dictionary<int, (int x, int y, int w, int h)> _shownAt = new();
+        bool _firstGrid = true;
+        Image _pack, _lid, _teeth, _pull;
+        RectTransform _frame;
+        int _packLevel = -1, _goalsMet = -1;
+        bool _closing;
+        RectTransform _hoverRt;
+        static bool Still => AiOn.Rendering.AtmosphereDirector.ReduceMotion;
 
         public bool IsOpen => _model != null;
         public string StatusText => _status ? _status.text : null;
@@ -289,13 +305,19 @@ namespace AiOn.UI
             var bag = UiKit.Rect("BagPane", win); UiKit.At(bag, 520, 120, 640, 740);
             _bagCount = UiKit.Label("Head", bag, "", 26, UiKit.Ink, style: FontStyle.Bold);
             UiKit.At(_bagCount.rectTransform, 0, 0, 640, 40);
-            var frame = UiKit.Box("GridFrame", bag, new Color(0, 0, 0, 0.3f)).rectTransform;
+            // the open bag: its lining (a render) under faint stitched cells; the flat dark box without it
+            var lining = MinigameArt.Plate("bag_interior");
+            var frame = UiKit.Box("GridFrame", bag, lining ? Color.white : new Color(0, 0, 0, 0.3f)).rectTransform;
+            if (lining) frame.GetComponent<Image>().sprite = lining;
             UiKit.At(frame, 0, 46, 640, GridRows * Cell);
+            frame.gameObject.AddComponent<RectMask2D>(); // the lid slides in from above the opening
+            _frame = frame;
             _gridArea = UiKit.Rect("Grid", frame); UiKit.At(_gridArea, 0, 0, Cols * Cell, GridRows * Cell);
             for (int y = 0; y < GridRows; y++)
                 for (int x = 0; x < Cols; x++)
-                    UiKit.At(UiKit.Box("Cell", _gridArea, new Color(1, 1, 1, 0.05f)).rectTransform, x * Cell + 1, y * Cell + 1, Cell - 2, Cell - 2);
-            UiKit.At(UiKit.Label("Top", frame, "위", 14, new Color(0.6f, 0.65f, 0.68f, 0.7f), TextAnchor.UpperRight).rectTransform, 560, -20, 76, 18);
+                    UiKit.At(UiKit.Box("Cell", _gridArea, new Color(1, 1, 1, lining ? 0.035f : 0.05f)).rectTransform, x * Cell + 1, y * Cell + 1, Cell - 2, Cell - 2);
+            // the bag's top marker sits on the pane, above the frame: the frame's RectMask2D (for the lid) would clip it
+            UiKit.At(UiKit.Label("Top", bag, "위", 14, new Color(0.6f, 0.65f, 0.68f, 0.7f), TextAnchor.UpperRight).rectTransform, 560, 46 - 20, 76, 18);
             _pieces = UiKit.Rect("Pieces", _gridArea); UiKit.Fill(_pieces);
             _cursor = UiKit.Box("Cursor", _gridArea, new Color(1, 1, 1, 0));
             var ol = _cursor.gameObject.AddComponent<Outline>(); ol.effectColor = UiKit.Amber; ol.effectDistance = new Vector2(3, -3); ol.useGraphicAlpha = false;
@@ -329,6 +351,7 @@ namespace AiOn.UI
             }
             _goalList = UiKit.Rect("Goals", side); UiKit.At(_goalList, 0, 510, 620, 160);
             _help = UiKit.Rect("Help", side); UiKit.At(_help, 0, 676, 620, 64);
+            Backpack(side);
 
             // Footer
             _status = UiKit.Label("Status", win, "", 22, UiKit.Teal);
@@ -342,12 +365,58 @@ namespace AiOn.UI
             _tidyBtn.onClick.AddListener(Tidy);
             var empty = UiKit.Button("Empty", win, "가방 비우기", 22, new Color(1, 1, 1, 0.08f), UiKit.Ink);
             UiKit.At((RectTransform)empty.transform, 1394, 880, 170, 64);
-            empty.onClick.AddListener(() => { CancelHeld(); _model.Empty(); Say("가방을 비웠다."); Render(); });
+            empty.onClick.AddListener(() => { if (_closing) return; CancelHeld(); _model.Empty(); Say("가방을 비웠다."); Render(); });
             var done = UiKit.Button("Done", win, "다 챙겼다", 26, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
             UiKit.At((RectTransform)done.transform, 1578, 880, 222, 64);
             done.onClick.AddListener(TryClose);
             // a larger 글자 크기 shrinks these to one line instead of spilling out of their boxes
-            foreach (var b in new[] { _tidyBtn, empty, done }) FitOneLine(b.GetComponentInChildren<Text>());
+            foreach (var b in new[] { _tidyBtn, empty, done }) { FitOneLine(b.GetComponentInChildren<Text>()); PressFeel.On(b); }
+        }
+
+        /// <summary>
+        /// The backpack seen from the side, right of the meters: the picture for its fill level (empty and slumped ..
+        /// round, then over the limit and dragging its straps), sitting lower the heavier it is.
+        /// </summary>
+        void Backpack(RectTransform side)
+        {
+            if (!MinigameArt.Backpack(0)) return;
+            var holder = UiKit.Rect("Backpack", side);
+            UiKit.At(holder, 486, -8, 134, 155);
+            _pack = UiKit.Box("Pack", holder, Color.white);
+            _pack.preserveAspect = true;
+            var rt = _pack.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0); rt.pivot = new Vector2(0.5f, 0);
+            rt.sizeDelta = new Vector2(134, 155);
+            rt.anchoredPosition = Vector2.zero;
+            // the meters make room for it
+            foreach (var t in new[] { _wText, _vText }) if (t) t.rectTransform.sizeDelta = new Vector2(400, t.rectTransform.sizeDelta.y);
+            foreach (var b in new[] { _wBar, _vBar }) if (b) { var tr = (RectTransform)b.transform.parent; tr.sizeDelta = new Vector2(470, tr.sizeDelta.y); }
+            foreach (var t in new[] { _wText, _vText }) if (t) { t.resizeTextForBestFit = true; t.resizeTextMinSize = 14; t.resizeTextMaxSize = t.fontSize; }
+        }
+
+        /// <summary>Shows the backpack for the load now; a change of level settles it with a squash (and a soft sound).</summary>
+        void UpdatePack(double kg, double litres)
+        {
+            if (!_pack) return;
+            int level = Ease.PackLevel(kg, _o.LimitKg, litres, _o.LimitL, _model.Grid.Pieces.Count);
+            float sag = Ease.Sag(kg, _o.LimitKg);
+            var rt = _pack.rectTransform;
+            if (level != _packLevel)
+            {
+                bool first = _packLevel < 0;
+                _packLevel = level;
+                _pack.sprite = MinigameArt.Backpack(level);
+                if (!first && !Still)
+                    Tween.Run(_pack.gameObject, 0.42f, k =>
+                    {
+                        float sq = Ease.Squash(k, 0.1f);
+                        rt.localScale = new Vector3(1 + sq * 0.6f, 1 - sq, 1);
+                    }, () => rt.localScale = Vector3.one, "squash");
+                if (!first) TactileAudio.Play(TactileAudio.Settle, level >= 3 ? 0.55f : 0.35f);
+            }
+            float from = rt.anchoredPosition.y, to = -sag;
+            if (Still || Mathf.Abs(from - to) < 0.1f) rt.anchoredPosition = new Vector2(0, to);
+            else Tween.Run(_pack.gameObject, 0.35f, k => rt.anchoredPosition = new Vector2(0, Mathf.Lerp(from, to, Ease.OutBack(k))), null, "sag");
         }
 
         static void FitOneLine(Text t)
@@ -363,12 +432,69 @@ namespace AiOn.UI
         /// <summary>다 챙겼다 / Esc: once per screen, ask before leaving with a critical goal (ID, water) still open.</summary>
         void TryClose()
         {
-            if (_confirm) return;
+            if (_confirm || _closing) return;
             CancelHeld();
             var open = _asked ? null : BagCheck.CriticalOpenAll(_o.Goals, _o.Mode, _model.BagOf, _model.Items);
-            if (open == null || open.Count == 0) { Close(); return; }
+            if (open == null || open.Count == 0) { ZipShut(); return; }
             _asked = true;
             ShowConfirm(open);
+        }
+
+        /// <summary>
+        /// '다 챙겼다': the lid comes down over the opening and the zipper runs shut along its edge (teeth closing behind
+        /// the pull), then the screen closes. Input stops meanwhile; without the pictures, or under 움직임 줄이기, it is
+        /// only the sound and a short beat.
+        /// </summary>
+        void ZipShut()
+        {
+            if (_closing || _model == null) return;
+            _closing = true;
+            HideConfirm();
+            CancelHeld();
+            // the buttons stop taking clicks while it closes (no visual change: not 'interactable')
+            if (_win && !_win.TryGetComponent(out CanvasGroup cg)) cg = _win.gameObject.AddComponent<CanvasGroup>();
+            else cg = _win ? _win.GetComponent<CanvasGroup>() : null;
+            if (cg) cg.blocksRaycasts = false;
+            var lidArt = MinigameArt.Plate("bag_lid");
+            float zipSeconds = Still ? 0.35f : 0.62f;
+            TactileAudio.Play(TactileAudio.Zip, 0.8f, Still ? 1.4f : 1f);
+            if (!lidArt || !_frame) { Tween.Run(gameObject, 0.4f, _ => { }, () => Close(), "zip"); return; }
+            _lid = UiKit.Box("Lid", _frame, Color.white);
+            _lid.sprite = lidArt;
+            var lrt = _lid.rectTransform;
+            UiKit.Fill(lrt);
+            _lid.transform.SetAsLastSibling();
+            var teethArt = MinigameArt.Plate("zip_teeth");
+            if (teethArt)
+            {
+                _teeth = UiKit.Box("Teeth", lrt, Color.white);
+                _teeth.sprite = teethArt; _teeth.type = Image.Type.Filled; _teeth.fillMethod = Image.FillMethod.Horizontal; _teeth.fillAmount = 0;
+                UiKit.At(_teeth.rectTransform, 0, 6, 640, 24);
+            }
+            var pullArt = MinigameArt.Plate("zip_pull");
+            if (pullArt)
+            {
+                _pull = UiKit.Box("Pull", lrt, Color.white);
+                _pull.sprite = pullArt; _pull.preserveAspect = true;
+                UiKit.At(_pull.rectTransform, -20, 2, 70, 36);
+            }
+            float h = GridRows * Cell;
+            void Run()
+            {
+                Tween.Run(_lid.gameObject, zipSeconds, k =>
+                {
+                    float e = Ease.InOutSine(k);
+                    if (_teeth) _teeth.fillAmount = e;
+                    if (_pull) _pull.rectTransform.anchoredPosition = new Vector2(-20 + e * 640, -2);
+                }, () => Tween.Run(gameObject, 0.18f, _ => { }, () => Close(), "zipEnd"), "zipRun");
+            }
+            if (Still) { lrt.anchoredPosition = Vector2.zero; Run(); return; }
+            lrt.anchoredPosition = new Vector2(0, h);
+            Tween.Run(_lid.gameObject, 0.26f, k => lrt.anchoredPosition = new Vector2(0, h * (1 - Ease.OutCubic(k))), () =>
+            {
+                TactileAudio.Play(TactileAudio.Drop, 0.4f, 0.8f);
+                Run();
+            }, "lid");
         }
 
         void ShowConfirm(List<BagGoal> critical)
@@ -390,7 +516,9 @@ namespace AiOn.UI
             back.onClick.AddListener(HideConfirm);
             var go = UiKit.Button("Go", box, "그대로 나가기", 24, ScreenDecor.Over(panel, Color.white, 0.08f), UiKit.Ink);
             UiKit.At((RectTransform)go.transform, 308, 138, 256, 56);
-            go.onClick.AddListener(Close);
+            go.onClick.AddListener(ZipShut);
+            PressFeel.On(back); PressFeel.On(go);
+            if (!Still) Tween.Run(box.gameObject, 0.22f, k => box.localScale = Vector3.one * Mathf.Lerp(0.92f, 1f, Ease.OutBack(k)), null, "pop");
         }
 
         void HideConfirm()
@@ -433,10 +561,15 @@ namespace AiOn.UI
             var (w, v) = _model.Load();
             SetMeter(_wText, _wBar, w, _o.LimitKg, BagDrill.FormatKg(w), BagDrill.FormatKg(_o.LimitKg), "걸음이 느려짐");
             SetMeter(_vText, _vBar, v, _o.LimitL, BagDrill.FormatL(v), $"{_o.LimitL:0}L", null);
+            UpdatePack(w, v);
             Score();
 
             Clear(_goalList);
             var goals = BagDrill.GoalStatus(_o.Goals, _o.Mode, _model.BagOf, _model.Items).ToList();
+            // a goal ticked off: one soft chime (not on the first render, not for a goal lost)
+            int met = goals.Count(g => g.Item2 == true);
+            if (_goalsMet >= 0 && met > _goalsMet) UiSound.Play("confirm");
+            _goalsMet = met;
             // more than five goals (the evacuation bag has ten) go in two columns, so the help keeps its room
             bool two = goals.Count > 5;
             const float rowH = 26;
@@ -562,10 +695,84 @@ namespace AiOn.UI
             return s + (batchim ? "을" : "를");
         }
 
+        /// <summary>
+        /// A piece drawn as its photograph lying in the bag: a soft shadow, the picture filling the piece (turned with
+        /// it), the category as a thin edge and the name on a small tag; held pieces are ghosts. Returns the picture.
+        /// </summary>
+        Image PhotoPiece(BagPiece p, Image piece, Sprite photo, bool lifted, bool wet, Color col)
+        {
+            float pw = p.W * Cell - 6, ph = p.H * Cell - 6;
+            piece.sprite = null;
+            piece.color = new Color(0, 0, 0, lifted ? 0.06f : 0.18f); // the shadow it casts on the lining
+            var pic = UiKit.Box("Photo", piece.transform, new Color(1, 1, 1, lifted ? 0.28f : 1f));
+            pic.sprite = photo;
+            pic.preserveAspect = false;
+            var prt = pic.rectTransform;
+            prt.anchorMin = prt.anchorMax = prt.pivot = new Vector2(0.5f, 0.5f);
+            prt.anchoredPosition = new Vector2(0, 1);
+            if (p.Rotated) { prt.sizeDelta = new Vector2(ph + 4, pw + 4); prt.localEulerAngles = new Vector3(0, 0, 90); }
+            else prt.sizeDelta = new Vector2(pw + 4, ph + 4);
+            var edge = UiKit.Box("Edge", piece.transform, new Color(col.r, col.g, col.b, lifted ? 0.2f : 0.9f));
+            UiKit.At(edge.rectTransform, 0, ph - 3, pw, 3);
+            var name = ShortName(p.Id, _model.View(p.Id)?.Name) + (wet ? " <color=#f2b33d>젖음!</color>" : "");
+            var tag = UiKit.Box("Tag", piece.transform, new Color(0.04f, 0.06f, 0.07f, lifted ? 0.2f : 0.72f));
+            var t = UiKit.Label("Name", tag.transform, name, 12, new Color(0.95f, 0.96f, 0.94f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            t.resizeTextForBestFit = true; t.resizeTextMinSize = 8; t.resizeTextMaxSize = 13;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float tw = Mathf.Min(pw - 4, Mathf.Ceil(t.preferredWidth) + 10);
+            UiKit.At(tag.rectTransform, 2, ph - 3 - 17, tw, 16);
+            UiKit.Fill(t.rectTransform, 3, 0);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            return pic;
+        }
+
+        /// <summary>A piece that arrived or moved since the last render drops into place (squash, thump); else none.</summary>
+        void Land(RectTransform rt, BagPiece p, int order)
+        {
+            bool known = _shownAt.TryGetValue(p.Uid, out var was);
+            bool moved = !known || was != (p.X, p.Y, p.W, p.H);
+            if (!moved || _firstGrid) return;
+            double kg = _model.KgOf(p.Id);
+            if (order == 0) TactileAudio.Play(kg >= 0.8 ? TactileAudio.DropHeavy : TactileAudio.Drop, kg >= 0.8 ? 0.8f : 0.6f, 0.95f + (p.Uid % 5) * 0.025f);
+            if (Still) return;
+            var basePos = rt.anchoredPosition;
+            float delay = Mathf.Min(order, 12) * 0.03f; // a tidy settles them one after another
+            float lift = known ? 10f : 26f;
+            Tween.Run(rt.gameObject, 0.36f + delay, k =>
+            {
+                float local = Mathf.Clamp01((k * (0.36f + delay) - delay) / 0.36f);
+                float h = Ease.Drop(local, 0.1f) * lift;
+                float sq = local >= 0.62f ? Ease.Squash((local - 0.62f) / 0.38f, 0.07f) : 0f;
+                rt.anchoredPosition = basePos + new Vector2(0, h);
+                rt.localScale = new Vector3(1 + sq, 1 - sq, 1) * (1 + 0.06f * Ease.Drop(local, 0f));
+            }, () => { if (rt) { rt.anchoredPosition = basePos; rt.localScale = Vector3.one; } }, "land");
+        }
+
+        /// <summary>
+        /// The rule's ring round a photographed piece (wet papers, the radio touching its batteries): four thin edges, so
+        /// the photo and its name show through. (An Outline on a clear box copies the whole quad in its colour: a solid
+        /// block.) Drawn over the photo, since an edge under it would be hidden by the photo's own shadow.
+        /// </summary>
+        void Ring(RectTransform piece, BagPiece p, Color c, bool lifted)
+        {
+            float w = p.W * Cell - 6, h = p.H * Cell - 6;
+            const float t = 3f;
+            var col = new Color(c.r, c.g, c.b, lifted ? 0.35f : 0.95f);
+            var ring = UiKit.Rect("Ring", piece); UiKit.Fill(ring);
+            UiKit.At(UiKit.Box("T", ring, col).rectTransform, -t, -t, w + 2 * t, t);
+            UiKit.At(UiKit.Box("B", ring, col).rectTransform, -t, h, w + 2 * t, t);
+            UiKit.At(UiKit.Box("L", ring, col).rectTransform, -t, 0, t, h);
+            UiKit.At(UiKit.Box("R", ring, col).rectTransform, w, 0, t, h);
+            foreach (var g in ring.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+        }
+
         void Grid()
         {
             Clear(_pieces);
             _pieceRects.Clear();
+            _hoverRt = null;
+            int landing = 0;
+            var seen = new HashSet<int>();
             var waters = _model.Grid.Pieces.Where(p => BagRules.Water.Contains(p.Id)).ToList();
             var radios = _model.Ready("radio") ? _model.Grid.Pieces.Where(p => p.Id == "radio").ToList() : new List<BagPiece>();
             foreach (var p in _model.Grid.Pieces)
@@ -575,10 +782,30 @@ namespace AiOn.UI
                 var piece = UiKit.Box("Piece_" + p.Id, _pieces, new Color(col.r, col.g, col.b, lifted ? 0.25f : 0.88f));
                 piece.sprite = HudDraw.RoundedSprite; piece.type = Image.Type.Sliced;
                 UiKit.At(piece.rectTransform, p.X * Cell + 3, p.Y * Cell + 3, p.W * Cell - 6, p.H * Cell - 6);
+                // scale about the centre (the drop squash and the hover lift), placed where UiKit.At put it
+                var prt0 = piece.rectTransform;
+                prt0.pivot = new Vector2(0.5f, 0.5f);
+                prt0.anchoredPosition += new Vector2((p.W * Cell - 6) / 2f, -(p.H * Cell - 6) / 2f);
                 _pieceRects.Add((piece.rectTransform, p));
                 bool wet = BagRules.Papers.Contains(p.Id) && waters.Any(w => BagGrid.RightAbove(w, p));
                 bool linked = (radios.Contains(p) && _model.Grid.Pieces.Any(b => BagRules.Batteries.Contains(b.Id) && BagGrid.Touching(p, b)))
                               || (BagRules.Batteries.Contains(p.Id) && radios.Any(r => BagGrid.Touching(r, p)));
+                var photo = MinigameArt.Item(p.Id);
+                seen.Add(p.Uid);
+                if (!lifted) Land(prt0, p, landing++);
+                _shownAt[p.Uid] = (p.X, p.Y, p.W, p.H);
+                if (photo)
+                {
+                    PhotoPiece(p, piece, photo, lifted, wet, col);
+                    if (wet || linked) Ring(piece.rectTransform, p, wet ? UiKit.Amber : UiKit.Teal, lifted);
+                    if (BagRules.PriorityOf(p.Id) != null)
+                    {
+                        var star = UiKit.Box("StarBg", piece.transform, new Color(0.04f, 0.06f, 0.07f, lifted ? 0.2f : 0.72f));
+                        UiKit.At(star.rectTransform, 2, 2, 16, 16);
+                        UiKit.Fill(UiKit.Label("Star", star.transform, "★", 11, new Color(0.24f, 0.78f, 0.71f), TextAnchor.MiddleCenter).rectTransform);
+                    }
+                    continue;
+                }
                 if (wet || linked)
                 {
                     var o = piece.gameObject.AddComponent<Outline>();
@@ -628,6 +855,11 @@ namespace AiOn.UI
                 if (BagRules.PriorityOf(p.Id) != null)
                     UiKit.At(UiKit.Label("Star", piece.transform, "★", 12, new Color(0.05f, 0.07f, 0.08f, 0.8f), TextAnchor.UpperLeft).rectTransform, 3, 1, 16, 16);
             }
+            // what left the bag since the last render rustles out
+            int gone = 0;
+            foreach (var uid in _shownAt.Keys.ToList()) if (!seen.Contains(uid)) { _shownAt.Remove(uid); gone++; }
+            if (gone > 0 && !_firstGrid && _held == null) TactileAudio.Play(TactileAudio.Lift, 0.5f);
+            _firstGrid = false;
         }
 
         void Score()
@@ -815,7 +1047,7 @@ namespace AiOn.UI
 
         public void Tidy()
         {
-            if (_model == null) return;
+            if (_model == null || _closing) return;
             CancelHeld();
             // only a tidy that moved things costs time (an empty bag, or a hand packing tighter than the rule, costs nothing)
             if (_model.Grid.Pieces.Count == 0) { Say("가방이 비어 있다. 정리할 것이 없다."); return; }
@@ -873,6 +1105,7 @@ namespace AiOn.UI
             _grabX = Mathf.Clamp(cellX - p.X, 0, p.W - 1); _grabY = Mathf.Clamp(cellY - p.Y, 0, p.H - 1);
             Say($"{_model.View(p.Id)?.Name}: 놓을 곳을 고르세요. R 돌리기 · 집 목록에 놓으면 꺼내기");
             UiSound.Play("click");
+            TactileAudio.Play(TactileAudio.Lift, 0.45f);
             Grid();
         }
 
@@ -981,6 +1214,8 @@ namespace AiOn.UI
             if (_model == null) return;
             if (EventSystem.current && EventSystem.current.currentSelectedGameObject) EventSystem.current.SetSelectedGameObject(null); // Enter / Space never press a focused button
             float dt = Time.unscaledDeltaTime;
+            // the zipper running shut is the player's hands done: it adds nothing to the packing time the re-pack is charged for
+            if (_closing) return; // no timer, no input
             _elapsed += dt;
             if (_o.TimerSeconds > 0)
             {
@@ -997,6 +1232,7 @@ namespace AiOn.UI
                 if (low && !_o.ReduceMotion) _timerChip.color = new Color(0.9f, 0.28f, 0.3f, 0.15f + 0.12f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 3)));
                 if (_remaining <= 0) { HideConfirm(); Close(true); return; }
             }
+            if (_closing) return; // the lid is closing: nothing more goes in
             if (Time.unscaledTime - _openedAt < 0.2f) return; // the E that opened it
             var kb = Keyboard.current;
             var gp = Gamepad.current;
@@ -1076,12 +1312,29 @@ namespace AiOn.UI
                 string why = null;
                 for (int i = 0; i < _hoverLines.Count; i++)
                     if (_hoverLines[i].rt && RectTransformUtility.RectangleContainsScreenPoint(_hoverLines[i].rt, pos, null)) { why = _hoverLines[i].text; break; }
+                RectTransform over = null;
                 if (why == null && onGrid && _model.Grid.At(cx, cy) is { } hp)
                 {
                     if (_hoverPiece != hp || _hoverScore != _score) { _hoverPiece = hp; _hoverScore = _score; _hoverPieceText = ItemWhy(hp.Id, hp); }
                     why = _hoverPieceText;
+                    foreach (var (prt, pp) in _pieceRects) if (pp == hp) { over = prt; break; }
                 }
                 ShowWhy(why);
+                Hover(over);
+            }
+            else Hover(null);
+        }
+
+        /// <summary>The piece under the pointer lifts a little (its shadow box grows); the last one settles back.</summary>
+        void Hover(RectTransform rt)
+        {
+            if (rt == _hoverRt) return;
+            if (_hoverRt) { var was = _hoverRt; if (!Still) Tween.Run(was.gameObject, 0.12f, k => { if (was) was.localScale = Vector3.one * Mathf.Lerp(1.05f, 1f, k); }, null, "hover"); else was.localScale = Vector3.one; }
+            _hoverRt = rt;
+            if (rt && !Still)
+            {
+                UiSound.Play("tick");
+                Tween.Run(rt.gameObject, 0.14f, k => { if (rt) rt.localScale = Vector3.one * Mathf.Lerp(1f, 1.05f, Ease.OutBack(k)); }, null, "hover");
             }
         }
         BagPiece _hoverPiece;

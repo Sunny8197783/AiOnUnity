@@ -408,4 +408,89 @@ namespace AiOn.EditorTools
             return m;
         }
     }
+
+    /// <summary>
+    /// AiOn → Props → Build Realism Pass: turns the prepared realism models (Art/Props/Realism/&lt;kind&gt;.glb, made by
+    /// Tools/props from CC0 Poly Haven scans) into Resources prefabs with a LODGroup, which
+    /// <see cref="AiOn.Levels.Realism.LevelRealism"/> places from each level's table at run time. The glTFast materials
+    /// (URP shader graph, metal-rough maps, alpha-tested grilles) are kept as imported. Safe to run again; it also reports
+    /// what the placement tables ask for and what is missing.
+    /// </summary>
+    public static class RealismPropsBuilder
+    {
+        [MenuItem("AiOn/Props/Build Realism Pass")]
+        public static void BuildAll()
+        {
+            EnsureFolder(AiOn.Levels.Realism.RealismKinds.PrefabDir);
+            int built = 0;
+            foreach (var k in AiOn.Levels.Realism.RealismKinds.All)
+                if (Build(k)) built++;
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            foreach (var id in LevelBuilder.LevelIds)
+            {
+                var ta = Resources.Load<TextAsset>(AiOn.Levels.Realism.RealismTable.TablePath(id));
+                if (!ta) continue;
+                var t = AiOn.Levels.Realism.RealismTable.Parse(ta.text);
+                foreach (var kv in t.Props)
+                {
+                    bool ok = Resources.Load<GameObject>(AiOn.Levels.Realism.RealismTable.PrefabPath(kv.Key));
+                    Debug.Log($"[AiOn] Realism {id}: {kv.Value.Count} x {kv.Key}{(ok ? "" : " (NO PREFAB)")}");
+                }
+            }
+            Debug.Log($"[AiOn] Realism pass: {built}/{AiOn.Levels.Realism.RealismKinds.All.Count} prefabs built in {AiOn.Levels.Realism.RealismKinds.PrefabDir}");
+        }
+
+        static bool Build(AiOn.Levels.Realism.RealismKinds.Kind k)
+        {
+            var src = AssetDatabase.LoadAssetAtPath<GameObject>(AiOn.Levels.Realism.RealismKinds.GlbPath(k.Name));
+            if (!src) { Debug.LogError($"[AiOn] Realism: {AiOn.Levels.Realism.RealismKinds.GlbPath(k.Name)} missing or not imported (glTFast)"); return false; }
+            var temp = Object.Instantiate(src);
+            var root = new GameObject(k.Name);
+            try
+            {
+                var lods = new List<LOD>();
+                for (int i = 0; i < k.Lods.Length; i++)
+                {
+                    var node = temp.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == $"{k.Name}_lod{i}");
+                    // a glb whose scene is one mesh node: glTFast makes that node the asset's root (named after the file),
+                    // so the single LOD is the root itself
+                    if (!node && i == 0 && k.Lods.Length == 1 && temp.GetComponent<MeshFilter>()) node = temp.transform;
+                    if (!node) { Debug.LogError($"[AiOn] Realism: {k.Name}.glb has no node {k.Name}_lod{i}"); return false; }
+                    node.SetParent(root.transform, false);
+                    node.localPosition = Vector3.zero; node.localRotation = Quaternion.identity; node.localScale = Vector3.one;
+                    var rs = node.GetComponentsInChildren<Renderer>(true);
+                    foreach (var r in rs)
+                    {
+                        r.shadowCastingMode = AiOn.Levels.Realism.RealismKinds.CastsShadow(k, i) ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                        r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.BlendProbes;
+                        r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbes;
+                        // placed at run time, so editor static flags would do nothing: LevelRealism batches them itself
+                        // (StaticBatchingUtility.Combine) once they stand in the level
+                        r.gameObject.isStatic = false;
+                    }
+                    lods.Add(new LOD(k.Lods[i], rs));
+                }
+                var group = root.AddComponent<LODGroup>();
+                group.fadeMode = LODFadeMode.None;
+                group.SetLODs(lods.ToArray());
+                group.RecalculateBounds();
+                PrefabUtility.SaveAsPrefabAsset(root, AiOn.Levels.Realism.RealismKinds.PrefabAssetPath(k.Name));
+                return true;
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                if (temp) Object.DestroyImmediate(temp); // gone with root when its own transform was the LOD
+            }
+        }
+
+        static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            var parent = Path.GetDirectoryName(path).Replace('\\', '/');
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
+        }
+    }
 }

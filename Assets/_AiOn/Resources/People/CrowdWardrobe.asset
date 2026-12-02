@@ -1,0 +1,215 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 777bd1bfaa7c32749807c23fffa92547, type: 3}
+  m_Name: CrowdWardrobe
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.People.CrowdWardrobe
+  avatars:
+  - preset: crowd1
+    prefab: {fileID: 4972360341594303892, guid: f85e6cde3eb9ad2408b7cf48168d5995, type: 3}
+    body: {fileID: 2100000, guid: f89128a9582221f4b88399f299075cb9, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 54d6de4afe3b2f342bf63ee48b9262a6, type: 2}
+    - {fileID: 2100000, guid: 099003022f66a2942823d20a9d02e90e, type: 2}
+    head: {fileID: 2100000, guid: 2b05042cf55066748bfbd6045439ca8f, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 0}
+    hairDark: {fileID: 0}
+  - preset: crowd2
+    prefab: {fileID: 8971922070743749476, guid: a77038e6816ff1540b6495c1fd64eabe, type: 3}
+    body: {fileID: 2100000, guid: 152584766f6b03b4c9aec972c7848db9, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 2c01e783e30043a4182897e569de6546, type: 2}
+    - {fileID: 2100000, guid: dd0e25f99bba6de4096e3c7c8f5b4845, type: 2}
+    head: {fileID: 2100000, guid: 0a523c5fe0f7d2545bbdcaa8037510de, type: 2}
+    headDark: {fileID: 2100000, guid: 1cbce86afd7a3c04eb3a035ba2e3202a, type: 2}
+    hair: {fileID: 2100000, guid: 4803ea3a1a529c14a8ff7c699eee714c, type: 2}
+    hairDark: {fileID: 2100000, guid: 17f34278c71b8ac4588213c0f77adfcf, type: 2}
+  - preset: crowd3
+    prefab: {fileID: 9160175394969752138, guid: e318838dd4a8c21479edf09a1b7cd3bf, type: 3}
+    body: {fileID: 2100000, guid: 88883e36802986d40857dac634a770f9, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 4152849c07370284c9d702e8ed0093c0, type: 2}
+    - {fileID: 2100000, guid: f99f8dc1f3a1890478a90ef10b81274a, type: 2}
+    head: {fileID: 2100000, guid: f0cb5658465b0df49a4f05845cf83201, type: 2}
+    headDark: {fileID: 2100000, guid: 6d15ead69c8dc8a4e9a904c86b67c13b, type: 2}
+    hair: {fileID: 2100000, guid: f99acb2f7453efe4a89580cb12456138, type: 2}
+    hairDark: {fileID: 2100000, guid: 9345eef3a2db1db43b0594cc0a9ca9ad, type: 2}
+  - preset: crowd4
+    prefab: {fileID: 8525623489068184811, guid: a07152b345cb1ad4db35d0f28d609029, type: 3}
+    body: {fileID: 2100000, guid: e5517572f4cb54b43aee30cf841afc52, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 4602c92529af75648bd1dc70bb9bf0a9, type: 2}
+    - {fileID: 2100000, guid: 9e0b8c7448d4500458d237a22998306a, type: 2}
+    head: {fileID: 2100000, guid: 124da6e61ea209143875e96d9ed5a680, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 2100000, guid: fbf5af4e9c53b50449b96d579494ed57, type: 2}
+    hairDark: {fileID: 0}
+  - preset: crowd5
+    prefab: {fileID: 5918383327892391472, guid: 6621733c274a2264ba5ff1499f1bf2ad, type: 3}
+    body: {fileID: 2100000, guid: ba171e7c72f186443a61c4409bdafd00, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 276abc02334c6104ab8d0639b11ae788, type: 2}
+    - {fileID: 2100000, guid: e59ec53914df01945809b541146d7dea, type: 2}
+    head: {fileID: 2100000, guid: 20c5041e35b59344a9f2892bab1a2c1f, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 0}
+    hairDark: {fileID: 0}
+  - preset: crowd6
+    prefab: {fileID: 680851427630048335, guid: 36bcb204646a1854dbc35ac45ede2f0e, type: 3}
+    body: {fileID: 2100000, guid: 9985317f88aeccd4ab4b70ff492cfa16, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 19e8c5e804c44464ebb2a3337f5595f6, type: 2}
+    - {fileID: 2100000, guid: 77853983913bca347a4169911f36a832, type: 2}
+    head: {fileID: 2100000, guid: ff3e9732f5dd0dd42971e075aeb17e5b, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 2100000, guid: c6a564cb3fb64964ea6579793f0f3ee5, type: 2}
+    hairDark: {fileID: 0}
+  - preset: crowd7
+    prefab: {fileID: 5477671962190272271, guid: 1297f708303cbb640a58deb4e01c748d, type: 3}
+    body: {fileID: 2100000, guid: ea019b81544991d43a27d1d2692072d2, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 0235148864e095c4392f48e537f70284, type: 2}
+    - {fileID: 2100000, guid: 2b36d594385be45439bcc8b92efb92f4, type: 2}
+    head: {fileID: 2100000, guid: 605de5f3f6ac23b4f9480ae7366bf8a1, type: 2}
+    headDark: {fileID: 2100000, guid: b961bd3350bfbea479ede5691226d9db, type: 2}
+    hair: {fileID: 2100000, guid: ee3511e2bf7374d4db1efc6c4e2a6cd4, type: 2}
+    hairDark: {fileID: 2100000, guid: 8dd21dba0e2e234489f1357243f3538b, type: 2}
+  - preset: crowd8
+    prefab: {fileID: 7870612555054046309, guid: 14dde5f85163d9e4ea0a7f2726217fcb, type: 3}
+    body: {fileID: 2100000, guid: acaf9de861d76984eb6f092c2a81c05b, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 6cc1cd8b58938c242ac244b00918ebfb, type: 2}
+    - {fileID: 2100000, guid: cc05396aeba6fa84187445e1b0bd795f, type: 2}
+    head: {fileID: 2100000, guid: e91576cd8e772744189c651d45a79ad4, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 2100000, guid: 45484fd9f7e3ce244acaeef683c83e02, type: 2}
+    hairDark: {fileID: 0}
+  - preset: crowd9
+    prefab: {fileID: 4141667994712833488, guid: 2862c6e3517e30b4783662faa56449e3, type: 3}
+    body: {fileID: 2100000, guid: b4e7683a31808424281500ffb058bd60, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 83ba89e08c53ed240b9fe67ab68fb18f, type: 2}
+    - {fileID: 2100000, guid: 1e99f9b3fe8e5e441bdb569deecab6c1, type: 2}
+    head: {fileID: 2100000, guid: fc8d1a9b8dc5cd5468dc9569b1a049f3, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 2100000, guid: d714a3a108dbdeb4f8218833e62218b7, type: 2}
+    hairDark: {fileID: 0}
+  - preset: crowd10
+    prefab: {fileID: 2562282603139185816, guid: be77fb55df142b04c89726500ddbae61, type: 3}
+    body: {fileID: 2100000, guid: 5b48a77cfb64e634db221d0d50926f54, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: dc62287e17da2f24cbf8bca24c70bccc, type: 2}
+    - {fileID: 2100000, guid: 0619c0c1e5f49ee48be0c8615e177ddf, type: 2}
+    head: {fileID: 2100000, guid: e2d7f552e6f0e684ebc830b31675a031, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 2100000, guid: 29c5dbc8b0e5af64abca531f2332a24d, type: 2}
+    hairDark: {fileID: 0}
+  - preset: crowd11
+    prefab: {fileID: 4208973546435191769, guid: a68ec0043a660b540a111d9672bdfe68, type: 3}
+    body: {fileID: 2100000, guid: 71dda6d368592bc4f9411e646f20b8af, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 786cba6c229e66f449bfe3c11d4a29f3, type: 2}
+    - {fileID: 2100000, guid: 901ab3424ea96a241b3ed3d23062ceae, type: 2}
+    head: {fileID: 2100000, guid: fb24ee587a080bf4c9309abcbbc9b166, type: 2}
+    headDark: {fileID: 2100000, guid: 2ddf152af550c58429b91dfd9288c082, type: 2}
+    hair: {fileID: 2100000, guid: 487763e280395a0498788aaf921226c2, type: 2}
+    hairDark: {fileID: 2100000, guid: ca0d1cf80152def40a01896f2e37480f, type: 2}
+  - preset: crowd12
+    prefab: {fileID: 2880470885170974386, guid: ee6b4b7042b8ccc439f3575b0739dde9, type: 3}
+    body: {fileID: 2100000, guid: 0e9386b0105b15241a950484fe815e13, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: e5a7af75613d77644b5413beb5ec48fb, type: 2}
+    - {fileID: 2100000, guid: 500d1acb5d87c8848bb7dad032c0a1c5, type: 2}
+    head: {fileID: 2100000, guid: ff579e112f640c643b6527855531509b, type: 2}
+    headDark: {fileID: 2100000, guid: afd0687130c222f439eebb382c815c23, type: 2}
+    hair: {fileID: 2100000, guid: 5e485e4bfbc994e449ce6bfb63c75cbf, type: 2}
+    hairDark: {fileID: 2100000, guid: 9fe4ebdb220c6f74cb4f92709d4afa45, type: 2}
+  - preset: crowd13
+    prefab: {fileID: 5562125394110030367, guid: 1a096a3d057f1bf45ab73880a9eb0fcf, type: 3}
+    body: {fileID: 2100000, guid: c9a858a3fc47e994c97f2ca985574107, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 758d62ea1180fd04085a6291e8269145, type: 2}
+    - {fileID: 2100000, guid: a9aef6c78e3d5294ebb6faf2ac37d5fe, type: 2}
+    head: {fileID: 2100000, guid: 245430d8b1f88f744afea3432ce79a89, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 0}
+    hairDark: {fileID: 0}
+  - preset: crowd14
+    prefab: {fileID: 5153947096669210122, guid: f28b9c0ed0720c5478bf27c3c09fcc00, type: 3}
+    body: {fileID: 2100000, guid: ed37a8b7c72d6f94dac75a59fdedc0af, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 301f9c3cd9c21224ab68f491b2e62d13, type: 2}
+    - {fileID: 2100000, guid: 612777cc34421ec418db3b33e13edfc0, type: 2}
+    head: {fileID: 2100000, guid: 0aed8621b58c39e439e778fb9cb24724, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 2100000, guid: 50323579479c92349b1fca04b0965cfa, type: 2}
+    hairDark: {fileID: 0}
+  - preset: crowd15
+    prefab: {fileID: 7226390595869766092, guid: 86208ff426f3daf489897e4aa2928605, type: 3}
+    body: {fileID: 2100000, guid: a2579169ace97514286b60dc2b70d66e, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 88cc5befe51f11b46ae9ec696da4c611, type: 2}
+    - {fileID: 2100000, guid: 9e3242fa62567e249a79a1f88ea8e6d0, type: 2}
+    head: {fileID: 2100000, guid: 16366e43cd1b5804fa5490f27b489429, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 2100000, guid: 42f45696eb24d55479d5717ede8136fc, type: 2}
+    hairDark: {fileID: 0}
+  - preset: crowd16
+    prefab: {fileID: 7264004733585714322, guid: 2469fd2f3f590f04895095af367d6a86, type: 3}
+    body: {fileID: 2100000, guid: 42d3aaf3c5d976840bef6f34ea0b2c94, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 8e390bd1a233fe241ba1b04f04a5c804, type: 2}
+    - {fileID: 2100000, guid: d60658a60d547e14ba1f58bcd365543f, type: 2}
+    head: {fileID: 2100000, guid: fec3efcb0902fe147b16d2083f2db94f, type: 2}
+    headDark: {fileID: 2100000, guid: 56777f8998c961448a921aa01e96f4f4, type: 2}
+    hair: {fileID: 2100000, guid: fd8afc6cf1843d84bb673759badcf712, type: 2}
+    hairDark: {fileID: 2100000, guid: 8ab9d436df194d142bf332e1dbeefa66, type: 2}
+  - preset: crowd17
+    prefab: {fileID: 6576761622798006373, guid: 8ebcf899d8672b1468de4a69635e232a, type: 3}
+    body: {fileID: 2100000, guid: e4685b7930e8da741bcb9327bc6dfe09, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 61787d5a22370e5448f45d806401f82b, type: 2}
+    - {fileID: 2100000, guid: 3c8f9d4bb0ac7284b9a9c8ab16a20250, type: 2}
+    head: {fileID: 2100000, guid: 88f5046802cc4264b9b1b154b2a3621e, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 0}
+    hairDark: {fileID: 0}
+  - preset: crowd18
+    prefab: {fileID: 5628685017956489249, guid: 4afbfacfeb9d2de48ab7c45e916a53a1, type: 3}
+    body: {fileID: 2100000, guid: ad4d2c89deff49b42a8b114b12dd04f6, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: a538ac60a2d7c0c49af1f9db6c593dae, type: 2}
+    - {fileID: 2100000, guid: 1eddeb1ad74518e40ba6dc2018c9c0cd, type: 2}
+    head: {fileID: 2100000, guid: 64f475a9c9b37ec489149092f3e691a6, type: 2}
+    headDark: {fileID: 2100000, guid: 8ab395203740f0546bc1ec40a389ef92, type: 2}
+    hair: {fileID: 2100000, guid: 68b84044564cec54282656213dd5955e, type: 2}
+    hairDark: {fileID: 2100000, guid: 806fd8e22a5d70c4db8aa796d64acb03, type: 2}
+  - preset: crowd19
+    prefab: {fileID: 7369539293588023246, guid: 8b180a9e24eb5b24ba726c1fe68fb04b, type: 3}
+    body: {fileID: 2100000, guid: 867616e76945fe847bdbfb27c6f2a185, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: db48792e3d192004685518a67ac4ae9e, type: 2}
+    - {fileID: 2100000, guid: 72c1c1500f395c84092bbe4dcb132a83, type: 2}
+    head: {fileID: 2100000, guid: 4f9e4c0e9376c844cb0fe3c936f5cded, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 0}
+    hairDark: {fileID: 0}
+  - preset: crowd20
+    prefab: {fileID: 8076141391534496893, guid: 54cfe991dd7e81141bd1c6d37b067a77, type: 3}
+    body: {fileID: 2100000, guid: d5e705fa20952894f94c09f8aa277cf0, type: 2}
+    outfits:
+    - {fileID: 2100000, guid: 4fa52af4e47704842bb87e1e53c566e2, type: 2}
+    - {fileID: 2100000, guid: ae9d2ac3731f59c4aaa3352b75b8f38b, type: 2}
+    head: {fileID: 2100000, guid: 508b9ea39ac78004aab73e23caf42d0a, type: 2}
+    headDark: {fileID: 0}
+    hair: {fileID: 2100000, guid: 542a39d9657ca654f875831d0c72459a, type: 2}
+    hairDark: {fileID: 0}

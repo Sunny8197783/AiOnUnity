@@ -71,6 +71,16 @@ namespace AiOn.People
             SetAnim(startAnim, instant: true);
         }
 
+        /// <summary>
+        /// Sets the gait correction now (a crowd body dressed taller or shorter than its prefab, CrowdWardrobe.Apply): the
+        /// animator's parameter too, since OnEnable has already passed it the prefab's value.
+        /// </summary>
+        public void SetGaitScale(float value)
+        {
+            gaitScale = value;
+            if (Ready() && _animator.isActiveAndEnabled) _animator.SetFloat(GaitId, gaitScale); // inactive: OnEnable passes it
+        }
+
         static bool IsGait(string name) => name == "walk" || name == "brisk" || name == "run";
         /// <summary>States whose speed (m/s) sets how fast the clip plays: the gaits and carry.</summary>
         public static bool TakesSpeed(string name) => IsGait(name) || name == "carry";

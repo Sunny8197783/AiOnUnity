@@ -28,5 +28,28 @@ namespace AiOn.EditorTools
             AssetDatabase.SaveAssets();
             Debug.Log($"[AiOn] extinguisher prefab -> {Target}");
         }
+
+        /// <summary>
+        /// The held kit (Resources/Props/KoreanExtinguisherHeld.glb, built by Tools/extinguisher/build_held.py) as glTFast
+        /// imported it: every node the 3D extinguisher looks for, its triangles and materials. Errors name what is missing.
+        /// </summary>
+        [MenuItem("AiOn/Props/Check Held Extinguisher Kit")]
+        public static void CheckHeldKit()
+        {
+            const string path = "Assets/_AiOn/Resources/Props/KoreanExtinguisherHeld.glb";
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (!go) { Debug.LogError($"[AiOn] held kit not imported: {path} (is com.unity.cloud.gltfast installed?)"); return; }
+            int missing = 0;
+            foreach (var name in new[] { "Model", "NozzleKit", "Body", "Lever", "LeverTip", "Pin", "PinOut", "Seal", "HandR", "SleeveR", "HandL", "SleeveL", "Horn", "Ferrule", "HoseOut", "HoseOutDir", "HoseIn", "HoseInDir" })
+            {
+                bool found = false;
+                foreach (var t in go.GetComponentsInChildren<Transform>(true)) if (t.name == name) { found = true; break; }
+                if (!found) { missing++; Debug.LogError($"[AiOn] held kit: no node '{name}'"); }
+            }
+            int tris = 0, mats = 0;
+            foreach (var f in go.GetComponentsInChildren<MeshFilter>(true)) if (f.sharedMesh) tris += f.sharedMesh.triangles.Length / 3;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true)) mats += r.sharedMaterials.Length;
+            Debug.Log($"[AiOn] held kit ok: {(missing == 0 ? "all nodes" : missing + " nodes missing")}, {tris} triangles, {mats} material slots");
+        }
     }
 }

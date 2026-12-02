@@ -1,10 +1,13 @@
 // 정민's phone (original ui/phone.js): status bar (time, signal, battery %), the map app's state, the message list,
 // the neighbourhood chat / SNS posts, and the action buttons; plus the full-width emergency alert sheet.
 // Option parsing, texts and rules live in PhoneLogic (tested outside Unity); this file only draws.
+// Competition polish (minigames-b): both are 정민's real handset (a render, Polish/PhoneDevice) whose screen wakes when
+// it is taken out; the emergency alert comes up buzzing in the hand.
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using AiOn.Story;
+using AiOn.UI.Polish;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -49,14 +52,25 @@ namespace AiOn.UI
 
         protected override void Build()
         {
-            // The bezel is the window; the screen sits inside it.
-            Window.GetComponent<Image>().color = Hex("#1b2327");
-            var frame = UiKit.Box("Frame", Window, Hex("#0a0e10")).rectTransform;
-            UiKit.Fill(frame, 12, 12);
-            const float fw = W - 24, fh = H - 24;
-
-            var notch = ScreenDecor.Rounded("Notch", frame, Color.black).rectTransform; // a rounded pill, not a box
-            UiKit.At(notch, fw / 2 - 48, 12, 96, 26);
+            // The handset (a render) with its screen cut out when it is there; else the window is the bezel.
+            RectTransform frame;
+            float fw = W - 24, fh = H - 24;
+            var device = PhoneDevice.Build(Window, W, Hex("#0a0e10"));
+            if (device != null)
+            {
+                Window.GetComponent<Image>().color = new Color(0, 0, 0, 0);
+                frame = device.Screen;
+                fw = device.ScreenSize.x; fh = device.ScreenSize.y;
+                device.Wake(0.06f, 0.24f);
+            }
+            else
+            {
+                Window.GetComponent<Image>().color = Hex("#1b2327");
+                frame = UiKit.Box("Frame", Window, Hex("#0a0e10")).rectTransform;
+                UiKit.Fill(frame, 12, 12);
+                var notch = ScreenDecor.Rounded("Notch", frame, Color.black).rectTransform; // a rounded pill, not a box
+                UiKit.At(notch, fw / 2 - 48, 12, 96, 26);
+            }
 
             StatusBar(frame, fw);
 
@@ -78,6 +92,7 @@ namespace AiOn.UI
                 var id = a.Id;
                 b.onClick.AddListener(() => Press(id));
                 b.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0);
+                PressFeel.On(b);
                 _buttons.Add(b);
             }
             var home = UiKit.Box("Home", frame, new Color(1, 1, 1, 0.5f)).rectTransform;
@@ -355,17 +370,27 @@ namespace AiOn.UI
 
     /// <summary>
     /// emergencyAlert({ kind: '위급재난문자'|'긴급재난문자'|'안전안내문자', text, time }) -> null.
-    /// A white sheet dropping from the top over a red-tinted shade; 위급 shakes and the shade pulses. Keys: Enter or
-    /// Space (확인 is focused) and Esc close; clicks within 0.3 s of opening are ignored, like the original.
+    /// Competition polish (minigames-b): the alert arrives on 정민's phone in the hand. The handset (a render, PhoneDevice)
+    /// comes up into view buzzing in the alert's pattern, its screen wakes from black on the lock screen (the clock, the
+    /// date line), and the alert dialog pops over it as a real phone shows one: the kind as its title with the level's
+    /// mark, the text, '게임 속 가상 문자입니다', and 확인. 위급 buzzes hardest and the room's shade pulses red while it
+    /// lands. Without the handset picture it falls back to the white sheet dropping from the top (the original look).
+    /// Keys: Enter or Space (확인 is focused) and Esc close; clicks within 0.3 s of opening are ignored, like the original.
+    /// 움직임 줄이기: no rise, no shake (the wake, the sound and the dialog stay).
     /// </summary>
     public class EmergencyAlertScreen : UiScreen
     {
         const float W = 860;
+        /// <summary>The handset's body width on the 1080 reference (tall enough for a long alert at a readable size).</summary>
+        const float BodyW = 500;
         string _kind, _text, _time, _level;
         Image _shade;
         float _targetY = 64;
+        bool _phone;
+        RectTransform _card;
 
         static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out var c) ? c : Color.magenta;
+        static bool Still => AiOn.Rendering.AtmosphereDirector.ReduceMotion;
 
         public static async Task<JToken> Open(JObject options)
         {
@@ -374,10 +399,160 @@ namespace AiOn.UI
             return null;
         }
 
+        Color LevelColor => _level == "critical" ? Hex("#e5484d") : _level == "urgent" ? Hex("#d97a1f") : Hex("#2f7fbf");
+
         protected override void Build()
         {
             _shade = Root.Find("Shade")?.GetComponent<Image>();
             if (_shade) _shade.color = new Color(22 / 255f, 8 / 255f, 10 / 255f, 0.5f); // a dim shade with a trace of red (it washed the whole room red)
+            if (MinigameArt.Plate("phone") && FitsOnPhone()) BuildPhone();
+            else BuildSheet();
+        }
+
+        /// <summary>The alert text's size on the phone (the sheet's is 32; the handset's screen is narrower).</summary>
+        const int PhoneTextSize = 28;
+
+        /// <summary>The phone's screen geometry for the alert: its card width and the room the text may take.</summary>
+        static (float cardW, float maxText) PhoneRoom()
+        {
+            var (_, scr) = MinigameArt.PhoneLayout(BodyW);
+            return (scr.x - 28, scr.y - 236 - 74 - 18 - 120 - 30);
+        }
+
+        /// <summary>
+        /// Whether the alert reads at full size on the handset: its text at the 글자 크기 setting's size, never shrunk,
+        /// fits the screen under the dialog's head. A long alert at a large text size goes to the sheet, which grows
+        /// with its text, rather than shrinking the most important words in the game.
+        /// </summary>
+        bool FitsOnPhone()
+        {
+            var (cw, maxText) = PhoneRoom();
+            var probe = UiKit.Label("Probe", Window, _text ?? "", PhoneTextSize, Color.clear, style: FontStyle.Bold);
+            probe.supportRichText = false;
+            probe.lineSpacing = 1.12f;
+            UiKit.At(probe.rectTransform, 0, 0, cw - 44, 40);
+            float th = probe.preferredHeight;
+            probe.gameObject.SetActive(false);
+            Destroy(probe.gameObject); // deferred; it is inactive (and clear) until then
+            return th <= maxText;
+        }
+
+        // ---------------------------------------------------------------- the phone in the hand
+
+        void BuildPhone()
+        {
+            _phone = true;
+            Window.GetComponent<Image>().color = new Color(0, 0, 0, 0);
+            Window.anchorMin = Window.anchorMax = Window.pivot = new Vector2(0.5f, 0.5f);
+            var (pic, scr) = MinigameArt.PhoneLayout(BodyW);
+            Window.sizeDelta = pic;
+            Window.anchoredPosition = new Vector2(0, -8);
+            var device = PhoneDevice.Build(Window, BodyW, Hex("#0b0f14"));
+            var screen = device.Screen;
+            float sw = scr.x, sh = scr.y;
+
+            // the lock screen: a night wallpaper, the status bar, the big clock and the date line
+            var wall = ScreenDecor.Raw("Wallpaper", screen, ScreenDecor.FadeUp, Hex("#22364a"));
+            UiKit.Fill((RectTransform)wall.transform);
+            var glow = ScreenDecor.Raw("Glow", screen, ScreenDecor.FadeUp, new Color(0.35f, 0.25f, 0.45f, 0.35f));
+            var grt = (RectTransform)glow.transform;
+            grt.anchorMin = new Vector2(0, 0); grt.anchorMax = new Vector2(1, 0.55f); grt.offsetMin = grt.offsetMax = Vector2.zero;
+            grt.localEulerAngles = new Vector3(0, 0, 180);
+            string clock = ClockOf(_time) ?? ClockNow();
+            UiKit.At(UiKit.Label("SbTime", screen, $"<b>{clock}</b>", 17, Color.white).rectTransform, 30, 15, 120, 24);
+            var sig = UiKit.Rect("Signal", screen);
+            UiKit.At(sig, sw - 92, 19, 21, 14);
+            float[] hs = { 4, 7, 10, 13 };
+            for (int i = 0; i < 4; i++) UiKit.At(UiKit.Box("Bar", sig, Color.white).rectTransform, i * 5.5f, 13 - hs[i], 4, hs[i]);
+            var batt = UiKit.Box("Batt", screen, new Color(1, 1, 1, 0.85f)).rectTransform;
+            UiKit.At(batt, sw - 62, 20, 26, 12);
+            UiKit.Fill(UiKit.Box("In", batt, Hex("#0b0f14")).rectTransform, 1.5f, 1.5f);
+            var bf = UiKit.Box("Fill", batt, Color.white).rectTransform;
+            bf.anchorMin = Vector2.zero; bf.anchorMax = new Vector2(0.62f, 1); bf.offsetMin = new Vector2(2.5f, 2.5f); bf.offsetMax = new Vector2(-1, -2.5f);
+            var big = UiKit.Label("Clock", screen, clock, 92, new Color(1, 1, 1, 0.92f), TextAnchor.UpperCenter);
+            UiKit.At(big.rectTransform, 0, 70, sw, 110);
+
+            // the alert dialog
+            _card = ScreenDecor.Rounded("Alert", screen, Hex("#f7f8fa")).rectTransform;
+            float cw = sw - 28;
+            var col = LevelColor;
+            var head = UiKit.Rect("Head", _card);
+            UiKit.At(head, 0, 0, cw, 74);
+            var mark = MapPainter.Disc("Mark", head, col).rectTransform;
+            UiKit.At(mark, 20, 20, 36, 36);
+            UiKit.Fill(UiKit.Label("Icon", mark, $"<b>{(_level == "safety" ? "i" : "!")}</b>", 24, Color.white, TextAnchor.MiddleCenter).rectTransform);
+            var kind = UiKit.Label("Kind", head, $"<b>{_kind}</b>", 27, col, TextAnchor.MiddleLeft);
+            kind.resizeTextForBestFit = true; kind.resizeTextMinSize = 18; kind.resizeTextMaxSize = 27;
+            UiKit.At(kind.rectTransform, 66, 0, cw - 66 - 110, 74);
+            if (!string.IsNullOrEmpty(_time))
+                UiKit.At(UiKit.Label("Time", head, _time, 17, Hex("#5c676d"), TextAnchor.MiddleRight).rectTransform, cw - 126, 0, 108, 74);
+            UiKit.At(UiKit.Box("Rule", _card, Hex("#e1e4e8")).rectTransform, 18, 74, cw - 36, 2);
+
+            var text = UiKit.Label("Text", _card, _text, PhoneTextSize, Hex("#121619"), style: FontStyle.Bold);
+            text.supportRichText = false;
+            text.lineSpacing = 1.12f;
+            UiKit.At(text.rectTransform, 22, 92, cw - 44, 40);
+            // at full size (FitsOnPhone sent anything longer to the sheet): never shrunk below the 글자 크기 setting
+            float th = Mathf.Max(40, text.preferredHeight);
+            text.rectTransform.sizeDelta = new Vector2(cw - 44, th);
+            float fy = 92 + th + 14;
+            UiKit.At(UiKit.Label("Note", _card, "게임 속 가상 문자입니다", 16, Hex("#7a858b"), TextAnchor.MiddleLeft).rectTransform, 22, fy, cw - 44, 26);
+            fy += 34;
+            var ok = UiKit.Button("Ok", _card, "확인", 24, col, Color.white);
+            UiKit.At((RectTransform)ok.transform, 18, fy, cw - 36, 58);
+            ok.onClick.AddListener(() => { if (Time.unscaledTime - OpenedAt > 0.3f) Finish(null); });
+            var ring = ok.gameObject.AddComponent<Outline>(); // focused (data-autofocus)
+            ring.effectColor = UiKit.Teal; ring.effectDistance = new Vector2(3, -3);
+            PressFeel.On(ok);
+            float ch = fy + 58 + 18;
+            _card.anchorMin = _card.anchorMax = new Vector2(0.5f, 1); _card.pivot = new Vector2(0.5f, 1);
+            _card.sizeDelta = new Vector2(cw, ch);
+            // under the clock when it fits, else as high as the screen allows
+            _card.anchoredPosition = new Vector2(0, -Mathf.Clamp(222, 52, Mathf.Max(52, sh - ch - 40)));
+
+            // the moment: up into view, buzzing, the screen waking, the dialog popping on
+            var group = Window.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = Still ? 0f : 1f;
+            device.Rise(220f, 0.42f, group);
+            device.Wake(Still ? 0.05f : 0.22f, 0.28f);
+            float[] pattern = _level == "critical" ? new[] { 0.42f, 0.14f, 0.42f, 0.14f, 0.42f } : _level == "urgent" ? new[] { 0.42f, 0.14f, 0.42f } : new[] { 0.5f };
+            device.Vibrate(0.12f, pattern, _level == "critical" ? 6f : _level == "urgent" ? 4.5f : 3f);
+            var cardGroup = _card.gameObject.AddComponent<CanvasGroup>();
+            cardGroup.alpha = 0;
+            var card = _card;
+            float delay = Still ? 0.2f : 0.45f;
+            Tween.Run(card.gameObject, delay + 0.26f, k =>
+            {
+                float t = k * (delay + 0.26f) - delay;
+                if (t < 0) { cardGroup.alpha = 0; return; }
+                float e = Mathf.Clamp01(t / 0.26f);
+                cardGroup.alpha = e;
+                card.localScale = Vector3.one * (Still ? 1f : Mathf.Lerp(0.9f, 1f, Ease.OutBack(e)));
+            }, null, "pop");
+        }
+
+        /// <summary>"20:05" out of the alert's time ("20:05", "D+2 08:10"), or null.</summary>
+        public static string ClockOf(string time)
+        {
+            if (string.IsNullOrEmpty(time)) return null;
+            int i = time.LastIndexOf(':');
+            if (i < 1 || i + 3 > time.Length) return null;
+            int start = i >= 2 && char.IsDigit(time[i - 2]) ? i - 2 : i - 1;
+            return time.Substring(start, i + 3 - start);
+        }
+
+        static string ClockNow()
+        {
+            var host = UnityStoryHost.Instance;
+            AiOn.Game.GameState g = null;
+            try { g = host && host.getState != null ? host.getState() : null; } catch (Exception) { g = null; }
+            return g != null ? AiOn.Game.GameRules.Hhmm(g.Minute) : "";
+        }
+
+        // ---------------------------------------------------------------- the fallback sheet (no handset picture)
+
+        void BuildSheet()
+        {
             Window.GetComponent<Image>().color = Hex("#fbfbfc");
             Window.anchorMin = Window.anchorMax = Window.pivot = new Vector2(0.5f, 1);
 
@@ -415,12 +590,15 @@ namespace AiOn.UI
         protected override void Update()
         {
             float t = Time.unscaledTime - OpenedAt;
-            // Drop in (0.4 s), then 위급 shakes twice (0.5 s each); its shade pulses three times.
-            float drop = Mathf.Clamp01(t / 0.4f);
-            float y = -_targetY + 60 * (1 - drop) * (1 - drop);
-            float x = 0;
-            if (_level == "critical" && t > 0.4f && t < 1.4f) x = Mathf.Sin((t - 0.4f) * Mathf.PI * 2 / 0.125f) * 8 * (1 - (t - 0.4f));
-            Window.anchoredPosition = new Vector2(x, y);
+            if (!_phone)
+            {
+                // Drop in (0.4 s), then 위급 shakes twice (0.5 s each)
+                float drop = Mathf.Clamp01(t / 0.4f);
+                float y = -_targetY + 60 * (1 - drop) * (1 - drop);
+                float x = 0;
+                if (_level == "critical" && t > 0.4f && t < 1.4f && !Still) x = Mathf.Sin((t - 0.4f) * Mathf.PI * 2 / 0.125f) * 8 * (1 - (t - 0.4f));
+                Window.anchoredPosition = new Vector2(x, y);
+            }
             // 위급: the red pulses while the alert lands, then settles to the dim shade (it used to hold the room red)
             if (_shade && _level == "critical" && t < 3.6f)
                 _shade.color = Color.Lerp(new Color(22 / 255f, 8 / 255f, 10 / 255f, 0.5f),

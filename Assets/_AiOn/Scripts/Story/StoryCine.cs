@@ -110,6 +110,8 @@ namespace AiOn.Story
         void FillRange(double metres) { }
         /// <summary>A missile from -> to in seconds (white-hot head, long smoke trail); dispose removes it.</summary>
         IDisposable Missile(double[] from, double[] to, double seconds);
+        /// <summary>Port (the ending epilogue): the skip hint reads "hold to skip" while on (StoryCine.HoldToSkip).</summary>
+        void HoldSkip(bool on) { }
     }
 
     public class StoryCine
@@ -155,7 +157,19 @@ namespace AiOn.Story
 
         public bool Busy => _busy;
 
-        void OnKey(string code) { if (_busy && code != null && SkipKeys.Contains(code)) _skipped = true; }
+        void OnKey(string code) { if (_busy && !HoldToSkip && code != null && SkipKeys.Contains(code)) _skipped = true; }
+
+        /// <summary>
+        /// Port (the ending epilogue): a press of Space / Enter / Esc does not skip; whoever set this skips with <see cref="Skip"/>
+        /// once the key has been held (Epilogue.HoldSkip). A long, moving scene should not end on a stray key.
+        /// </summary>
+        public bool HoldToSkip { get; set; }
+
+        /// <summary>The host's cutscene effects (null on a host without them): the epilogue reads its own extras from it.</summary>
+        public ICineFx Fx => _fx;
+
+        /// <summary>The ground an actor stands on at (x, z), as <see cref="Actor"/> places them.</summary>
+        public double GroundY(double x, double z) => GroundAt(x, z);
 
         /// <summary>Skips the rest of the cutscene that is playing (what Space / Enter / Esc do).</summary>
         public void Skip() { if (_busy) _skipped = true; }
@@ -288,7 +302,7 @@ namespace AiOn.Story
             var E = Ctx.Engine;
             bool wasOn = _held ? _heldWasOn : E.ControlsEnabled;
             _held = false;
-            E.SetControls(false); Ctx.Hud.SetCinematic(true); _fx?.Overlay(true);
+            E.SetControls(false); Ctx.Hud.SetCinematic(true); _fx?.Overlay(true); _fx?.HoldSkip(HoldToSkip);
             E.SetModelHidden(true);
             Title(title);
             bool skipped;
@@ -303,6 +317,7 @@ namespace AiOn.Story
                 foreach (var o in _live) { try { o.Dispose(); } catch (Exception err) { Errors.Add(err); } }
                 _live.Clear();
                 _fx?.Overlay(false);
+                if (HoldToSkip) _fx?.HoldSkip(false); // the next cutscene's hint is the plain "Space · 건너뛰기" again
                 Title(null);
                 if (skipped) Ctx.Hud.ClearCaption();
                 if (hold) { _held = true; _heldWasOn = wasOn; } // the last frame (or the black it faded to) stays until the next Play or Release

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using AiOn.Story;
+using AiOn.UI.Polish;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -19,6 +20,8 @@ namespace AiOn.UI
     /// Mouse: click a card to take, right-click to put back, hover selects. The 3D grab room is a later upgrade.
     /// options { title, money, items: [{ id, name, price, unit, weightKg, volumeL, stock: ok|low|out, note, label }], info: [{ text, label }] }
     /// -> { cart: { id: n }, total } | null
+    /// Competition polish (minigames-b): the copies still standing are the product's photograph (MinigameArt), one
+    /// behind another, so the shelf thins out as people take them; taking one lifts the card, putting one back drops it.
     /// </summary>
     public class ShopScreen : UiScreen
     {
@@ -93,6 +96,7 @@ namespace AiOn.UI
             var quit = Action(foot, ShopState.Words.Quit, false, () => Finish(null), W - 80 - 24 - 320 - 16 - 200, 180, 200, 60);
             var take = Action(foot, ShopState.Words.Checkout, true, () => Finish(_s.Result()), W - 80 - 24 - 320, 180, 320, 60);
             NoNav(quit); NoNav(take);
+            PressFeel.On(quit); PressFeel.On(take);
 
             _toast = UiKit.Box("Toast", Window, ToastBg).rectTransform;
             _toastText = UiKit.Label("Text", _toast, "", 24, Color.white, TextAnchor.MiddleCenter);
@@ -159,14 +163,29 @@ namespace AiOn.UI
                 UiKit.At(UiKit.Box("Right", rt, TagAmber).rectTransform, CardW - 3, 0, 3, h);
             }
 
-            // The copies still standing, one behind the other in the 3D room: here up to four small blocks.
+            // The copies still standing, one behind the other in the 3D room: the product's photograph stacked (the back
+            // ones darker), or up to four small blocks without one. A sold-out shelf keeps a faint outline of it.
             var look = LookColor(it.Id);
             int shown = _s.Shown(i);
-            for (int k = 0; k < 4; k++)
+            var photo = MinigameArt.Item(it.Id);
+            if (photo)
             {
-                var c = k < shown ? look : new Color(1, 1, 1, 0.06f);
-                UiKit.At(UiKit.Box("Copy", rt, c).rectTransform, CardW - 20 - (4 - k) * 20, 14, 14, 36);
+                float ps = Mathf.Min(h - 30, 104);
+                int copies = Mathf.Max(1, Mathf.Min(4, shown));
+                for (int k = copies - 1; k >= 0; k--)
+                {
+                    float shade = shown == 0 ? 0.18f : 1f - k * 0.16f;
+                    var img = UiKit.Box("Copy", rt, new Color(shade, shade, shade, shown == 0 ? 0.35f : 1f));
+                    img.sprite = photo; img.preserveAspect = true;
+                    UiKit.At(img.rectTransform, CardW - ps - 14 - k * 10, h - ps - 10 - k * 5, ps, ps);
+                }
             }
+            else
+                for (int k = 0; k < 4; k++)
+                {
+                    var c = k < shown ? look : new Color(1, 1, 1, 0.06f);
+                    UiKit.At(UiKit.Box("Copy", rt, c).rectTransform, CardW - 20 - (4 - k) * 20, 14, 14, 36);
+                }
             int dst = _s.Dst(it.Id);
             if (dst > 0)
                 UiKit.At(UiKit.Label("Held", rt, $"×{dst}", 24, UiKit.Teal, TextAnchor.UpperRight, FontStyle.Bold).rectTransform, CardW - 110, 56, 94, 32);
@@ -192,7 +211,9 @@ namespace AiOn.UI
             var (ok, say) = _s.Take(i);
             if (!ok) { if (say != null) { Toast(say); Say(say); } Render(); return; }
             Say(say);
+            TactileAudio.Play(TactileAudio.Lift, 0.5f);
             Render();
+            Bump(i, true);
         }
 
         void PutBack(int i)
@@ -200,7 +221,24 @@ namespace AiOn.UI
             var (ok, say) = _s.PutBack(i);
             if (!ok) return;
             Say(say);
+            TactileAudio.Play(TactileAudio.Drop, 0.45f);
             Render();
+            Bump(i, false);
+        }
+
+        /// <summary>The card a copy was taken from lifts and settles; the one it went back to drops and settles.</summary>
+        void Bump(int i, bool up)
+        {
+            if (AiOn.Rendering.AtmosphereDirector.ReduceMotion || i < 0 || i >= _s.Items.Count) return;
+            var card = _shelf.Find("Card_" + _s.Items[i].Id) as RectTransform;
+            if (!card) return;
+            var basePos = card.anchoredPosition;
+            Tween.Run(card.gameObject, 0.3f, k =>
+            {
+                if (!card) return;
+                float off = (up ? 8f : -6f) * Mathf.Sin(k * Mathf.PI) * (1 - k * 0.4f);
+                card.anchoredPosition = basePos + new Vector2(0, off);
+            }, () => { if (card) card.anchoredPosition = basePos; }, "bump");
         }
 
         void Say(string text) { if (_status) _status.text = text ?? ""; } // the original's live-region announcement, shown

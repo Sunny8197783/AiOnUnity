@@ -1,14 +1,16 @@
-// The bag screen's item pictures (competition upgrade, minigame art): each item id to a Noto Emoji picture
-// (Resources/Emoji/emoji_u<codepoint>.png, Apache-2.0, see ThirdParty/THIRD_PARTY.md), shown on the bag's pieces and
-// beside each row, so the grid reads as things rather than coloured blocks with names. Pure map; UiKit.Emoji loads.
+// The bag screen's item pictures (competition upgrade, minigame art). Each item is a photograph of a modelled object
+// rendered offline (Polish/MinigameArt: Resources/Minigames/B/Items/<id>.png, lying down at its bag-grid aspect), so a
+// piece in the grid reads as the thing itself; the Noto Emoji picture (Resources/Emoji/emoji_u<codepoint>.png,
+// Apache-2.0, see ThirdParty/THIRD_PARTY.md) stays as the fallback for an item without a photograph. Pure map.
 using System.Collections.Generic;
+using AiOn.UI.Polish;
 using UnityEngine;
 
 namespace AiOn.UI
 {
     public static class BagIcons
     {
-        /// <summary>Item id to the emoji codepoint drawn for it (catalog items and the experience-mode aids).</summary>
+        /// <summary>Item id to the emoji codepoint drawn for it when it has no photograph (catalog items and the aids).</summary>
         public static readonly IReadOnlyDictionary<string, int> Codepoints = new Dictionary<string, int>
         {
             ["water_2l"] = 0x1f4a7, ["water_500"] = 0x1f4a7, ["water_jug"] = 0x1faa3,
@@ -26,10 +28,22 @@ namespace AiOn.UI
             ["aid_chair_batt"] = 0x1f50b, ["aid_hearing_batt"] = 0x1f50b, ["aid_memo"] = 0x1f4dd, ["aid_glasses"] = 0x1f453,
         };
 
-        /// <summary>The Resources path of an item's picture, or null when it has none.</summary>
-        public static string PathOf(string id) => id != null && Codepoints.TryGetValue(id, out var cp) ? $"Emoji/emoji_u{cp:x}" : null;
+        /// <summary>The emoji picture's Resources path (the fallback), or null.</summary>
+        public static string EmojiPathOf(string id) => id != null && Codepoints.TryGetValue(id, out var cp) ? $"Emoji/emoji_u{cp:x}" : null;
 
-        /// <summary>The item's picture (cached by UiKit.Emoji), or null.</summary>
-        public static Sprite For(string id) => id != null && Codepoints.TryGetValue(id, out var cp) ? UiKit.Emoji(char.ConvertFromUtf32(cp)) : null;
+        /// <summary>The Resources path of an item's picture: its photograph, else its emoji; null when it has neither.</summary>
+        public static string PathOf(string id) => MinigameArt.ItemPath(id) ?? EmojiPathOf(id);
+
+        /// <summary>True when the item's picture is a photograph (drawn to fill its piece, not as a small icon).</summary>
+        public static bool IsPhoto(string id) => For(id) != null && MinigameArt.Item(id) != null;
+
+        /// <summary>The item's picture (cached), or null: the photograph when it loaded, else the emoji.</summary>
+        public static Sprite For(string id)
+        {
+            if (id == null) return null;
+            var photo = MinigameArt.Item(id);
+            if (photo) return photo;
+            return Codepoints.TryGetValue(id, out var cp) ? UiKit.Emoji(char.ConvertFromUtf32(cp)) : null;
+        }
     }
 }

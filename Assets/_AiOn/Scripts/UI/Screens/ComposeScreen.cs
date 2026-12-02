@@ -61,6 +61,7 @@ namespace AiOn.UI
 
         protected override void Build()
         {
+            AiOn.UI.Polish.PressFeelAuto.On(Window); // tactile buttons (competition polish, minigames-b)
             float y = 40, inner = W - Pad * 2;
             var eyebrow = UiKit.Label("Eyebrow", Window, $"<b>{_s.Eyebrow}</b>", 20, UiKit.Teal);
             UiKit.At(eyebrow.rectTransform, Pad, y, inner, 28); y += 32;

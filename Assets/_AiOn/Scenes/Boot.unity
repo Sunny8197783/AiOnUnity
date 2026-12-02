@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &134604331
+--- !u!1 &252967304
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,230 +127,11 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 134604333}
-  - component: {fileID: 134604337}
-  - component: {fileID: 134604336}
-  - component: {fileID: 134604334}
-  - component: {fileID: 134604335}
-  - component: {fileID: 134604332}
-  m_Layer: 0
-  m_Name: Player
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &134604332
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 134604331}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0b4f06fc7a1c78d43a2ee41ff8bb70c2, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Interaction.PlayerInteractor
-  cameraRig: {fileID: 798241423}
-  blockers:
-    serializedVersion: 2
-    m_Bits: 4294967295
---- !u!4 &134604333
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 134604331}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1917722782}
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &134604334
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 134604331}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a3ccac32731345f49b763be8a62a4cb6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Player.PlayerController
-  walkSpeed: 3
-  runSpeed: 5.2
-  crouchFactor: 0.4
-  airFactor: 0.9
-  acceleration: 12
-  jumpSpeed: 3.6
-  gravity: 12
-  speedMul: 1
-  staminaUse: 1
-  lookSensitivity: 0.1375
-  pitchLimit: 80
-  sensitivity: 1
-  canRun: 1
-  canJump: 1
-  canStairs: 1
-  eye: 1.62
-  startSpawn: home
---- !u!114 &134604335
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 134604331}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9524675efbf7c2b45bbfbb5e7aaa5bbf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Player.PlayerBody
-  player: {fileID: 134604334}
-  person: {fileID: 1917722783}
-  carrying: 
---- !u!114 &134604336
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 134604331}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b4b791f19502c4f4ca76c337d689fb16, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Player.PlayerInputReader
-  stickLookRate: 900
---- !u!143 &134604337
-CharacterController:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 134604331}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Height: 2
-  m_Radius: 0.5
-  m_SlopeLimit: 45
-  m_StepOffset: 0.3
-  m_SkinWidth: 0.08
-  m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 0, z: 0}
---- !u!1 &483009400
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 483009403}
-  - component: {fileID: 483009402}
-  - component: {fileID: 483009401}
-  m_Layer: 0
-  m_Name: StoryHost
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &483009401
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 483009400}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 06c93e893ea82bc40a4f27bf1ef6e29c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Story.StoryRunner
---- !u!114 &483009402
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 483009400}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ad6d6d18fd6cb8c4da1277798d0aab7a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Story.UnityStoryHost
-  player: {fileID: 134604334}
-  cameraRig: {fileID: 798241423}
-  interactor: {fileID: 134604332}
-  overlay: {fileID: 2022438817}
-  peoplePrefabs:
-  - {fileID: 7416701474871225743, guid: 1fa9b9022f34e654da2485a401c73f0b, type: 3}
-  - {fileID: 427396249080903441, guid: a35715143f337a641b18e03555e864f7, type: 3}
-  - {fileID: 4972360341594303892, guid: f85e6cde3eb9ad2408b7cf48168d5995, type: 3}
-  - {fileID: 8971922070743749476, guid: a77038e6816ff1540b6495c1fd64eabe, type: 3}
-  - {fileID: 9160175394969752138, guid: e318838dd4a8c21479edf09a1b7cd3bf, type: 3}
-  - {fileID: 8525623489068184811, guid: a07152b345cb1ad4db35d0f28d609029, type: 3}
-  - {fileID: 5918383327892391472, guid: 6621733c274a2264ba5ff1499f1bf2ad, type: 3}
-  - {fileID: 680851427630048335, guid: 36bcb204646a1854dbc35ac45ede2f0e, type: 3}
-  - {fileID: 6332991384980536557, guid: 46c23816023265143a605db253b26fa0, type: 3}
-  - {fileID: 4458646783086834472, guid: 748f41f5733eb6b4fa80f27ec332946a, type: 3}
-  - {fileID: 3370810037020805564, guid: 9975f30b49472184c9ae202174e8fc87, type: 3}
-  - {fileID: 8250632775411283877, guid: be19fb756a92920459bc2a92fc08bdf4, type: 3}
-  - {fileID: 4448927472838441680, guid: 1016fa4e0dc805c48ab76e29671326b9, type: 3}
-  - {fileID: 2954754628145917343, guid: 6409614789eb52041bf3f7dca8ef116f, type: 3}
-  levelLayouts:
-  - {fileID: 11400000, guid: afd7095a3a080cd409587fc49102c868, type: 2}
-  - {fileID: 11400000, guid: 6ab53c5032732984ea2cb5790a095905, type: 2}
-  - {fileID: 11400000, guid: f841fe2eb609c48418a15146216e8903, type: 2}
-  - {fileID: 11400000, guid: adf91e998c19d0b4aad40d87eedb1f8c, type: 2}
-  - {fileID: 11400000, guid: 34e301051e5f2834bbae7d437044c69e, type: 2}
-  - {fileID: 11400000, guid: 64f1fb9ff60a1b04eb7e0aa6867b4bbb, type: 2}
-  audioLibrary: {fileID: 11400000, guid: 50970a7c74baf6a4f93f169524e9e280, type: 2}
---- !u!4 &483009403
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 483009400}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &798241422
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 798241427}
-  - component: {fileID: 798241424}
-  - component: {fileID: 798241426}
-  - component: {fileID: 798241425}
-  - component: {fileID: 798241423}
+  - component: {fileID: 252967309}
+  - component: {fileID: 252967306}
+  - component: {fileID: 252967308}
+  - component: {fileID: 252967307}
+  - component: {fileID: 252967305}
   m_Layer: 0
   m_Name: PlayerCamera
   m_TagString: MainCamera
@@ -358,21 +139,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &798241423
+--- !u!114 &252967305
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 798241422}
+  m_GameObject: {fileID: 252967304}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c66f4b2f11173954e911309e6dd20d9d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: AiOn.Runtime::AiOn.Player.PlayerCameraRig
-  player: {fileID: 134604334}
-  cam: {fileID: 798241424}
-  body: {fileID: 1917722781}
+  player: {fileID: 1078689877}
+  cam: {fileID: 252967306}
+  body: {fileID: 873938592}
   thirdPerson: 1
   reduceMotion: 0
   hostOwnsView: 0
@@ -398,13 +179,13 @@ MonoBehaviour:
   obstacles:
     serializedVersion: 2
     m_Bits: 4294967291
---- !u!20 &798241424
+--- !u!20 &252967306
 Camera:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 798241422}
+  m_GameObject: {fileID: 252967304}
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 1
@@ -449,13 +230,13 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
---- !u!114 &798241425
+--- !u!114 &252967307
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 798241422}
+  m_GameObject: {fileID: 252967304}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
@@ -493,21 +274,21 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
---- !u!81 &798241426
+--- !u!81 &252967308
 AudioListener:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 798241422}
+  m_GameObject: {fileID: 252967304}
   m_Enabled: 1
---- !u!4 &798241427
+--- !u!4 &252967309
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 798241422}
+  m_GameObject: {fileID: 252967304}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -516,7 +297,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1631685152
+--- !u!1 &623724359
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -524,101 +305,49 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1631685154}
-  - component: {fileID: 1631685153}
+  - component: {fileID: 623724361}
+  - component: {fileID: 623724360}
   m_Layer: 0
-  m_Name: GameSystems
+  m_Name: StoryOverlay
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1631685153
+--- !u!114 &623724360
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1631685152}
+  m_GameObject: {fileID: 623724359}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e2a98c1f00098e44fb940a36ca222293, type: 3}
+  m_Script: {fileID: 11500000, guid: 6d6dddada002cbf41a60d8da689f3f65, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Game.GameSession
-  items: {fileID: 11400000, guid: ab87db87444433f4694ef32b48eb2ce0, type: 2}
-  factsJson: {fileID: 4900000, guid: b01205c8e9f0b0340a4390f05d46e88c, type: 3}
-  factsExtJson: {fileID: 4900000, guid: 86763d1f972f10c4199e443977458403, type: 3}
-  seed: 0
-  power: 1
---- !u!4 &1631685154
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.UI.StoryOverlay
+--- !u!4 &623724361
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1631685152}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 1644698709}
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1644698708
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1644698709}
-  - component: {fileID: 1644698710}
-  m_Layer: 0
-  m_Name: HUD
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1644698709
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1644698708}
+  m_GameObject: {fileID: 623724359}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1631685154}
+  m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1644698710
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1644698708}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a44419f73613e1e478d7fc0e60677f44, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: AiOn.Runtime::AiOn.UI.GameHud
-  interactor: {fileID: 134604332}
-  referenceHeight: 1080
---- !u!1001 &1917722780
+--- !u!1001 &873938591
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 134604333}
+    m_TransformParent: {fileID: 1078689876}
     m_Modifications:
     - target: {fileID: 1207938963577336892, guid: 9975f30b49472184c9ae202174e8fc87, type: 3}
       propertyPath: m_LocalPosition.x
@@ -669,20 +398,20 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 9975f30b49472184c9ae202174e8fc87, type: 3}
---- !u!1 &1917722781 stripped
+--- !u!1 &873938592 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 3370810037020805564, guid: 9975f30b49472184c9ae202174e8fc87, type: 3}
-  m_PrefabInstance: {fileID: 1917722780}
+  m_PrefabInstance: {fileID: 873938591}
   m_PrefabAsset: {fileID: 0}
---- !u!4 &1917722782 stripped
+--- !u!4 &873938593 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1207938963577336892, guid: 9975f30b49472184c9ae202174e8fc87, type: 3}
-  m_PrefabInstance: {fileID: 1917722780}
+  m_PrefabInstance: {fileID: 873938591}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1917722783 stripped
+--- !u!114 &873938594 stripped
 MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 2068780494718064909, guid: 9975f30b49472184c9ae202174e8fc87, type: 3}
-  m_PrefabInstance: {fileID: 1917722780}
+  m_CorrespondingSourceObject: {fileID: 6833211585307510473, guid: 9975f30b49472184c9ae202174e8fc87, type: 3}
+  m_PrefabInstance: {fileID: 873938591}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 0}
   m_Enabled: 1
@@ -690,7 +419,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6be680c4eea222e4c89236ce09e5522c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: AiOn.Runtime::AiOn.People.PersonAnimator
---- !u!1 &2022438816
+--- !u!1 &1078689874
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -698,34 +427,223 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 2022438818}
-  - component: {fileID: 2022438817}
+  - component: {fileID: 1078689876}
+  - component: {fileID: 1078689880}
+  - component: {fileID: 1078689879}
+  - component: {fileID: 1078689877}
+  - component: {fileID: 1078689878}
+  - component: {fileID: 1078689875}
   m_Layer: 0
-  m_Name: StoryOverlay
+  m_Name: Player
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &2022438817
+--- !u!114 &1078689875
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2022438816}
+  m_GameObject: {fileID: 1078689874}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6d6dddada002cbf41a60d8da689f3f65, type: 3}
+  m_Script: {fileID: 11500000, guid: 0b4f06fc7a1c78d43a2ee41ff8bb70c2, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: AiOn.Runtime::AiOn.UI.StoryOverlay
---- !u!4 &2022438818
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Interaction.PlayerInteractor
+  cameraRig: {fileID: 252967305}
+  blockers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+--- !u!4 &1078689876
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2022438816}
+  m_GameObject: {fileID: 1078689874}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 873938593}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1078689877
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1078689874}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3ccac32731345f49b763be8a62a4cb6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Player.PlayerController
+  walkSpeed: 3
+  runSpeed: 5.2
+  crouchFactor: 0.4
+  airFactor: 0.9
+  acceleration: 12
+  jumpSpeed: 3.6
+  gravity: 12
+  speedMul: 1
+  staminaUse: 1
+  lookSensitivity: 0.1375
+  pitchLimit: 80
+  sensitivity: 1
+  canRun: 1
+  canJump: 1
+  canStairs: 1
+  eye: 1.62
+  startSpawn: home
+--- !u!114 &1078689878
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1078689874}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9524675efbf7c2b45bbfbb5e7aaa5bbf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Player.PlayerBody
+  player: {fileID: 1078689877}
+  person: {fileID: 873938594}
+  carrying: 
+--- !u!114 &1078689879
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1078689874}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4b791f19502c4f4ca76c337d689fb16, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Player.PlayerInputReader
+  stickLookRate: 900
+--- !u!143 &1078689880
+CharacterController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1078689874}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Height: 2
+  m_Radius: 0.5
+  m_SlopeLimit: 45
+  m_StepOffset: 0.3
+  m_SkinWidth: 0.08
+  m_MinMoveDistance: 0.001
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &1772278904
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1772278907}
+  - component: {fileID: 1772278906}
+  - component: {fileID: 1772278905}
+  m_Layer: 0
+  m_Name: StoryHost
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1772278905
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1772278904}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 06c93e893ea82bc40a4f27bf1ef6e29c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Story.StoryRunner
+--- !u!114 &1772278906
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1772278904}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ad6d6d18fd6cb8c4da1277798d0aab7a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Story.UnityStoryHost
+  player: {fileID: 1078689877}
+  cameraRig: {fileID: 252967305}
+  interactor: {fileID: 1078689875}
+  overlay: {fileID: 623724360}
+  peoplePrefabs:
+  - {fileID: 7416701474871225743, guid: 1fa9b9022f34e654da2485a401c73f0b, type: 3}
+  - {fileID: 427396249080903441, guid: a35715143f337a641b18e03555e864f7, type: 3}
+  - {fileID: 4972360341594303892, guid: f85e6cde3eb9ad2408b7cf48168d5995, type: 3}
+  - {fileID: 8971922070743749476, guid: a77038e6816ff1540b6495c1fd64eabe, type: 3}
+  - {fileID: 9160175394969752138, guid: e318838dd4a8c21479edf09a1b7cd3bf, type: 3}
+  - {fileID: 8525623489068184811, guid: a07152b345cb1ad4db35d0f28d609029, type: 3}
+  - {fileID: 5918383327892391472, guid: 6621733c274a2264ba5ff1499f1bf2ad, type: 3}
+  - {fileID: 680851427630048335, guid: 36bcb204646a1854dbc35ac45ede2f0e, type: 3}
+  - {fileID: 5477671962190272271, guid: 1297f708303cbb640a58deb4e01c748d, type: 3}
+  - {fileID: 7870612555054046309, guid: 14dde5f85163d9e4ea0a7f2726217fcb, type: 3}
+  - {fileID: 4141667994712833488, guid: 2862c6e3517e30b4783662faa56449e3, type: 3}
+  - {fileID: 2562282603139185816, guid: be77fb55df142b04c89726500ddbae61, type: 3}
+  - {fileID: 4208973546435191769, guid: a68ec0043a660b540a111d9672bdfe68, type: 3}
+  - {fileID: 2880470885170974386, guid: ee6b4b7042b8ccc439f3575b0739dde9, type: 3}
+  - {fileID: 5562125394110030367, guid: 1a096a3d057f1bf45ab73880a9eb0fcf, type: 3}
+  - {fileID: 5153947096669210122, guid: f28b9c0ed0720c5478bf27c3c09fcc00, type: 3}
+  - {fileID: 7226390595869766092, guid: 86208ff426f3daf489897e4aa2928605, type: 3}
+  - {fileID: 7264004733585714322, guid: 2469fd2f3f590f04895095af367d6a86, type: 3}
+  - {fileID: 6576761622798006373, guid: 8ebcf899d8672b1468de4a69635e232a, type: 3}
+  - {fileID: 5628685017956489249, guid: 4afbfacfeb9d2de48ab7c45e916a53a1, type: 3}
+  - {fileID: 7369539293588023246, guid: 8b180a9e24eb5b24ba726c1fe68fb04b, type: 3}
+  - {fileID: 8076141391534496893, guid: 54cfe991dd7e81141bd1c6d37b067a77, type: 3}
+  - {fileID: 6332991384980536557, guid: 46c23816023265143a605db253b26fa0, type: 3}
+  - {fileID: 4458646783086834472, guid: 748f41f5733eb6b4fa80f27ec332946a, type: 3}
+  - {fileID: 3370810037020805564, guid: 9975f30b49472184c9ae202174e8fc87, type: 3}
+  - {fileID: 8250632775411283877, guid: be19fb756a92920459bc2a92fc08bdf4, type: 3}
+  - {fileID: 2954754628145917343, guid: 6409614789eb52041bf3f7dca8ef116f, type: 3}
+  - {fileID: 4448927472838441680, guid: 1016fa4e0dc805c48ab76e29671326b9, type: 3}
+  levelLayouts:
+  - {fileID: 11400000, guid: afd7095a3a080cd409587fc49102c868, type: 2}
+  - {fileID: 11400000, guid: 6ab53c5032732984ea2cb5790a095905, type: 2}
+  - {fileID: 11400000, guid: f841fe2eb609c48418a15146216e8903, type: 2}
+  - {fileID: 11400000, guid: adf91e998c19d0b4aad40d87eedb1f8c, type: 2}
+  - {fileID: 11400000, guid: 34e301051e5f2834bbae7d437044c69e, type: 2}
+  - {fileID: 11400000, guid: 64f1fb9ff60a1b04eb7e0aa6867b4bbb, type: 2}
+  audioLibrary: {fileID: 11400000, guid: 50970a7c74baf6a4f93f169524e9e280, type: 2}
+--- !u!4 &1772278907
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1772278904}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -734,12 +652,108 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1894638329
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1894638330}
+  - component: {fileID: 1894638331}
+  m_Layer: 0
+  m_Name: HUD
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1894638330
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1894638329}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2105792530}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1894638331
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1894638329}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a44419f73613e1e478d7fc0e60677f44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.UI.GameHud
+  interactor: {fileID: 1078689875}
+  referenceHeight: 1080
+--- !u!1 &2105792528
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2105792530}
+  - component: {fileID: 2105792529}
+  m_Layer: 0
+  m_Name: GameSystems
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2105792529
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2105792528}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e2a98c1f00098e44fb940a36ca222293, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: AiOn.Runtime::AiOn.Game.GameSession
+  items: {fileID: 11400000, guid: ab87db87444433f4694ef32b48eb2ce0, type: 2}
+  factsJson: {fileID: 4900000, guid: b01205c8e9f0b0340a4390f05d46e88c, type: 3}
+  factsExtJson: {fileID: 4900000, guid: 86763d1f972f10c4199e443977458403, type: 3}
+  seed: 0
+  power: 1
+--- !u!4 &2105792530
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2105792528}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1894638330}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 134604333}
-  - {fileID: 798241427}
-  - {fileID: 1631685154}
-  - {fileID: 2022438818}
-  - {fileID: 483009403}
+  - {fileID: 1078689876}
+  - {fileID: 252967309}
+  - {fileID: 2105792530}
+  - {fileID: 623724361}
+  - {fileID: 1772278907}

@@ -20,10 +20,11 @@ namespace AiOn.Tests
         {
             var game = GamePresets();
             Assert.AreEqual(13, game.Length, "person-*.glb count");
-            // the original's 13 people and the port's own (the CPR patient, no baked original)
-            CollectionAssert.AreEquivalent(game.Concat(RocketboxCast.PortAdded), RocketboxCast.Presets.ToArray(), "cast table vs person-*.glb + port presets");
-            Assert.AreEqual(game.Length + RocketboxCast.PortAdded.Length, RocketboxCast.Presets.Distinct().Count());
-            foreach (var p in RocketboxCast.PortAdded) Assert.AreEqual(0f, RocketboxCast.ForPreset(p).OldHeight, p);
+            // the original's 13 people, the port's own (the CPR patient, no baked original) and the wave-2 crowd extras
+            var port = RocketboxCast.PortAdded.Concat(RocketboxCast.ExtraCrowd).ToArray();
+            CollectionAssert.AreEquivalent(game.Concat(port), RocketboxCast.Presets.ToArray(), "cast table vs person-*.glb + port presets");
+            Assert.AreEqual(game.Length + port.Length, RocketboxCast.Presets.Distinct().Count());
+            foreach (var p in port) Assert.AreEqual(0f, RocketboxCast.ForPreset(p).OldHeight, p);
             foreach (var p in game) Assert.IsNotNull(RocketboxCast.ForPreset(p), p);
             Assert.IsNull(RocketboxCast.ForPreset("nobody"));
         }
@@ -40,14 +41,18 @@ namespace AiOn.Tests
         }
 
         [Test]
-        public void FourteenDistinctAvatarsAndNoUnusedOnes()
+        public void TwentyEightDistinctAvatarsAndNoUnusedOnes()
         {
-            // no LFS: only avatars a preset uses are shipped (the unused spares were left out of the repository)
-            Assert.AreEqual(14, RocketboxCast.All.Count);
-            Assert.AreEqual(14, RocketboxCast.All.Select(e => e.Avatar).Distinct().Count());
-            Assert.AreEqual(14, RocketboxCast.All.Select(e => e.Prefix).Distinct().Count());
+            // no LFS: only avatars a preset uses are shipped (the unused spares were left out of the repository);
+            // 8 heroes and 20 crowd avatars (6 original + 14 wave 2, so a crowd never shows the same face twice in sight)
+            Assert.AreEqual(28, RocketboxCast.All.Count);
+            Assert.AreEqual(28, RocketboxCast.All.Select(e => e.Avatar).Distinct().Count());
+            Assert.AreEqual(28, RocketboxCast.All.Select(e => e.Prefix).Distinct().Count());
             Assert.AreEqual(8, RocketboxCast.All.Count(e => e.Tier == RocketboxCast.Tier.Hero));
-            Assert.AreEqual(6, RocketboxCast.All.Count(e => e.Tier == RocketboxCast.Tier.Crowd));
+            Assert.AreEqual(20, RocketboxCast.All.Count(e => e.Tier == RocketboxCast.Tier.Crowd));
+            CollectionAssert.AreEqual(Enumerable.Range(7, 14).Select(i => "crowd" + i), RocketboxCast.ExtraCrowd);
+            foreach (var p in RocketboxCast.ExtraCrowd) Assert.AreEqual(RocketboxCast.Tier.Crowd, RocketboxCast.ForPreset(p).Tier, p);
+            CollectionAssert.AreEqual(RocketboxCast.All.Where(e => e.Tier == RocketboxCast.Tier.Crowd), RocketboxCast.Crowd);
             Assert.AreEqual(0, RocketboxCast.All.Count(e => e.Tier == RocketboxCast.Tier.Spare || e.Preset == null));
             var folders = Directory.GetDirectories("Assets/_AiOn/Art/People/Rocketbox").Select(Path.GetFileName).Where(n => n != "Anim");
             CollectionAssert.AreEquivalent(RocketboxCast.All.Select(e => e.Avatar), folders, "every imported avatar folder is cast");
@@ -90,8 +95,13 @@ namespace AiOn.Tests
                 if (e.Preset == null) continue;
                 float h = e.KoreanHeight;
                 if (e.Preset == "elder") Assert.That(h, Is.InRange(1.50f, 1.60f), "elder is the shortest adult");
+                else if (e.KoreanScale == RocketboxCast.OlderFemaleScale) Assert.That(h, Is.InRange(1.56f, 1.60f), e.Avatar + " (older)");
+                else if (e.KoreanScale == RocketboxCast.OlderMaleScale) Assert.That(h, Is.InRange(1.66f, 1.70f), e.Avatar + " (older)");
                 else if (e.Female) Assert.That(h, Is.InRange(1.58f, 1.64f), e.Avatar);
                 else Assert.That(h, Is.InRange(1.68f, 1.76f), e.Avatar);
+                // older scales only for the crowd's older adults; the casting adds +-4 % on top at run time
+                if (e.KoreanScale == RocketboxCast.OlderFemaleScale || e.KoreanScale == RocketboxCast.OlderMaleScale)
+                    Assert.AreEqual(RocketboxCast.Tier.Crowd, e.Tier, e.Avatar);
             }
             Assert.AreEqual(1f, RocketboxCast.ForPreset(RocketboxCast.Patient).OldScale, "no original person to match");
         }
@@ -173,6 +183,18 @@ namespace AiOn.Tests
                     Assert.LessOrEqual(Mathf.Max(srcW, srcH), max, path);
                 }
             }
+        }
+
+        [Test]
+        public void DarkHairOnlyForCrowdAvatarsWithHairCards()
+        {
+            foreach (var e in RocketboxCast.All)
+            {
+                if (e.DarkHair <= 0f) continue;
+                Assert.AreEqual(RocketboxCast.Tier.Crowd, e.Tier, e.Avatar + ": heroes keep their own hair");
+                Assert.That(e.DarkHair, Is.InRange(0.25f, 0.7f), e.Avatar);
+            }
+            Assert.AreEqual(7, RocketboxCast.All.Count(e => e.DarkHair > 0f), "light-brown haired crowd avatars (the grey-blonde older woman keeps hers)");
         }
 
         [Test]

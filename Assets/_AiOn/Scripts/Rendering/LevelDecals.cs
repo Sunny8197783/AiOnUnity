@@ -172,6 +172,8 @@ namespace AiOn.Rendering
 
         void Start()
         {
+            // The props realism pass rides along on every level (it replaces primitives, so it is not a quality option).
+            AiOn.Levels.Realism.LevelRealism.Attach(gameObject);
             if (!Allowed) return;
             var id = gameObject.scene.name.ToLowerInvariant();
             var host = AiOn.Story.UnityStoryHost.Instance;

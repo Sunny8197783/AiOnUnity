@@ -14,8 +14,14 @@ namespace AiOn.Story
         /// <summary>The buses' parked centres (town-events.js BUS).</summary>
         public static readonly (double x, double z)[] Parked = { (-69.5, -40.5), (-65.0, -40.5) };
 
-        /// <summary>Seconds after the departure starts that each bus sets off (the one nearer the road first).</summary>
-        public static readonly double[] Delay = { 2.4, 0 };
+        /// <summary>
+        /// Seconds the doors take to shut at the start of the departure. No bus moves before then: a bus that pulls away with
+        /// its doors open is exactly what a safety lesson must not show.
+        /// </summary>
+        public const double DoorCloseSeconds = 1.2;
+
+        /// <summary>Seconds after the departure starts that each bus sets off (the one nearer the road first, once its doors are shut).</summary>
+        public static readonly double[] Delay = { 2.4 + DoorCloseSeconds, DoorCloseSeconds };
 
         public const double Accel = 1.6, Cruise = 6.5; // m/s², m/s: a heavy bus, a calm pull-out
         public const double LaneX = -48, TurnZ = -52, RoadEdgeX = -54;

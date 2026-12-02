@@ -219,8 +219,9 @@ namespace AiOn.Story
                     { // residents of the complex hurry out of the gate toward the shelter, phone torches on
                         var who = new (string preset, double delay, double speed, string[] props)[]
                         {
-                            ("crowd", 0, 1.9, new[] { "flashlight" }), ("crowd", 0.5, 2.4, new string[0]), ("elder", 1.1, 1.2, new string[0]),
-                            ("crowd", 1.6, 2.6, new[] { "backpack", "flashlight" }), ("crowd", 2.4, 2.1, new[] { "backpack" }),
+                            // five different faces (the bare "crowd" preset is always crowd1: the same man five times; visual QA 12-01)
+                            ("crowd3", 0, 1.9, new[] { "flashlight" }), ("crowd4", 0.5, 2.4, new string[0]), ("elder", 1.1, 1.2, new string[0]),
+                            ("crowd1", 1.6, 2.6, new[] { "backpack", "flashlight" }), ("crowd6", 2.4, 2.1, new[] { "backpack" }),
                         };
                         lead = null;
                         for (int i = 0; i < who.Length; i++)
@@ -263,11 +264,12 @@ namespace AiOn.Story
         public static readonly (string preset, double x, double z, double speed, double delay, string[] props)[] StreetWalkers =
         {
             // east of the barrier line, coming toward the camera along the sidewalk
-            ("crowd", 36, 8.6, 2.2, 0, new[] { "flashlight" }), ("crowd", 39, 9.8, 2.0, 0.3, new[] { "backpack" }),
-            ("crowd", 42, 8.9, 2.4, 0, new string[0]), ("crowd", 45, 10.4, 2.3, 0.4, new[] { "backpack", "flashlight" }),
+            // each a different person (crowd1..6 and the elder): one repeated face read as a crowd of twins
+            ("crowd2", 36, 8.6, 2.2, 0, new[] { "flashlight" }), ("crowd5", 39, 9.8, 2.0, 0.3, new[] { "backpack" }),
+            ("crowd3", 42, 8.9, 2.4, 0, new string[0]), ("crowd6", 45, 10.4, 2.3, 0.4, new[] { "backpack", "flashlight" }),
             ("elder", 33, 10.0, 1.2, 0, new string[0]),
             // and further back, near the complex
-            ("crowd", 49, 9.2, 2.2, 0, new[] { "flashlight" }), ("crowd", 52, 8.7, 2.0, 0.2, new[] { "backpack" }), ("crowd", 55, 10.1, 2.3, 0, new string[0]),
+            ("crowd1", 49, 9.2, 2.2, 0, new[] { "flashlight" }), ("crowd4", 52, 8.7, 2.0, 0.2, new[] { "backpack" }), ("crowd5", 55, 10.1, 2.3, 0, new string[0]),
         };
 
         /// <summary>The south sidewalk band of 연무로 (original z) the street walkers keep to, clear of the road closure.</summary>
@@ -414,13 +416,40 @@ namespace AiOn.Story
             // with its pole drawn across the lettering (visual QA)
             ["bus"] = new Close { States = { ["buses"] = "departed", ["crowd"] = "boarded" }, Cam = new CineCam { P = Pts(V(-47, 6, -29), V(-50, 5.4, -30.3)), T = Pts(V(-66, 1.6, -41.5)) }, Title = new[] { "행정복지센터 앞 임시 집결지", "버스가 출발한다" } },
             ["missed"] = new Close { States = { ["buses"] = "off", ["crowd"] = "sparse" }, Cam = new CineCam { P = Pts(V(-47, 6, -29), V(-50, 5.5, -30)), T = Pts(V(-62, 1, -44)) }, Title = new[] { "임시 집결지", "버스가 떠난 뒤" } },
-            ["volunteer"] = new Close { States = { ["waterPoint"] = "on", ["crowd"] = "queue" }, Cam = new CineCam { P = Pts(V(-67, 5, -7), V(-70, 4.5, -9)), T = Pts(V(-80, 1.2, -17)) }, Title = new[] { "비상급수시설", "자원봉사 조끼를 입고" } },
+            // from the square south-east of the tank: the old spot (-67, 5, -7) stood inside the street tree at (-70, -6.9)
+            ["volunteer"] = new Close { States = { ["waterPoint"] = "on", ["crowd"] = "queue" }, Cam = new CineCam { P = Pts(V(-66, 4.6, -11.8), V(-68.2, 4.0, -13)), T = Pts(V(-80, 1.2, -17)) }, Title = new[] { "비상급수시설", "자원봉사 조끼를 입고" } },
             ["stay"] = new Close { Cam = new CineCam { P = Pts(V(80, 2.5, 12), V(79, 3.5, 14)), T = Pts(V(82, 9, 30), V(82, 11, 30)) }, Title = new[] { "한빛아파트 103동", "남기로 한 집" } },
             ["walk"] = new Close { Cam = new CineCam { P = Pts(V(121, 3, -6), V(122, 3.4, -7)), T = Pts(V(60, 8, 0), V(58, 9, 1)) }, Title = new[] { "연무동 동쪽 끝", "도시를 빠져나가는 길" } },
             // 303's door hangs on its east jamb and opens into the corridor, so the camera looks in past its west side.
             ["seoyeon"] = new Close { Level = "apartment", Spawn = "corridor3F", Env = "interiorDark", States = { ["seoyeonDoor"] = "open" },
                 Cam = new CineCam { P = Pts(V(7.95, F3 + 1.52, -1.75), V(8.3, F3 + 1.5, -1.65)), T = Pts(V(9.5, F3 + 1.2, 0.5)) }, Title = new[] { "103동 3층 · 303호 앞", "지원 차량을 함께 기다린다" } },
         };
+
+        /// <summary>The crane over the town at dusk where the montage starts (the epilogue opens on it too).</summary>
+        public static CineCam RippleCraneCam() => new CineCam { P = Pts(V(60, 70, 80), V(20, 82, 50)), T = Pts(V(-10, 0, 0), V(-30, 0, -10)), Fov = new[] { 50.0, 46 }, Hand = 0.2 };
+
+        /// <summary>
+        /// The montage's first part on its own: the crane with one caption per ripple (cause, then effect). Fades in from
+        /// black, unless it takes over a held cutscene's black (the level's own fade-in shows it on the crane's framing).
+        /// fadeOut: the last seconds fade to black (the epilogue cuts to another place after it).
+        /// </summary>
+        public static async Task<string> RippleCrane(StoryContext ctx, IReadOnlyList<RippleRow> picks, bool fadeOut = false)
+        {
+            var cine = ctx.Cine;
+            bool held = cine.Held; // the departure ended in black: fade the next level in on the shot's own framing, no second fade
+            var crane = RippleCraneCam();
+            if (held)
+            {
+                var p = StoryCine.Pose(new CineShot { Dur = 1, Cam = crane }, 0, 0);
+                ctx.Engine.SetCameraOverride(new CameraShot { X = p.P[0], Y = p.P[1], Z = p.P[2], TargetX = p.T[0], TargetY = p.T[1], TargetZ = p.T[2], Fov = p.Fov ?? 50 });
+            }
+            await ctx.Goto("town", "home", "dusk");
+            double dur = 2 + picks.Count * 4.6;
+            var shot = new CineShot { Dur = dur, Fade = !held, Exposure = 0.4, Cam = crane,
+                Lines = picks.Select((r, i) => new CineLine(1 + i * 4.6, $"{r.Cause?.When} · {r.Cause?.Text}\n→  {r.Effect?.When} · {r.Effect?.Text}" /* cause, then effect on its own line (a long pair wrapped a lone word) */, r.Label, 4400)).ToList() };
+            if (fadeOut) shot.At.Add((dur - 1.4, () => { _ = ctx.Engine.FadeTo(1, 1.3); }));
+            return await cine.Play(Still(ctx, new[] { shot }), new[] { "그날의 선택들", "연무동, 돌아보며" });
+        }
 
         public static async Task<string> RippleMontage(StoryContext ctx, IEnumerable<RippleRow> rows = null, string path = "bus")
         {
@@ -436,18 +465,7 @@ namespace AiOn.Story
                 var p = StoryCine.Pose(new CineShot { Dur = 1, Cam = cam }, 0, 0);
                 ctx.Engine.SetCameraOverride(new CameraShot { X = p.P[0], Y = p.P[1], Z = p.P[2], TargetX = p.T[0], TargetY = p.T[1], TargetZ = p.T[2], Fov = p.Fov ?? 50 });
             }
-            if (picks.Count > 0)
-            {
-                var crane = new CineCam { P = Pts(V(60, 70, 80), V(20, 82, 50)), T = Pts(V(-10, 0, 0), V(-30, 0, -10)), Fov = new[] { 50.0, 46 }, Hand = 0.2 };
-                Frame(crane);
-                await ctx.Goto("town", "home", "dusk");
-                double dur = 2 + picks.Count * 4.6;
-                res = await cine.Play(Still(ctx, new[]
-                {
-                    new CineShot { Dur = dur, Fade = !held, Exposure = 0.4, Cam = crane,
-                        Lines = picks.Select((r, i) => new CineLine(1 + i * 4.6, $"{r.Cause?.When} · {r.Cause?.Text}\n→  {r.Effect?.When} · {r.Effect?.Text}" /* cause, then effect on its own line (a long pair wrapped a lone word) */, r.Label, 4400)).ToList() },
-                }), new[] { "그날의 선택들", "연무동, 돌아보며" });
-            }
+            if (picks.Count > 0) res = await RippleCrane(ctx, picks);
             if (res != "done") return res;
             var cam = end.Cam.Clone(); cam.Fov = new[] { 46.0, 44 }; cam.Hand = 0.06;
             held = cine.Held;

@@ -9,7 +9,14 @@
 //    hole with torn board around it. The window and the night outside are on the left.
 // The smoke drifts up and fades (it holds still with reduce motion); only then does the picture redraw every frame.
 // LookFirstScreen drives it.
+//
+// Competition polish (minigames-a): the door's hardware is modelled (Resources/Minigames/A/DoorHardware.glb: the lever
+// on its rose, the inner body of the digital lock with its thumb-turn and open button, the door viewer), and the camera
+// follows what 정민 checks: it leans to the handle when the back of the hand touches it, crouches to the slit for the
+// gap, comes to the door's face to feel it or listen, and stands back for the decisions; a kick against the partition
+// jolts the view. A slow handheld drift throughout. Reduce motion: cuts, no drift, no jolt.
 using System.Collections.Generic;
+using AiOn.UI.Studio.Polish;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -20,6 +27,9 @@ namespace AiOn.UI.Studio
         static readonly Vector3 BalconyAt = new(20f, 0f, 0f);
 
         MiniStudio _s;
+        StudioCam _cam;
+        string _focus = "";
+        bool _onDoor;
         bool _reduce;
         GameObject _door, _balcony;
         Light _gapLight;
@@ -45,6 +55,9 @@ namespace AiOn.UI.Studio
             var me = s.gameObject.AddComponent<LookStudio>();
             me._s = s;
             me._reduce = reduceMotion;
+            me._cam = StudioCam.On(s, reduceMotion);
+            me._cam.SwayMetres = 0.004f; me._cam.SwayDegrees = 0.16f; me._cam.SwayRate = 0.28f;
+            me._cam.Cut(DoorEye, DoorAt, 50f);
             me.BuildDoor();
             me.BuildBalcony();
             me.Door(false, "none", false, "none");
@@ -83,13 +96,17 @@ namespace AiOn.UI.Studio
             _s.Part(PrimitiveType.Cube, "Leaf", t, new Vector3(-0.12f, 1.04f, 0.02f), Vector3.zero, new Vector3(1.0f, 2.06f, 0.05f), leafMat);
             var steel = _s.Lit(new Color(0.78f, 0.78f, 0.76f), 0.75f, 0.9f);
             var black = _s.Lit(new Color(0.05f, 0.05f, 0.055f), 0.7f, 0.2f);
-            // the lever (on the right, the hinges on the left), its rose, the door lock above, the peephole, the closer
-            _s.Part(PrimitiveType.Cylinder, "Rose", t, new Vector3(0.28f, 1.0f, 0.06f), new Vector3(90, 0, 0), new Vector3(0.065f, 0.012f, 0.065f), steel);
-            _s.Part(PrimitiveType.Cylinder, "Lever", t, new Vector3(0.21f, 1.0f, 0.1f), new Vector3(0, 0, 90), new Vector3(0.026f, 0.075f, 0.026f), steel);
-            _s.Part(PrimitiveType.Cylinder, "Neck", t, new Vector3(0.28f, 1.0f, 0.075f), new Vector3(90, 0, 0), new Vector3(0.024f, 0.03f, 0.024f), steel);
-            _s.Part(PrimitiveType.Cube, "Lock", t, new Vector3(0.28f, 1.3f, 0.065f), Vector3.zero, new Vector3(0.075f, 0.2f, 0.04f), black);
-            _s.Part(PrimitiveType.Cube, "LockPad", t, new Vector3(0.28f, 1.31f, 0.086f), Vector3.zero, new Vector3(0.05f, 0.1f, 0.002f), _s.Glow(new Color(0.25f, 0.5f, 0.6f), 0.35f));
-            _s.Part(PrimitiveType.Cylinder, "Peephole", t, new Vector3(-0.12f, 1.55f, 0.05f), new Vector3(90, 0, 0), new Vector3(0.03f, 0.008f, 0.03f), steel);
+            // the lever (on the right, the hinges on the left), its rose, the door lock above, the peephole, the closer:
+            // the modelled hardware on the leaf's face (z 0.045), else the old cylinders and boxes
+            if (!Hardware(t, steel, black))
+            {
+                _s.Part(PrimitiveType.Cylinder, "Rose", t, new Vector3(0.28f, 1.0f, 0.06f), new Vector3(90, 0, 0), new Vector3(0.065f, 0.012f, 0.065f), steel);
+                _s.Part(PrimitiveType.Cylinder, "Lever", t, new Vector3(0.21f, 1.0f, 0.1f), new Vector3(0, 0, 90), new Vector3(0.026f, 0.075f, 0.026f), steel);
+                _s.Part(PrimitiveType.Cylinder, "Neck", t, new Vector3(0.28f, 1.0f, 0.075f), new Vector3(90, 0, 0), new Vector3(0.024f, 0.03f, 0.024f), steel);
+                _s.Part(PrimitiveType.Cube, "Lock", t, new Vector3(0.28f, 1.3f, 0.065f), Vector3.zero, new Vector3(0.075f, 0.2f, 0.04f), black);
+                _s.Part(PrimitiveType.Cube, "LockPad", t, new Vector3(0.28f, 1.31f, 0.086f), Vector3.zero, new Vector3(0.05f, 0.1f, 0.002f), _s.Glow(new Color(0.25f, 0.5f, 0.6f), 0.35f));
+                _s.Part(PrimitiveType.Cylinder, "Peephole", t, new Vector3(-0.12f, 1.55f, 0.05f), new Vector3(90, 0, 0), new Vector3(0.03f, 0.008f, 0.03f), steel);
+            }
             _s.Part(PrimitiveType.Cube, "Closer", t, new Vector3(-0.38f, 1.98f, 0.09f), Vector3.zero, new Vector3(0.3f, 0.06f, 0.06f), _s.Lit(new Color(0.32f, 0.32f, 0.33f), 0.5f, 0.6f));
             _s.Part(PrimitiveType.Cube, "CloserArm", t, new Vector3(-0.22f, 2.07f, 0.09f), new Vector3(0, 0, 8), new Vector3(0.34f, 0.02f, 0.02f), black);
             // the shoe cabinet on the right, shoes on the tiles
@@ -136,6 +153,40 @@ namespace AiOn.UI.Studio
 
         const int GapPieces = 10;
 
+        /// <summary>The leaf's face toward the room (the door's local z).</summary>
+        const float LeafFace = 0.045f;
+
+        /// <summary>The modelled lever, lock and viewer on the door (false without the model).</summary>
+        bool Hardware(Transform door, Material steel, Material black)
+        {
+            var prefab = PropKit.Load(PropKit.Door);
+            if (!prefab) return false;
+            var brushed = _s.Lit(new Color(0.74f, 0.74f, 0.73f), 0.62f, 1f, StudioTextures.Fabric, new Vector2(8, 1), StudioTextures.FabricNormal, 0.05f); // brushed steel: fine streaks
+            var lockFace = _s.Lit(new Color(0.15f, 0.15f, 0.16f), 0.7f, 0.6f);
+            var glass = _s.Lit(new Color(0.02f, 0.025f, 0.03f), 0.95f);
+            var dress = new Dictionary<string, Material>
+            {
+                ["Rose"] = brushed, ["Neck"] = brushed, ["LeverArm"] = brushed, ["Flange"] = steel, ["Barrel"] = steel, ["TurnBar"] = steel,
+                ["Case"] = black, ["TurnBase"] = black, ["OpenButton"] = black, ["Cover"] = black, ["Face"] = lockFace, ["Lens"] = glass,
+            };
+            var lever = PropKit.Place(_s, prefab, "Lever", door, new Vector3(0.28f, 1.0f, LeafFace), Quaternion.identity, Vector3.one, dress, steel);
+            var lockBody = PropKit.Place(_s, prefab, "LockBody", door, new Vector3(0.28f, 1.31f, LeafFace), Quaternion.identity, Vector3.one, dress, black);
+            var viewer = PropKit.Place(_s, prefab, "Viewer", door, new Vector3(-0.12f, 1.55f, LeafFace), Quaternion.identity, Vector3.one, dress, steel);
+            return lever && lockBody && viewer;
+        }
+
+        // the framings (set space; the camera looks down -z at the door): standing back, and what each check looks at
+        static readonly Vector3 DoorEye = new(0.0f, 1.42f, 3.45f), DoorAt = new(0.08f, 0.98f, 0f);
+
+        /// <summary>The framing for a check: "handle" (the lever, close), "gap" (low at the slit), "sound" (the door's face), else the door.</summary>
+        public static (Vector3 eye, Vector3 at, float fov) Framing(string focus) => focus switch
+        {
+            "handle" => (new Vector3(0.02f, 1.22f, 0.85f), new Vector3(-0.24f, 1.0f, 0.05f), 36f),
+            "gap" => (new Vector3(0.12f, 0.42f, 1.25f), new Vector3(-0.1f, 0.03f, 0.05f), 40f),
+            "sound" => (new Vector3(0.05f, 1.38f, 1.6f), new Vector3(0.1f, 1.15f, 0f), 42f),
+            _ => (DoorEye, DoorAt, 50f),
+        };
+
         /// <summary>How much of the fire's light still comes under the door: all of it, a little past a dry towel, almost none past a wet one.</summary>
         public static float Leak(bool towel, string wet) => !towel ? 1f : wet == "dry" || wet == "none" || string.IsNullOrEmpty(wet) ? 0.3f : 0.06f;
 
@@ -148,7 +199,8 @@ namespace AiOn.UI.Studio
         {
             _door.SetActive(true); _balcony.SetActive(false);
             _s.Resume();
-            _s.Aim(new Vector3(0.0f, 1.42f, 3.45f), new Vector3(0.08f, 0.98f, 0f), 50f);
+            if (!_onDoor) FocusOn(_focus, true); // arriving at the door: straight to its framing (Focus eases between them)
+            _onDoor = true;
             _large = large;
             float leak = Leak(towel, wet);
             for (int i = 0; i < _gapMats.Count; i++)
@@ -173,6 +225,24 @@ namespace AiOn.UI.Studio
             _s.Live = !_reduce && !towel; // the smoke drifts: redraw each frame; else a still picture
             _s.Invalidate();
         }
+
+        /// <summary>Moves the camera to what was just checked (see <see cref="Framing"/>); null or "" stands back.</summary>
+        public void Focus(string clue)
+        {
+            clue ??= "";
+            if (clue == _focus) return;
+            _focus = clue;
+            if (_onDoor) FocusOn(clue, false);
+        }
+
+        void FocusOn(string clue, bool cut)
+        {
+            var (eye, at, fov) = Framing(clue);
+            if (cut) _cam.Cut(eye, at, fov); else _cam.Go(eye, at, fov, clue == "" ? 1.0f : 1.3f);
+        }
+
+        /// <summary>A kick against the partition: the view jolts toward it (none with reduce motion).</summary>
+        public void Kick(bool breaks) => _cam.Kick(Vector3.back, breaks ? 0.03f : 0.012f);
 
         // ------------------------------------------------------------------ the balcony and the partition
 
@@ -307,7 +377,8 @@ namespace AiOn.UI.Studio
             _door.SetActive(false); _balcony.SetActive(true);
             _s.Resume();
             _s.Live = false;
-            _s.Aim(BalconyAt + new Vector3(-0.1f, 1.4f, 2.75f), BalconyAt + new Vector3(-0.05f, 0.95f, 0f), 50f);
+            if (_onDoor || !_onBalcony) _cam.Cut(BalconyAt + new Vector3(-0.1f, 1.4f, 2.75f), BalconyAt + new Vector3(-0.05f, 0.95f, 0f), 50f);
+            _onDoor = false; _onBalcony = true;
             for (int i = 0; i < _boxes.Count; i++)
             {
                 // the top box goes first (the last one placed), then the two on the floor
@@ -330,11 +401,13 @@ namespace AiOn.UI.Studio
             _s.Invalidate();
         }
 
+        bool _onBalcony;
+
         /// <summary>How far through the kicking the board breaks through to a hole.</summary>
         public const float HoleAt = 0.8f;
 
         /// <summary>No picture (the 119 call shows the phone instead).</summary>
-        public void Off() => _s.Pause();
+        public void Off() { _s.Pause(); _onDoor = false; _onBalcony = false; }
 
         // ------------------------------------------------------------------ smoke
 

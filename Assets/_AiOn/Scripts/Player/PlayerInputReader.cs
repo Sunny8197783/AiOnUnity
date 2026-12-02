@@ -72,6 +72,19 @@ namespace AiOn.Player
             Look = mouse + stick;
         }
 
+        bool _lockedAtBlur;
+
+        // A player loses the cursor lock when the window loses the focus (alt-tab, a notification, a click outside); the
+        // editor's Game view hands it back by itself, a build waited for a click, and that click also reached whatever the
+        // game reads from the mouse (the extinguisher's pin and handle). Locked before, locked again on the way back in,
+        // unless a screen that needs the pointer is open.
+        void OnApplicationFocus(bool focused)
+        {
+            if (!focused) { _lockedAtBlur = CursorLocked || _lockedAtBlur; return; }
+            if (_lockedAtBlur && !PointerWanted) SetCursorLocked(true);
+            _lockedAtBlur = false;
+        }
+
         public static void SetCursorLocked(bool locked)
         {
             if (locked && PointerWanted) locked = false; // a screen still needs the mouse

@@ -252,7 +252,7 @@ namespace AiOn.Story
     public sealed class StorySettings
     {
         public bool Captions = true;
-        /// <summary>Experience profile: '' (standard), 'deaf', 'low-vision', 'mobility', 'slow'.</summary>
+        /// <summary>Experience profile: 'none' (standard), 'mobility', 'wheelchair', 'lowvision', 'deaf', 'guardian'.</summary>
         public string Profile = "";
         public bool MemoryCue = true;
         public bool ReduceMotion;

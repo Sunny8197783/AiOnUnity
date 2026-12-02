@@ -9,6 +9,8 @@ namespace AiOn.Player
         static int _holds;
 
         public static bool Blocked => _holds > 0;
+        /// <summary>How many holds are open (diagnostics: the extinguisher reports a gate held far too long with this).</summary>
+        public static int Holds => _holds;
         public static void Hold() => _holds++;
         /// <summary>Frame the gate last opened: the key press that closed a dialog must not also use a point.</summary>
         public static int ReleasedFrame { get; private set; } = -1;

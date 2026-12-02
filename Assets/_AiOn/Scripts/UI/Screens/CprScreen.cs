@@ -7,10 +7,20 @@
 // unscaled real time), never Time.time, so DecisionMoment or a time scale cannot slow it; a hitch or a pause shifts the
 // clock instead of counting as missed beats. The metronome is our own procedural click scheduled with PlayScheduled.
 // The rules live in AiOn.Game.CprLogic; this class only draws and forwards input. Returns CprResult.ToJson(curve: true).
+//
+// Competition polish (minigames-a): the picture fades up out of the dark and its camera moves with the story (his face
+// for 반응 확인, low along the chest for 호흡 확인, onto the hands for the presses, a crane up at the handover); each
+// press is heard as the chest giving (a soft thump) and a coach's "하" marks the count-in and every tenth press
+// (1, 11, 21..., scheduled on the same dsp grid as the click); the count number punches on the beat; a timing strip under the
+// picture shows where each press landed against the beat (빠름 / 늦음) and an off-beat press flashes the edge amber;
+// the AED talks in its own sounds (the prompt chime, the analysis hum, the charging whine and the ready alarm until the
+// shock button is pressed, the discharge with a moment's dip of the picture). Deaf: no sounds (the steps are on
+// screen); reduce motion: no punch, no camera moves, no dip. Rules, timings and texts are unchanged.
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using AiOn.Game;
 using AiOn.Story;
+using AiOn.UI.Studio.Polish;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -58,6 +68,11 @@ namespace AiOn.UI
         static readonly Color NeighbourSleeve = new(0.2f, 0.36f, 0.72f, 1f);  // 파란 점퍼
         static readonly Color VolunteerSleeve = new(0.85f, 0.7f, 0.18f, 1f); // 노란 조끼 (the arms of a light top)
         RectTransform _hands, _ring, _point, _padA, _padB, _edge, _torso;
+        Image _pointImg;
+        float _overlayIn = 1f; // 0..1: the beat ring and the chest spot, waiting for the camera's move onto the hands to land
+
+        /// <summary>The overlay's opacity for its fade-in progress (smoothstep: it settles in rather than switching on).</summary>
+        public static float OverlayLevel(float k) { k = Mathf.Clamp01(k); return k * k * (3f - 2f * k); }
         Image _ringImg, _edgeImg, _depthFill, _gaugeFill, _beatDot;
         RectTransform _depthFillRt, _gaugeFillRt;
         Text _title, _kicker, _count, _feedback, _timer, _who, _hint, _aedLabel, _gaugeWord, _depthWord;
@@ -76,7 +91,13 @@ namespace AiOn.UI
         int _lastVisualBeat = int.MinValue, _schedBeat = int.MinValue;
         readonly AudioSource[] _src = new AudioSource[2]; // the metronome's two (scheduled clicks alternate)
         AudioSource _cueSrc;                               // the AED's tones: never stops a scheduled click
-        int _flip;
+        readonly AudioSource[] _voice = new AudioSource[2]; // the count's syllables (scheduled like the clicks)
+        AudioSource _thumpSrc, _loopSrc;                    // the presses heard; the AED's hum and ready alarm (looping)
+        int _flip, _vflip;
+        float _readyAt = -1f, _offFlash, _punch, _pressPrev;
+        RawImage _view;
+        StudioReveal _reveal;
+        TimingStrip _strip;
         float _rumbleUntil;
         HostSettingsProxy _speech;
 
@@ -103,6 +124,10 @@ namespace AiOn.UI
             _cueSrc = gameObject.AddComponent<AudioSource>();
             _cueSrc.playOnAwake = false; _cueSrc.spatialBlend = 0; _cueSrc.ignoreListenerPause = true;
             _cueSrc.volume = 0.55f * AiOn.Settings.AudioBus.Ui;
+            for (int i = 0; i < 2; i++) _voice[i] = Source(0.42f);
+            _thumpSrc = Source(0.5f);
+            _loopSrc = Source(0.4f);
+            _loopSrc.loop = true;
             _kicker = UiKit.Label("Kicker", Window, CprText.Kicker, 22, UiKit.Dim);
             UiKit.At(_kicker.rectTransform, 40, 26, 900, 30);
             _title = UiKit.Label("Title", Window, "", 40, UiKit.Ink, style: FontStyle.Bold);
@@ -114,6 +139,14 @@ namespace AiOn.UI
             BuildStage();
             ShowIntro();
             _origin = RawClock();
+        }
+
+        AudioSource Source(float level)
+        {
+            var a = gameObject.AddComponent<AudioSource>();
+            a.playOnAwake = false; a.spatialBlend = 0; a.ignoreListenerPause = true;
+            a.volume = level * AiOn.Settings.AudioBus.Ui;
+            return a;
         }
 
         static Image Rounded(string name, Transform parent, Color c)
@@ -158,13 +191,15 @@ namespace AiOn.UI
         /// <summary>The rendered picture: the set's view under the overlay, the beat ring over the hands' spot as the camera sees it.</summary>
         void BuildStudioStage()
         {
-            _studio.Studio.Show(_stage);
-            _studio.Frame(true); // the overlay sits where the pressing framing shows his chest
+            _view = _studio.Studio.Show(_stage);
+            _reveal = StudioReveal.On(_view, _reduce); // the set fades up out of the dark as the window opens
+            _studio.Frame(true, cut: true); // the overlay sits where the pressing framing shows his chest
             var v = _studio.ChestOnView;
-            _studio.Frame(false); // until someone presses: him alone, centred
+            _studio.Frame(false, cut: true); // until someone presses: him alone, centred
             _chestX = v.x * 820; _chestY = (1 - v.y) * 776;
             _point = Centered(Disc("Point", _stage, new Color(1, 1, 1, 0.12f), HudDraw.RingSprite).rectTransform, _chestX, _chestY, 62, 62);
             _point.gameObject.SetActive(false); // placed for the pressing framing: shown with it
+            _pointImg = _point.GetComponent<Image>();
             _padA = Centered(UiKit.Rect("PadA", _stage), 0, 0, 1, 1); _padB = Centered(UiKit.Rect("PadB", _stage), 0, 0, 1, 1); // the pads are in the set
             _padA.gameObject.SetActive(false); _padB.gameObject.SetActive(false);
             _ring = Centered(Disc("BeatRing", _stage, UiKit.Teal, HudDraw.RingSprite).rectTransform, _chestX, _chestY, 200, 200);
@@ -237,6 +272,10 @@ namespace AiOn.UI
             _beatDot = Disc("BeatDot", _stage, UiKit.Teal);
             UiKit.At(_beatDot.rectTransform, 744, 40, 30, 30);
             _compressOnly.Add(_count.gameObject); _compressOnly.Add(_beatDot.gameObject);
+
+            // where each press landed against the beat, under the picture
+            _strip = TimingStrip.Build(_stage, 250, 724, 320, 30);
+            _compressOnly.Add(_strip.Root);
 
             // the visual metronome along the stage edge (strong in deaf mode)
             _edgeImg = UiKit.Box("BeatEdge", _stage, new Color(UiKit.Teal.r, UiKit.Teal.g, UiKit.Teal.b, 0));
@@ -370,7 +409,7 @@ namespace AiOn.UI
         void ShowStep(string feedbackId = null)
         {
             _page = Page.Steps;
-            if (_studio) { _studio.Frame(false); if (_point) _point.gameObject.SetActive(false); }
+            if (_studio) { _studio.FrameFor(L.Phase); if (_point) _point.gameObject.SetActive(false); }
             ClearSide();
             var p = L.Phase;
             _title.text = CprText.Title(p);
@@ -442,7 +481,9 @@ namespace AiOn.UI
         void ShowCompress()
         {
             _page = Page.Compress;
-            if (_studio) { _studio.Frame(true); if (_point) _point.gameObject.SetActive(true); }
+            // the camera eases onto the hands; the ring and the spot are placed for where that move ends, so they wait for
+            // it to land and then fade in (Draw) rather than float off his chest while the picture is still moving
+            if (_studio) { _studio.Frame(true); _overlayIn = _reduce ? 1f : 0f; if (_point) _point.gameObject.SetActive(true); }
             ClearSide();
             _title.text = CprText.Title(CprPhase.Compress);
             _hands.gameObject.SetActive(true); _ring.gameObject.SetActive(true);
@@ -490,29 +531,54 @@ namespace AiOn.UI
         CprPhase _logicPhase;
         Image _aedImage;
 
-        // The AED's sounds follow its steps (the deaf profile gets none: the steps are on screen).
+        // The AED's sounds follow its steps (the deaf profile gets none: the steps are on screen): its start-up when the
+        // power goes on and a prompt chime before each spoken step, a low hum while it analyses (hands off), the
+        // charging whine and then the ready alarm until the shock button is pressed, the discharge.
         void PhaseCue(CprPhase from, CprPhase to)
         {
+            StopLoop();
+            _readyAt = -1f;
             switch (to)
             {
                 case CprPhase.AedPower: break; // it has just been put down: no tone until the power is on
                 case CprPhase.AedPads: Cue("power"); break;
-                case CprPhase.AedAnalyze: _padA.gameObject.SetActive(true); _padB.gameObject.SetActive(true); Cue("analyze"); break;
-                case CprPhase.AedShock: Cue("charge"); break;
-                case CprPhase.Compress: if (from == CprPhase.AedShock) Cue("shock"); break;
+                case CprPhase.AedAnalyze: _padA.gameObject.SetActive(true); _padB.gameObject.SetActive(true); Cue("prompt"); Loop("analyze"); break;
+                case CprPhase.AedShock:
+                    Cue("prompt"); Cue("charge");
+                    _readyAt = Time.unscaledTime + PolishAudio.Aed("charge").length; // then the alarm until the button
+                    break;
+                case CprPhase.Compress:
+                    if (from == CprPhase.AedShock)
+                    {
+                        Cue("shock");
+                        if (_reveal) _reveal.Beat(_reduce ? 0f : 0.45f, 0.5f); // the discharge: a moment's dip of the picture
+                    }
+                    break;
             }
         }
+
+        void Loop(string kind)
+        {
+            if (_deaf) return;
+            _loopSrc.clip = PolishAudio.Aed(kind);
+            _loopSrc.Play();
+        }
+
+        void StopLoop() { if (_loopSrc && _loopSrc.isPlaying) _loopSrc.Stop(); }
 
         void ShowHandover()
         {
             _page = Page.Handover;
             ClearSide();
             StopRumble();
+            StopLoop();
+            _readyAt = -1f;
+            if (!_deaf) _cueSrc.PlayOneShot(PolishAudio.Resolve(), 0.8f); // a quiet resolve: they have him now
             _title.text = CprText.Title(CprPhase.Handover);
             _hands.gameObject.SetActive(false); _ring.gameObject.SetActive(false);
             foreach (var g in _compressOnly) g.SetActive(false);
             _edgeImg.color = new Color(0, 0, 0, 0);
-            if (_studio) _studio.Drive("none", 0f, Vector2.zero, 0f); // the paramedics have him now
+            if (_studio) { _studio.Drive("none", 0f, Vector2.zero, 0f); _studio.Handover(); } // the paramedics have him now: the camera rises
             SideLabel("Body", CprText.HandoverBody, 24, UiKit.Ink, 0, 170);
             SideLabel("Done", $"가슴압박 {CprLogic.Clock(L.CompressTime(L.EndAt))} · 압박 {L.Compressions}회 · 교대 {L.Swaps}번", 20, UiKit.Dim, 190, 40);
             var b = SideButton("돌아보기 ▶", true, ShowDebrief, 700, 70);
@@ -705,6 +771,12 @@ namespace AiOn.UI
                     var s = _src[_flip ^= 1];
                     s.clip = ProceduralAudio.MetronomeClick(Mod(_schedBeat, 30) == 0);
                     s.PlayScheduled(bt + _origin + _paused);
+                    if (Voiced(_schedBeat, L.Swap == CprSwap.None && L.Phase == CprPhase.Compress))
+                    {
+                        var v = _voice[_vflip ^= 1];
+                        v.clip = PolishAudio.Count(_schedBeat >= 0 && Mod(_schedBeat, 10) == 0);
+                        v.PlayScheduled(bt + _origin + _paused);
+                    }
                 }
                 _schedBeat++;
             }
@@ -713,10 +785,23 @@ namespace AiOn.UI
 
         static int Mod(int a, int m) { int r = a % m; return r < 0 ? r + m : r; }
 
+        /// <summary>
+        /// Whether the coach's voice marks beat <paramref name="k"/>: the last four of the count-in (to catch the pace), then
+        /// only the first of each ten (1, 11, 21...), an accent over the click. One synthesised syllable on every beat read
+        /// as a drone on a serious scene (review), so the steady pace is left to the click and the press thump.
+        /// Only while 정민 presses (the neighbour counts for themselves).
+        /// </summary>
+        public static bool Voiced(int k, bool mine)
+        {
+            if (!mine) return false;
+            if (k < 0) return k >= -4;
+            return k % 10 == 0;
+        }
+
         void Cue(string kind)
         {
             if (_deaf) return;
-            _cueSrc.PlayOneShot(ProceduralAudio.AedTone(kind));
+            _cueSrc.PlayOneShot(PolishAudio.Aed(kind));
         }
 
         void Rumble()
@@ -734,7 +819,7 @@ namespace AiOn.UI
             Gamepad.current?.SetMotorSpeeds(0, 0);
         }
 
-        void OnDisable() => StopRumble();
+        void OnDisable() { StopRumble(); StopLoop(); }
 
         // ---------------------------------------------------------------- drawing
 
@@ -753,12 +838,22 @@ namespace AiOn.UI
                 if (!handsOff) { _beatFlash = 1; Rumble(); }
             }
             if (handsOff) { _beatFlash = 0; phase = 0; }
+            if (_beatFlash >= 1f && !_reduce && counting) _punch = 1f; // the count number punches on the beat
             _beatFlash = Mathf.Max(0, _beatFlash - dt * 5f);
+            _punch = Mathf.Max(0, _punch - dt * 6f);
+            _offFlash = Mathf.Max(0, _offFlash - dt * 2.5f);
+            if (_count) { float ps = 1f + 0.14f * _punch * _punch; _count.rectTransform.localScale = new Vector3(ps, ps, 1f); }
+            // the ready alarm once the charge has built (until the shock button)
+            if (_readyAt > 0 && Time.unscaledTime >= _readyAt && L.Phase == CprPhase.AedShock) { _readyAt = -1f; Loop("ready"); }
             float approach = phase < 0 ? (float)(-phase * 2) : 0f; // 1 half a beat before, 0 on the beat
             float ringScale = 1f + approach * (_reduce ? 0.25f : 0.7f);
             _ring.localScale = new Vector3(ringScale, ringScale, 1);
             var rc = L.Fatigue > 0.4f && L.FeltFatigue > 0 ? UiKit.Amber : UiKit.Teal;
-            _ringImg.color = new Color(rc.r, rc.g, rc.b, counting ? 0.35f + 0.65f * _beatFlash : 0.15f);
+            // the overlay (ring and spot) belongs to the pressing framing: hidden while the camera moves, faded in once it lands
+            if (_studio && _studio.CamMoving) _overlayIn = 0f;
+            else _overlayIn = Mathf.MoveTowards(_overlayIn, 1f, dt * 3.5f);
+            _ringImg.color = new Color(rc.r, rc.g, rc.b, (counting ? 0.35f + 0.65f * _beatFlash : 0.15f) * OverlayLevel(_overlayIn));
+            if (_pointImg) _pointImg.color = new Color(1f, 1f, 1f, 0.12f * OverlayLevel(_overlayIn));
             if (handsOff)
             {
                 // a steady amber edge: hands off (no pulse to press to)
@@ -769,7 +864,8 @@ namespace AiOn.UI
             {
                 _beatDot.color = new Color(UiKit.Teal.r, UiKit.Teal.g, UiKit.Teal.b, 0.2f + 0.8f * _beatFlash);
                 float edge = (_deaf ? 0.75f : 0.3f) * _beatFlash * (counting ? 1 : 0.4f);
-                _edgeImg.color = new Color(UiKit.Teal.r, UiKit.Teal.g, UiKit.Teal.b, edge);
+                var ec = Color.Lerp(UiKit.Teal, UiKit.Amber, Mathf.Clamp01(_offFlash * 2f)); // an off-beat press: amber
+                _edgeImg.color = new Color(ec.r, ec.g, ec.b, Mathf.Max(edge, 0.55f * _offFlash));
             }
 
             // the hands: down while pressed, back up on release; they tremble as fatigue sets in (gently with reduce motion).
@@ -784,6 +880,9 @@ namespace AiOn.UI
             }
             float target = myHands ? (L.Held ? 1f : 0f) : anyHands && phase >= 0 && phase < 0.3 ? 1f : 0f;
             _press = Mathf.MoveTowards(_press, target, dt * (target > _press ? 14f : 9f));
+            // each press heard as the chest giving: a soft thump as the hands go down (fainter when someone else presses)
+            if (_pressPrev < 0.55f && _press >= 0.55f && anyHands && !_deaf) _thumpSrc.PlayOneShot(PolishAudio.Press(), myHands ? 0.9f : 0.55f);
+            _pressPrev = _press;
             float f = (float)L.Fatigue;
             float amp = myHands ? (_reduce ? 1.2f : 6f) * f : 0f;
             float n = Time.unscaledTime * 23f;
@@ -797,6 +896,7 @@ namespace AiOn.UI
                 // the same press and tremble on the real arms (a pixel of the drawing is about a millimetre there)
                 _studio.Drive(anyHands ? who : "none", _press, shake * 0.001f, 0f);
                 _studio.ShowAed(L.Phase != CprPhase.Compress || L.AedDone, L.Phase is CprPhase.AedAnalyze or CprPhase.AedShock || L.AedDone);
+                _studio.AedPhase(L.Phase, L.AedDone);
             }
 
             // the depth meter shows the last press as it felt
@@ -810,6 +910,8 @@ namespace AiOn.UI
                 _depthFill.color = ok ? UiKit.Teal : UiKit.Amber;
                 _depthWord.text = ok ? "약 5cm" : "얕음";
                 _depthWord.color = ok ? UiKit.Teal : UiKit.Amber;
+                if (_strip != null) _strip.Hit(lp.Offset, lp.Hit == CprHit.Perfect ? 0 : lp.Hit == CprHit.Good ? 1 : 2);
+                if (lp.Hit == CprHit.Off) _offFlash = 1f;
             }
 
             // the count the dispatcher gives (하나, 둘 ... 서른), and the count-in
@@ -820,6 +922,8 @@ namespace AiOn.UI
                 _shownCount = count;
                 _count.text = !L.Started || count == int.MinValue ? "" : k < -4 ? "준비" : k < 0 ? (-k).ToString() : count.ToString();
             }
+
+            if (_strip != null) { _strip.Windows(L.PerfectW, L.GoodW); _strip.Tick(dt); }
 
             // the gauge: what the rescuer feels
             float g = Mathf.Clamp01((float)L.Gauge);

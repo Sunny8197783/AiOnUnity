@@ -4,11 +4,15 @@
 // them. The result page can write the 플레이테스트 기록 (PlaytestExport) to Application.persistentDataPath/exports and
 // shows where. Keys: 1-9 or ↑/↓ + Enter/Space, Backspace = 이전 문항, PgUp/PgDn scroll; pad d-pad + A, B = 이전.
 // No timer. Low vision: each page is read aloud (HostSettings.Speak). Reduce motion: nothing moves but the window.
+// Competition polish (minigames-b): choices lift under the pointer and squash when pressed; the chosen one lights up
+// for a beat before the next question slides in, and the progress bar runs on to the new count. Nothing tells right
+// from wrong before the result page (the quiz's rule).
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using AiOn.Game;
+using AiOn.UI.Polish;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -81,8 +85,16 @@ namespace AiOn.UI
         readonly List<(Button b, Action act, Image img, Color c)> _nav = new();
         int _cursor = -1, _primary = -1;
 
+        /// <summary>A pick is lighting up before the next page: further presses wait for it.</summary>
+        bool _advancing;
+        float _shownFill;
+        static bool Still => AiOn.Rendering.AtmosphereDirector.ReduceMotion;
+
         void Show(Page p)
         {
+            _advancing = false;
+            Tween.Stop(gameObject, "answer"); // a page change (이전 문항 during the highlight) cancels the queued advance
+            bool slide = _page != p || p == Page.Question;
             _page = p;
             _pageAt = Time.unscaledTime;
             Clear(_body);
@@ -99,6 +111,27 @@ namespace AiOn.UI
             var keys = UiKit.Label("Keys", _body, KeysLine(), 16, Terminal.Muted, TextAnchor.MiddleLeft);
             UiKit.At(keys.rectTransform, Pad, BH - 40, BW - Pad * 2, 28);
             if (_lowVision) Speak(spoken.ToString());
+            if (slide) SlideIn();
+        }
+
+        /// <summary>The new page's content slides in from the right and fades up (not under 움직임 줄이기).</summary>
+        void SlideIn()
+        {
+            if (Still || !Application.isPlaying) return;
+            var kids = new List<RectTransform>();
+            foreach (Transform c in _body) if (c is RectTransform r && r.name != "Keys") kids.Add(r);
+            var starts = kids.Select(k => k.anchoredPosition).ToList();
+            var groups = kids.Select(k => { if (!k.TryGetComponent(out CanvasGroup g)) g = k.gameObject.AddComponent<CanvasGroup>(); return g; }).ToList();
+            Tween.Run(_body.gameObject, 0.22f, t =>
+            {
+                float e = Ease.OutCubic(t);
+                for (int i = 0; i < kids.Count; i++)
+                {
+                    if (!kids[i]) continue;
+                    kids[i].anchoredPosition = starts[i] + new Vector2(28f * (1 - e), 0);
+                    groups[i].alpha = e;
+                }
+            }, null, "slide");
         }
 
         string KeysLine()
@@ -142,6 +175,7 @@ namespace AiOn.UI
             var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
             enter.callback.AddListener(_ => UiSound.Play("tick"));
             trig.triggers.Add(enter);
+            PressFeel.On(b, sounds: false).HoverScale = 1.015f; // the tick is the trigger's; a wide row grows only a little
             b.onClick.AddListener(() => { UiSound.Play("click"); act(); });
             if (primary && _primary < 0) _primary = _nav.Count;
             _nav.Add((b, act, img, bg));
@@ -181,7 +215,11 @@ namespace AiOn.UI
             UiKit.At(UiKit.Label("Count", _body, $"문항 {_index + 1} / {n}", 20, Terminal.Muted, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, Pad, 30, 300, 28);
             var track = UiKit.Box("Track", _body, Terminal.Rule).rectTransform; UiKit.At(track, Pad, 66, BW - Pad * 2, 6);
             var fill = UiKit.Box("Fill", track, _phase == QuizLogic.Post ? Terminal.Emerald : Terminal.Amber).rectTransform;
-            fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2((_index + 1f) / n, 1); fill.offsetMin = fill.offsetMax = Vector2.zero;
+            float to = (_index + 1f) / n, from = Mathf.Clamp(_shownFill, 0, 1);
+            fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(to, 1); fill.offsetMin = fill.offsetMax = Vector2.zero;
+            if (!Still && Mathf.Abs(to - from) > 0.001f)
+                Tween.Run(fill.gameObject, 0.35f, t => { if (fill) fill.anchorMax = new Vector2(Mathf.Lerp(from, to, Ease.OutCubic(t)), 1); }, null, "fill");
+            _shownFill = to;
             var col = Column(Pad, 100, BW - Pad * 2, BH - 100 - 120, 14);
             var prompt = UiKit.Label("Prompt", col, q.Prompt, 32, Terminal.Ink, style: FontStyle.Bold);
             prompt.lineSpacing = 1.12f;
@@ -205,8 +243,25 @@ namespace AiOn.UI
 
         void Answer(QuizLogic.Question q, string id)
         {
+            if (_advancing) return;
             _answers.Picks[q.Item.Id] = id;
             if (!_answers.Order.Contains(q.Item.Id)) _answers.Order.Add(q.Item.Id);
+            // the chosen row lights up for a beat (a choice, not a verdict: the same colour whatever was picked)
+            int chosen = q.Options.FindIndex(o => o.Id == id);
+            if (!Still && Application.isPlaying && chosen >= 0 && chosen < _nav.Count && _nav[chosen].img)
+            {
+                _advancing = true;
+                var img = _nav[chosen].img;
+                var lit = Color.Lerp(_nav[chosen].c, _phase == QuizLogic.Post ? Terminal.Emerald : Terminal.Amber, 0.55f);
+                img.color = lit;
+                Tween.Run(gameObject, 0.17f, _ => { }, Next, "answer");
+                return;
+            }
+            Next();
+        }
+
+        void Next()
+        {
             if (_index + 1 < _qs.Count) { _index++; Show(Page.Question); return; }
             if (_phase == QuizLogic.Pre) Show(Page.PreDone);
             else Show(Page.Result);
@@ -294,6 +349,7 @@ namespace AiOn.UI
         Button MakeButton(string label, bool primary, Action act)
         {
             var b = Terminal.Button(_body, label, Terminal.Emerald, primary);
+            PressFeel.On(b);
             var img = b.GetComponent<Image>();
             b.navigation = new Navigation { mode = Navigation.Mode.None };
             b.onClick.AddListener(() => act());

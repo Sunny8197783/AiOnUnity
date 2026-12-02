@@ -427,7 +427,7 @@ namespace AiOn.Tests
             });
             Assert.That(res, Is.EqualTo("done"));
             var people = host.Calls("spawnPerson").Select(c => (FakePerson)c.Data).ToList();
-            Assert.That(people.Take(5).Select(p => p.Preset), Is.EqualTo(new[] { "crowd", "crowd", "elder", "crowd", "crowd" }));
+            Assert.That(people.Take(5).Select(p => p.Preset), Is.EqualTo(new[] { "crowd3", "crowd4", "elder", "crowd1", "crowd6" }));
             Assert.That(people[3].Props, Is.EquivalentTo(new[] { "backpack", "flashlight" }));
             Assert.That(people.Take(5).All(p => p.X < 56), Is.True, "everyone got past the gate toward the shelter");
             // the second shot's street is not empty under "사람들이 쏟아져 나온다" (visual QA)

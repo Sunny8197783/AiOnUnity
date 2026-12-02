@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using AiOn.Story;
+using AiOn.UI.Polish;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -17,6 +18,10 @@ namespace AiOn.UI
     /// clarity; tuned in, the broadcast arrives line by line as captions and '메모' keeps a line.
     /// Options { mode, stations: [{ freq, name, kind, lines }], start, battery, extraSeconds, device, onSignal? } ->
     /// { station, official, heard, noted: [{ text, kind }] }. The state machine is RadioTuner (RadioLogic.cs).
+    /// Competition polish (minigames-b): the body and the knob are a real radio rendered in Blender (MinigameArt plates)
+    /// under the live LCD, wave and dial; the sound is RadioStatic (hiss and crackle that clear as the needle closes on
+    /// a station, a whistle near it, a murmur coming through), the knob clicks through its detents, and locking onto a
+    /// station lights the LED and chimes once.
     /// </summary>
     public class RadioScreen : UiScreen
     {
@@ -54,36 +59,33 @@ namespace AiOn.UI
         readonly System.Random _noise = new();
 
         /// <summary>Opens the radio (original ui.radio). onSignal gets the clarity while on and null when off/closed.</summary>
-        public static async Task<JToken> Open(JObject options, System.Action<double?> onSignal)
+        public static async Task<JToken> Open(JObject options, System.Action<double?> onSignal, bool sound = false)
         {
             var opts = RadioOptions.Parse(options);
-            var r = await Show<RadioScreen>(s => s.Setup(opts, onSignal), W, H);
+            var r = await Show<RadioScreen>(s => { s.Setup(opts, onSignal); s._sound = sound; }, W, H);
             return r as JToken ?? JValue.CreateNull();
         }
 
         public static Task<JToken> Open(JObject options) => Open(options, null);
 
-        /// <summary>Registers "radio". The static loop ("radio" cue) follows the signal unless options.onSignal is false.</summary>
+        /// <summary>
+        /// Registers "radio". The screen's own sound (RadioStatic) follows the signal unless options.onSignal is false;
+        /// it replaced the host's recorded static loop, which played the same hiss whatever the clarity.
+        /// </summary>
         public static void Register(UnityStoryHost host)
         {
             host.Screens["radio"] = o =>
             {
                 bool sound = o == null || o["onSignal"] == null || RadioLogic.Truthy(o["onSignal"]);
-                System.Action<double?> hook = null;
-                if (sound)
-                {
-                    bool? last = null;
-                    hook = c =>
-                    {
-                        bool on = c.HasValue;
-                        if (last == on && !on) return;
-                        last = on;
-                        host.Loop("radio", on, on ? new JObject { ["clarity"] = c.Value } : null);
-                    };
-                }
-                return Open(o, hook);
+                return Open(o, null, sound);
             };
         }
+
+        bool _sound;
+        RadioStatic _static;
+        double _lastDetent = double.NaN;
+        bool _locked;
+        float _lockFlash = -10f;
 
         void Setup(RadioOptions opts, System.Action<double?> onSignal)
         {
@@ -111,14 +113,20 @@ namespace AiOn.UI
             _help = UiKit.Rect("Help", win); UiKit.At(_help, 40, 106, W - 80, 100);
             Help();
 
-            // Radio body: speaker grille | face
-            var body = UiKit.Box("Body", win, BodyBg).rectTransform;
+            // Radio body: speaker grille | face. The rendered radio (its grille, screws and recessed window) when it is
+            // there; else the flat body with drawn holes.
+            var bodyArt = MinigameArt.Plate("radio_body");
+            var body = UiKit.Box("Body", win, bodyArt ? Color.white : BodyBg).rectTransform;
             UiKit.At(body, 40, 214, W - 80, 404);
-            var spk = UiKit.Box("Speaker", body, Hex("#1d1e20")).rectTransform;
-            UiKit.At(spk, 18, 18, 150, 368);
-            for (int y = 0; y < 30; y++)
-                for (int x = 0; x < 12; x++)
-                    UiKit.At(UiKit.Box("Hole", spk, Hex("#0c0d0e")).rectTransform, 12 + x * 11.5f, 12 + y * 11.8f, 4, 4);
+            if (bodyArt) body.GetComponent<Image>().sprite = bodyArt;
+            else
+            {
+                var spk = UiKit.Box("Speaker", body, Hex("#1d1e20")).rectTransform;
+                UiKit.At(spk, 18, 18, 150, 368);
+                for (int y = 0; y < 30; y++)
+                    for (int x = 0; x < 12; x++)
+                        UiKit.At(UiKit.Box("Hole", spk, Hex("#0c0d0e")).rectTransform, 12 + x * 11.5f, 12 + y * 11.8f, 4, 4);
+            }
 
             var face = UiKit.Rect("Face", body); UiKit.At(face, 186, 18, FaceW, 368);
 
@@ -162,16 +170,21 @@ namespace AiOn.UI
             var ant = Action(row, _t.AntennaLabel, false, () => { _t.ToggleAntenna(); Render(); }, 274, 6, 220, 56);
             _antText = ant.GetComponentInChildren<Text>();
             UiKit.At(UiKit.Label("TuningLabel", row, "TUNING · 돌리기", 18, Hex("#8d9296"), TextAnchor.MiddleRight).rectTransform, FaceW - 330, 14, 250, 40);
-            _knob = UiKit.Box("Knob", row, Hex("#45494d"), raycast: true);
+            var knobArt = MinigameArt.Plate("radio_knob");
+            _knob = UiKit.Box("Knob", row, knobArt ? Color.white : Hex("#45494d"), raycast: true);
             _knobRt = _knob.rectTransform;
             _knobRt.anchorMin = _knobRt.anchorMax = new Vector2(0, 1);
             _knobRt.pivot = new Vector2(0.5f, 0.5f);
-            _knobRt.anchoredPosition = new Vector2(FaceW - 36, -34);
-            _knobRt.sizeDelta = new Vector2(64, 64);
-            var rim = UiKit.Box("Cap", _knobRt, Hex("#2d3033")).rectTransform; UiKit.Fill(rim, 7, 7);
-            var mark = UiKit.Box("Mark", _knobRt, UiKit.Amber).rectTransform;
-            mark.anchorMin = mark.anchorMax = new Vector2(0.5f, 1); mark.pivot = new Vector2(0.5f, 1);
-            mark.anchoredPosition = new Vector2(0, -5); mark.sizeDelta = new Vector2(4, 16);
+            _knobRt.anchoredPosition = new Vector2(FaceW - 40, -34);
+            _knobRt.sizeDelta = knobArt ? new Vector2(84, 84) : new Vector2(64, 64);
+            if (knobArt) { _knob.sprite = knobArt; _knob.preserveAspect = true; }
+            else
+            {
+                var rim = UiKit.Box("Cap", _knobRt, Hex("#2d3033")).rectTransform; UiKit.Fill(rim, 7, 7);
+                var mark = UiKit.Box("Mark", _knobRt, UiKit.Amber).rectTransform;
+                mark.anchorMin = mark.anchorMax = new Vector2(0.5f, 1); mark.pivot = new Vector2(0.5f, 1);
+                mark.anchoredPosition = new Vector2(0, -5); mark.sizeDelta = new Vector2(4, 16);
+            }
             var knobInput = _knob.gameObject.AddComponent<RadioKnobInput>();
             knobInput.Scroll = up => { _t.Wheel(up); Render(); };
             knobInput.Down = _ => _t.KnobDown();
@@ -207,6 +220,9 @@ namespace AiOn.UI
 
             // Buttons: no arrow-key navigation (arrows tune the dial), Enter/Space still press the selected one.
             foreach (var b in Window.GetComponentsInChildren<Button>(true)) b.navigation = new Navigation { mode = Navigation.Mode.None };
+
+            foreach (var b in Window.GetComponentsInChildren<Button>(true)) PressFeel.On(b);
+            if (_sound) _static = RadioStatic.Create(Root);
 
             if (_t.Begin() == 0) SelectPower();
             _loadStart = Time.unscaledTime;
@@ -308,7 +324,29 @@ namespace AiOn.UI
             }
             _capWho.text = who;
             _capText.text = _t.CaptionText;
+            Feel(on);
             NotifySignal();
+        }
+
+        /// <summary>The knob's detents, the lock-on beat, and the static's mix (RadioStatic).</summary>
+        void Feel(bool on)
+        {
+            // a click per 0.1 MHz the needle passes (not one per frame of a drag)
+            double step = Math.Round(_t.Freq * 10);
+            if (on && !double.IsNaN(_lastDetent) && step != _lastDetent) TactileAudio.Play(TactileAudio.Detent, 0.35f, 0.9f + (float)(step % 3) * 0.05f);
+            _lastDetent = step;
+            bool locked = on && _t.Clarity >= RadioLogic.Lock;
+            if (locked && !_locked) { UiSound.Play("confirm"); _lockFlash = Time.unscaledTime; }
+            _locked = locked;
+            if (_static)
+            {
+                _static.On = on && !_t.Closed;
+                _static.Clarity = (float)_t.Clarity;
+                double best = 99;
+                foreach (var st in _t.Options.Stations) best = Math.Min(best, Math.Abs(st.Freq - _t.Freq));
+                _static.Offset = (float)best;
+                _static.Station = _t.Current != null;
+            }
         }
 
         void NotifySignal()
@@ -375,6 +413,15 @@ namespace AiOn.UI
             _loadTrack.gameObject.SetActive(_t.LoadingSeconds > 0);
             _capText.text = _t.CaptionText;
             DrawWave();
+            if (_t.Power)
+            {
+                // the LED flares as a station locks in, then glows with the signal
+                float flash = Mathf.Clamp01(1f - (Time.unscaledTime - _lockFlash) / 0.6f);
+                float lit = 0.6f + 0.4f * (float)_t.Clarity;
+                var glow = Hex("#ff5a3c");
+                _led.color = Color.Lerp(new Color(glow.r * lit, glow.g * lit, glow.b * lit, 1f), new Color(1f, 0.85f, 0.6f), flash);
+            }
+            if (_static) { _static.Clarity = (float)_t.Clarity; _static.On = _t.Power && !_t.Closed; }
             if (_scrollDown && _transcriptScroll)
             {
                 Canvas.ForceUpdateCanvases();
@@ -406,6 +453,7 @@ namespace AiOn.UI
             if (_t.Closed) return;
             var result = _t.Result();
             _t.Close();
+            if (_static) _static.On = false;
             try { _onSignal?.Invoke(null); } catch (Exception e) { Debug.LogWarning($"[Radio] onSignal: {e.Message}"); }
             Finish(result);
         }

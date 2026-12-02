@@ -58,6 +58,7 @@ namespace AiOn.EditorTools
                 report.AppendLine($"{e.Preset}: {r}");
                 n++;
             }
+            report.AppendLine(BuildWardrobe());
             AssetDatabase.SaveAssets();
             report.Insert(0, $"Built {n} people prefabs\n");
             return report.ToString();
@@ -248,6 +249,93 @@ namespace AiOn.EditorTools
             for (int i = 0; i < steps; i++) a.Update(dt);
             var d = go.transform.position - p0; d.y = 0;
             return d.magnitude / (steps * dt);
+        }
+
+        // ---------------------------------------------------------------- crowd wardrobe
+
+        public const string WardrobePath = "Assets/_AiOn/Resources/" + CrowdWardrobe.ResourcePath + ".asset";
+
+        /// <summary>
+        /// The crowd's variant materials and the wardrobe the casting reads (Resources/People/CrowdWardrobe.asset). For
+        /// every Tier.Crowd row: one material per colourway body map (&lt;prefix&gt;_body_o&lt;n&gt;_color.jpg, from
+        /// Tools/people-anim/outfits.py) made from the avatar's body material with only the base map changed, and, when the
+        /// row has <see cref="RocketboxCast.Entry.DarkHair"/>, a head material on the darkened scalp map
+        /// (&lt;prefix&gt;_head_hd_color.jpg) and a hair-card material tinted by the same factor (the sRGB colour Unity
+        /// converts, which matches multiplying the card texture's sRGB values offline). Shared assets, rewritten in place
+        /// so their GUIDs stay. Runs at the end of Build People; menu for a re-run after new outfit maps.
+        /// </summary>
+        [MenuItem("AiOn/People/Build Crowd Wardrobe")]
+        public static void BuildWardrobeMenu() => Debug.Log("[AiOn] " + BuildWardrobe());
+
+        public static string BuildWardrobe()
+        {
+            const string resources = "Assets/_AiOn/Resources", folder = resources + "/People";
+            if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder(resources, "People");
+            var w = AssetDatabase.LoadAssetAtPath<CrowdWardrobe>(WardrobePath);
+            if (!w) { w = ScriptableObject.CreateInstance<CrowdWardrobe>(); AssetDatabase.CreateAsset(w, WardrobePath); }
+            w.avatars.Clear();
+            var log = new System.Text.StringBuilder("wardrobe:");
+            int looks = 0;
+            foreach (var e in RocketboxCast.Crowd)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(e.Preset));
+                string mats = RocketboxCast.Folder(e.Avatar) + "/Materials/", tex = RocketboxCast.Folder(e.Avatar) + "/Textures/";
+                var body = AssetDatabase.LoadAssetAtPath<Material>(mats + e.Prefix + "_body.mat");
+                var head = AssetDatabase.LoadAssetAtPath<Material>(mats + e.Prefix + "_head.mat");
+                var hair = AssetDatabase.LoadAssetAtPath<Material>(mats + e.Prefix + "_opacity.mat");
+                if (!prefab || !body) { log.Append($" {e.Preset} MISSING({(prefab ? "" : "prefab ")}{(body ? "" : "body")})"); continue; }
+                var outfits = new List<Material>();
+                for (int k = 1; k <= 9; k++)
+                {
+                    var t = AssetDatabase.LoadAssetAtPath<Texture2D>($"{tex}{e.Prefix}_body_o{k}_color.jpg");
+                    if (!t) break;
+                    outfits.Add(Variant(body, $"{mats}{e.Prefix}_body_o{k}.mat", m => SetBaseMap(m, t)));
+                }
+                Material headDark = null, hairDark = null;
+                if (e.DarkHair > 0f)
+                {
+                    var ht = AssetDatabase.LoadAssetAtPath<Texture2D>($"{tex}{e.Prefix}_head_hd_color.jpg");
+                    if (ht && head) headDark = Variant(head, $"{mats}{e.Prefix}_head_hd.mat", m => SetBaseMap(m, ht));
+                    if (hair && headDark)
+                    {
+                        float f = e.DarkHair;
+                        hairDark = Variant(hair, $"{mats}{e.Prefix}_opacity_hd.mat", m => m.SetColor("_BaseColor", new Color(f, f, f, 1f)));
+                    }
+                }
+                w.avatars.Add(new CrowdWardrobe.Avatar
+                {
+                    preset = e.Preset, prefab = prefab, body = body, outfits = outfits.ToArray(),
+                    head = head, headDark = headDark, hair = hair, hairDark = hairDark,
+                });
+                looks += 1 + outfits.Count;
+                log.Append($" {e.Preset}x{1 + outfits.Count}{(headDark ? "+dark" : "")}");
+            }
+            EditorUtility.SetDirty(w);
+            AssetDatabase.SaveAssets();
+            CrowdWardrobe.Reload(); // the casting reads the new wardrobe (and its pool) from now on, without a domain reload
+            return $"{log} = {w.avatars.Count} avatars, {looks} looks";
+        }
+
+        static void SetBaseMap(Material m, Texture t)
+        {
+            m.SetTexture("_BaseMap", t);
+            m.SetTexture("_MainTex", t);
+        }
+
+        /// <summary>A copy of <paramref name="src"/> at <paramref name="path"/> (made, or refreshed in place) with one edit.</summary>
+        static Material Variant(Material src, string path, System.Action<Material> edit)
+        {
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!m) { m = new Material(src); AssetDatabase.CreateAsset(m, path); }
+            else { m.shader = src.shader; m.CopyPropertiesFromMaterial(src); }
+            m.name = Path.GetFileNameWithoutExtension(path);
+            m.shaderKeywords = src.shaderKeywords;
+            m.renderQueue = src.renderQueue;
+            m.SetOverrideTag("RenderType", src.GetTag("RenderType", false));
+            m.enableInstancing = src.enableInstancing;
+            edit(m);
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         // ---------------------------------------------------------------- scenes

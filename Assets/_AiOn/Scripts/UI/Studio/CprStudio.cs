@@ -9,6 +9,16 @@
 // lowers the body with the arms kept straight and the chest gives under the hands. The AED arrives as a box by his head;
 // its pads go on bare skin (the shirt pulled aside), one below the right collarbone and one on the left side under the
 // armpit, their leads run around his head on the mat, clear of the hands. CprScreen drives it.
+//
+// Competition polish (minigames-a): the AED is the Blender-made unit (Resources/Minigames/A/Aed.glb: a moulded case with
+// a clamshell lid that the volunteer opens, the power and shock buttons, a status light that blinks with each voice
+// prompt and flashes while it charges, a speaker grille, the lead's plug), its pads the Blender pad with its placement
+// print, the leads one smooth cable each. The camera lives (Polish/StudioCam): it eases to his face for 반응 확인, low
+// along his chest for 호흡 확인, onto the hands for the presses and sinks a little with each one, and cranes up when
+// the paramedics take over (a torch sweeping in); a shallow focus keeps the chest sharp. Reduce motion: cuts and a
+// still camera. Without the model the old boxes stand in.
+using AiOn.Game;
+using AiOn.UI.Studio.Polish;
 using UnityEngine;
 
 namespace AiOn.UI.Studio
@@ -57,6 +67,8 @@ namespace AiOn.UI.Studio
         public static float TopCurl = 28f;
 
         MiniStudio _s;
+        StudioCam _cam;
+        bool _reduce;
         Animator _patient;
         Rescuer _me, _neighbour, _volunteer, _shown;
         bool _triedNeighbour, _triedVolunteer;
@@ -64,6 +76,18 @@ namespace AiOn.UI.Studio
         Transform[] _pChestKids;
         GameObject _aed, _pads;
         Vector3 _chestLocal; // the heel of the lower hand on the breastbone, set space
+        Vector3 _headLocal;  // his face, set space (반응 확인's framing)
+        // the modelled AED's moving parts (null with the stand-in boxes)
+        Transform _lid;
+        float _lidAngle, _lidSign = -1f;
+        Material _ledMat, _shockMat;
+        Color _shockBase;
+        GameObject _padPack;
+        CprPhase _aedPhase = CprPhase.Check;
+        bool _aedDone;
+        float _aedPhaseAt;
+        Light _torch;
+        float _handoverAt = -1f;
 
         // driven each frame by the screen
         string _who = "none";
@@ -73,6 +97,8 @@ namespace AiOn.UI.Studio
         public MiniStudio Studio => _s;
         /// <summary>The patient and 정민 are there (else the screen draws the flat picture).</summary>
         public bool Ready => _patient && _me != null;
+        /// <summary>True while the camera eases between framings (the screen holds its chest overlay until it lands).</summary>
+        public bool CamMoving => _cam && _cam.Moving;
 
         /// <summary>The set for <paramref name="owner"/>, rendering <paramref name="pixels"/>; null when the people prefabs are missing.</summary>
         public static CprStudio Create(Component owner, Vector2Int pixels, bool reduceMotion)
@@ -80,6 +106,9 @@ namespace AiOn.UI.Studio
             var s = MiniStudio.Create("Cpr", owner, pixels, new Color(0.035f, 0.04f, 0.045f));
             var me = s.gameObject.AddComponent<CprStudio>();
             me._s = s;
+            me._reduce = reduceMotion;
+            me._cam = StudioCam.On(s, reduceMotion);
+            me._cam.SwayMetres = 0.005f; me._cam.SwayDegrees = 0.2f; me._cam.SwayRate = 0.3f;
             s.Ambient(new Color(0.055f, 0.066f, 0.07f), new Color(0.035f, 0.045f, 0.05f)); // the shelter's (measured in the level)
             me.Build();
             if (!me.Ready) { Destroy(s.gameObject); return null; }
@@ -108,7 +137,8 @@ namespace AiOn.UI.Studio
             MiniStudio.Shape(_patient.gameObject, "AK_09_EyeBlinkLeft", 100f);
             MiniStudio.Shape(_patient.gameObject, "AK_10_EyeBlinkRight", 100f);
             _patient.Update(0f);
-            _pChest = _patient.GetBoneTransform(HumanBodyBones.UpperChest) ?? _patient.GetBoneTransform(HumanBodyBones.Chest);
+            _pChest = _patient.GetBoneTransform(HumanBodyBones.UpperChest);
+            if (!_pChest) _pChest = _patient.GetBoneTransform(HumanBodyBones.Chest); // Unity null test, not `??`
             _pNeck = _patient.GetBoneTransform(HumanBodyBones.Neck);
             _pHead = _patient.GetBoneTransform(HumanBodyBones.Head);
             if (_pChest)
@@ -124,6 +154,8 @@ namespace AiOn.UI.Studio
             toFeet.y = 0; toFeet = toFeet.sqrMagnitude > 1e-6f ? toFeet.normalized : Vector3.right;
             var spot = notch + toFeet * HandsFromNotch;
             _chestLocal = new Vector3(spot.x, ChestTop, spot.z);
+            var face = _pHead ? _s.Set.InverseTransformPoint(_pHead.position) : notch - toFeet * 0.25f;
+            _headLocal = new Vector3(face.x, Mathf.Max(0.12f, face.y), face.z);
 
             _me = Rescuer.Make(_s, Me, _chestLocal, null);
             if (_me == null) return;
@@ -138,15 +170,58 @@ namespace AiOn.UI.Studio
             _s.Spot("Fill", new Vector3(_chestLocal.x - 1.7f, 0.8f, 0.7f), _chestLocal + new Vector3(0, 0.3f, 0), new Color(1f, 0.86f, 0.7f), 1.8f, 5f, 80f, false);
             _s.Spot("Face", _chestLocal + new Vector3(0.6f, 0.55f, 1.3f), _chestLocal + new Vector3(0, 0.6f, -0.35f), new Color(0.95f, 0.95f, 1f), 1.6f, 5f, 40f, false);
             _s.Spot("Rim", new Vector3(_chestLocal.x + 0.5f, 1.7f, -1.6f), _chestLocal + new Vector3(0, 0.6f, 0), new Color(0.75f, 0.85f, 1f), 4f, 5f, 55f, false);
+            // the paramedics' torch: dark until they arrive, then it sweeps in from beyond his feet
+            _torch = _s.Spot("Torch", new Vector3(_chestLocal.x + 2.6f, 1.6f, 1.2f), _chestLocal, new Color(0.92f, 0.96f, 1f), 0f, 7f, 28f, false);
+            // a shallow focus on the chest: the shelter behind and the near mat edge fall soft
+            StudioLens.Focus(_s, Vector3.Distance(_chestLocal + WideEye, _chestLocal + WideLook), 7f, 42f);
 
-            Frame(false);
+            _cam.Cut(_chestLocal + WideEye, _chestLocal + WideLook, WideFov);
         }
 
-        /// <summary>The pressing framing (true: the rescuer over his chest) or the wider one of him alone (false).</summary>
-        public void Frame(bool hands)
+        /// <summary>The pressing framing (true: the rescuer over his chest) or the wider one of him alone (false); <paramref name="cut"/> jumps there.</summary>
+        public void Frame(bool hands, bool cut = false)
         {
-            if (hands) _s.Aim(_chestLocal + EyeOffset, _chestLocal + LookOffset, Fov);
-            else _s.Aim(_chestLocal + WideEye, _chestLocal + WideLook, WideFov);
+            if (hands) Go(_chestLocal + EyeOffset, _chestLocal + LookOffset, Fov, cut ? 0f : 1.1f);
+            else Go(_chestLocal + WideEye, _chestLocal + WideLook, WideFov, cut ? 0f : 1.2f);
+        }
+
+        /// <summary>
+        /// The framing for a step before the presses: 반응 확인 close on his face and shoulders (where the hands tap),
+        /// 도움 요청 wide (the people around), 호흡 확인 low along his chest (to watch whether it rises).
+        /// </summary>
+        public void FrameFor(CprPhase p)
+        {
+            switch (p)
+            {
+                case CprPhase.Check: Go(_headLocal + CheckEye, _headLocal + CheckLook, CheckFov, 1.3f); break;
+                case CprPhase.Breath: Go(_chestLocal + BreathEye, _chestLocal + BreathLook, BreathFov, 1.3f); break;
+                default: Frame(false); break;
+            }
+        }
+
+        /// <summary>반응 확인: from above his left shoulder, his face and both shoulders filling the picture.</summary>
+        public static Vector3 CheckEye = new(0.42f, 0.62f, 0.78f), CheckLook = new(0.1f, 0.0f, -0.04f);
+        public static float CheckFov = 34f;
+        /// <summary>호흡 확인: low at his left side, across the chest toward the rescuer's side, so a rise would show.</summary>
+        public static Vector3 BreathEye = new(0.12f, 0.3f, 1.0f), BreathLook = new(-0.06f, 0.04f, -0.12f);
+        public static float BreathFov = 34f;
+
+        void Go(Vector3 eye, Vector3 at, float fov, float seconds)
+        {
+            _cam.Go(eye, at, fov, seconds);
+            StudioLens.FocusOn(_s, Vector3.Distance(eye, at));
+        }
+
+        /// <summary>
+        /// The paramedics take over: the rescuer is off him, the camera cranes up and back over the scene and a cool
+        /// torch beam sweeps in from beyond his feet (the light only; nobody new is drawn).
+        /// </summary>
+        public void Handover()
+        {
+            if (_handoverAt >= 0) return;
+            _handoverAt = Time.unscaledTime;
+            Go(_chestLocal + new Vector3(0.9f, 2.1f, 1.7f), _chestLocal + new Vector3(-0.15f, 0f, -0.1f), 44f, 3.2f);
+            if (_reduce && _torch) { _torch.intensity = 6f; _torch.transform.localPosition = new Vector3(_chestLocal.x + 1.6f, 1.7f, 0.6f); }
         }
 
         /// <summary>The dim shelter behind the rescuer: a concrete wall and pillar, a strip light, the next family's mat.</summary>
@@ -178,14 +253,9 @@ namespace AiOn.UI.Studio
         /// </summary>
         void BuildAed(Vector3 notch, Vector3 toFeet)
         {
-            var aedBody = _s.Lit(new Color(0.12f, 0.45f, 0.3f), 0.45f);
-            var aedFace = _s.Lit(new Color(0.9f, 0.88f, 0.82f), 0.5f);
             var boxAt = notch + toFeet * -0.6f + new Vector3(0, 0, -0.34f);
-            _aed = _s.Empty("Aed", null, new Vector3(boxAt.x, 0, boxAt.z), new Vector3(0, 18, 0));
-            _s.Part(PrimitiveType.Cube, "Case", _aed.transform, new Vector3(0, 0.045f, 0), Vector3.zero, new Vector3(0.28f, 0.09f, 0.24f), aedBody);
-            _s.Part(PrimitiveType.Cube, "Face", _aed.transform, new Vector3(0, 0.091f, 0.01f), Vector3.zero, new Vector3(0.24f, 0.004f, 0.17f), aedFace);
-            _s.Part(PrimitiveType.Cylinder, "Button", _aed.transform, new Vector3(0.05f, 0.095f, 0.03f), Vector3.zero, new Vector3(0.05f, 0.004f, 0.05f), _s.Glow(new Color(1f, 0.45f, 0.1f), 2.2f));
-            _s.Part(PrimitiveType.Cylinder, "Power", _aed.transform, new Vector3(-0.07f, 0.095f, 0.03f), Vector3.zero, new Vector3(0.035f, 0.004f, 0.035f), _s.Glow(new Color(0.3f, 1f, 0.5f), 2f));
+            _aed = BuildAedModel(new Vector3(boxAt.x, 0, boxAt.z));
+            if (!_aed) _aed = BuildAedBoxes(new Vector3(boxAt.x, 0, boxAt.z)); // Unity null test, not `??`
             _aed.SetActive(false);
 
             _pads = _s.Empty("Pads", null, Vector3.zero, Vector3.zero);
@@ -195,60 +265,257 @@ namespace AiOn.UI.Studio
             var pad = _s.Lit(new Color(0.95f, 0.95f, 0.93f), 0.3f);
             var print = _s.Lit(new Color(0.75f, 0.18f, 0.16f), 0.3f);
             float yaw = Mathf.Atan2(toFeet.x, toFeet.z) * Mathf.Rad2Deg;
+            var padModel = PropKit.Load(PropKit.Pad);
             // his right upper chest, below the collarbone: nearly flat, rolled a little toward his right
             var aPos = notch + toFeet * 0.075f + side * 0.07f; aPos.y = ChestTop + 0.012f; // the upper chest (and the jacket bunched at it) stands higher than the lower breastbone
             var aRot = Quaternion.Euler(0, yaw, 0) * Quaternion.AngleAxis(-10f, Vector3.forward);
-            Pad("PadA", p, aPos, aRot, new Vector2(0.115f, 0.08f), skin, pad, print);
+            // the model's lead leaves from its tab (local -x): turned so the tab points back toward the rescuer's side
+            var aModelRot = Quaternion.Euler(0, yaw + 180f, 0) * Quaternion.AngleAxis(10f, Vector3.forward);
+            var aEnd = Pad("PadA", p, aPos, aRot, aModelRot, new Vector2(0.115f, 0.08f), skin, pad, print, padModel, true) ?? aPos + side * 0.06f + Vector3.up * 0.002f;
             // his left side under the armpit (the far side from the rescuer, facing us): steep, facing out and up
             var bPos = notch + toFeet * 0.17f - side * 0.16f; bPos.y = ChestTop - 0.085f;
             var bRot = Quaternion.Euler(0, yaw, 0) * Quaternion.AngleAxis(62f, Vector3.forward);
-            Pad("PadB", p, bPos, bRot, new Vector2(0.08f, 0.115f), skin, pad, print);
-            // the leads: from the box's socket down to the mat, around his head, and up to each pad
-            var lead = _s.Lit(new Color(0.08f, 0.08f, 0.09f), 0.4f);
-            var socket = _s.Set.InverseTransformPoint(_aed.transform.TransformPoint(new Vector3(0.12f, 0.06f, 0.06f)));
+            // the model lies with its long side along his body, the tab toward his head, rolled up onto his side
+            var bModelRot = Quaternion.Euler(0, yaw - 90f, 0) * Quaternion.AngleAxis(62f, Vector3.right);
+            var bEnd = Pad("PadB", p, bPos, bRot, bModelRot, new Vector2(0.08f, 0.115f), skin, pad, print, padModel, false) ?? bPos - side * 0.01f;
+            // the leads: from the box's plug down to the mat, around his head, and up to each pad
+            var lead = _s.Lit(new Color(0.08f, 0.08f, 0.09f), 0.45f);
+            var plug = PropKit.Find(_aed.transform, "LeadOut");
+            var socket = plug ? _s.Set.InverseTransformPoint(plug.position) : _s.Set.InverseTransformPoint(_aed.transform.TransformPoint(new Vector3(0.12f, 0.06f, 0.06f)));
             var head = notch - toFeet * 0.4f;
             Lead("LeadA", p, lead, new[]
             {
                 socket, new Vector3(socket.x + 0.06f, 0.012f, socket.z + 0.04f),
-                new Vector3(aPos.x - 0.04f, 0.012f, aPos.z - 0.12f) + side * 0.12f, aPos + side * 0.06f + Vector3.up * 0.002f,
+                new Vector3(aPos.x - 0.04f, 0.012f, aPos.z - 0.12f) + side * 0.12f, aEnd + side * 0.02f, aEnd,
             });
             Lead("LeadB", p, lead, new[]
             {
                 socket, new Vector3(socket.x + 0.03f, 0.012f, socket.z + 0.06f),
                 new Vector3(head.x - 0.16f, 0.012f, notch.z), new Vector3(head.x + 0.05f, 0.012f, notch.z - side.z * 0.32f),
-                bPos - side * 0.06f + new Vector3(0, -0.06f, 0), bPos - side * 0.01f,
+                bPos - side * 0.06f + new Vector3(0, -0.06f, 0), bEnd,
             });
             _pads.SetActive(false);
         }
 
-        /// <summary>A pad on bare skin: the skin where the shirt is pulled aside, the thin gel pad on it with its printed outline.</summary>
-        void Pad(string name, Transform parent, Vector3 pos, Quaternion rot, Vector2 size, Material skin, Material pad, Material print)
+        /// <summary>The Blender AED (null without the model): its parts dressed, its lid, light, shock button and label found.</summary>
+        GameObject BuildAedModel(Vector3 at)
+        {
+            var prefab = PropKit.Load(PropKit.Aed);
+            if (!prefab) return null;
+            var shell = _s.Lit(new Color(0.05f, 0.4f, 0.23f), 0.5f, 0, StudioTextures.Plaster, new Vector2(1.5f, 1.5f), StudioTextures.PlasterNormal, 0.12f); // moulded plastic: a faint texture
+            var rubber = _s.Lit(new Color(0.035f, 0.04f, 0.042f), 0.22f, 0, StudioTextures.Fabric, new Vector2(2, 2), StudioTextures.FabricNormal, 0.5f);
+            var face = _s.Lit(new Color(0.8f, 0.81f, 0.8f), 0.45f);
+            var dark = _s.Lit(new Color(0.03f, 0.03f, 0.035f), 0.5f);
+            _ledMat = _s.Glow(new Color(0.25f, 1f, 0.45f), 0f);
+            _shockMat = _s.Lit(new Color(0.95f, 0.38f, 0.06f), 0.55f);
+            _shockMat.EnableKeyword("_EMISSION");
+            _shockBase = new Color(1f, 0.35f, 0.05f);
+            _shockMat.SetColor("_EmissionColor", Color.black);
+            var dress = new System.Collections.Generic.Dictionary<string, Material>
+            {
+                ["Body"] = shell, ["Lid"] = shell, ["Bumper"] = rubber, ["Handle"] = rubber, ["Plug"] = rubber,
+                ["Panel"] = face, ["LidLabel"] = face, ["LidInner"] = face,
+                ["PowerButton"] = _s.Lit(new Color(0.1f, 0.6f, 0.22f), 0.55f), ["ShockButton"] = _shockMat,
+                ["PowerRing"] = dark, ["ShockRing"] = dark, ["Socket"] = dark, ["Seam"] = dark, ["Grille"] = _s.Lit(new Color(0.05f, 0.055f, 0.06f), 0.3f),
+                ["StatusLed"] = _ledMat, ["PadPack"] = _s.Lit(new Color(0.7f, 0.72f, 0.75f), 0.62f, 0.7f),
+            };
+            var go = PropKit.Place(_s, prefab, null, null, at, Quaternion.Euler(0, 18, 0), Vector3.one, dress, dark);
+            if (!go) return null;
+            go.name = "Aed";
+            _lid = PropKit.Find(go.transform, "Lid");
+            var packT = PropKit.Find(go.transform, "PadPack");
+            _padPack = packT ? packT.gameObject : null;
+            if (_lid) _lidSign = OpenSign(_lid);
+            // the printed parts: the lid's label (the generic heart-and-bolt mark and the name, no maker), the bolt on
+            // the shock button, the power symbol, the word by the power button
+            var anchor = PropKit.Find(go.transform, "LabelAnchor");
+            if (anchor) LidLabel(anchor); // seen only in the moment before the lid opens
+            // the lid stands open toward the camera for the rest of the scene: its inside carries the name, the mark and the
+            // pads' placement drawing, as a real unit's lid does, so that is the face the rescuer (and the player) reads
+            if (_lid) InnerLabel(_lid, PropKit.Find(go.transform, "InnerAnchor"));
+            Decal(PropKit.Find(go.transform, "ShockButton"), Pictograms.Bolt, 0.017f);
+            var power = PropKit.Find(go.transform, "PowerButton");
+            Decal(power, Pictograms.Power, 0.013f);
+            if (power) Words(go.transform, power, "전원", new Vector3(0, 0, -0.026f));
+            return go;
+        }
+
+        /// <summary>Which way about its hinge (local x) the lid lifts its free edge: +1 or -1.</summary>
+        static float OpenSign(Transform lid)
+        {
+            var mf = lid.GetComponent<MeshFilter>();
+            return OpenSign(mf && mf.sharedMesh ? mf.sharedMesh.bounds.center : new Vector3(0, 0, 0.08f));
+        }
+
+        /// <summary>The opening direction for a lid whose mesh centre (its own space) is <paramref name="free"/>.</summary>
+        public static float OpenSign(Vector3 free)
+        {
+            var lifted = Quaternion.AngleAxis(-30f, Vector3.right) * free;
+            return lifted.y > free.y ? -1f : 1f;
+        }
+
+        /// <summary>The lid's printed label: the mark on the left, the name beside it (a small world-space canvas, as the partition's notice).</summary>
+        void LidLabel(Transform anchor)
+        {
+            var mark = MiniStudio.Cutout(_s.Lit(Color.white, 0.35f, 0, Pictograms.AedMark), 0.4f);
+            _s.Part(PrimitiveType.Quad, "Mark", anchor, new Vector3(0.07f, 0.0004f, 0f), new Vector3(90, 180, 0), new Vector3(0.07f, 0.07f, 1f), mark, false);
+            var go = new GameObject("LabelCanvas", typeof(RectTransform));
+            go.transform.SetParent(anchor, false);
+            go.transform.localPosition = new Vector3(-0.04f, 0.0006f, 0f);
+            go.transform.localRotation = Quaternion.Euler(90, 180, 0); // lying on the lid, read from the front (+z)
+            var canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.worldCamera = _s.Cam;
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(560, 400);
+            rt.localScale = Vector3.one * 0.00025f;
+            var title = UiKit.Label("Name", rt, "자동심장충격기", 84, new Color(0.08f, 0.09f, 0.1f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            UiKit.At(title.rectTransform, 0, 90, 560, 120);
+            var aed = UiKit.Label("Aed", rt, "AED", 120, new Color(0.75f, 0.1f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            UiKit.At(aed.rectTransform, 0, 210, 560, 140);
+            foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = MiniStudio.Layer;
+        }
+
+        /// <summary>
+        /// The print inside the lid (the face toward the camera once it is open): the pads' placement drawing on the left,
+        /// the heart-and-bolt mark and the unit's name on the right. Its top runs toward the lid's free edge, so it reads
+        /// upright when the lid stands open. On the model's inner card (InnerAnchor), else just under the shell's ceiling.
+        /// </summary>
+        void InnerLabel(Transform lid, Transform anchor)
+        {
+            var mf = lid.GetComponent<MeshFilter>();
+            var b = mf && mf.sharedMesh ? mf.sharedMesh.bounds : new Bounds(new Vector3(0, 0.01f, 0.084f), new Vector3(0.296f, 0.022f, 0.168f));
+            var at = anchor ? lid.InverseTransformPoint(anchor.position) : new Vector3(b.center.x, b.max.y - LidWall, b.center.z);
+            var g = new GameObject("InnerLabel");
+            g.transform.SetParent(lid, false);
+            g.transform.localPosition = at + new Vector3(0, -0.0005f, 0); // a hair off the card, toward the camera
+            g.transform.localRotation = InnerFacing(b.center.z);
+            g.layer = MiniStudio.Layer;
+            var guide = MiniStudio.Cutout(_s.Lit(Color.white, 0.3f, 0, Pictograms.LidGuide), 0.35f);
+            _s.Part(PrimitiveType.Quad, "Guide", g.transform, new Vector3(-0.052f, 0, 0), Vector3.zero, new Vector3(0.118f, 0.081f, 1f), guide, false);
+            var mark = MiniStudio.Cutout(_s.Lit(Color.white, 0.35f, 0, Pictograms.AedMark), 0.4f);
+            _s.Part(PrimitiveType.Quad, "Mark", g.transform, new Vector3(0.062f, 0.024f, 0), Vector3.zero, new Vector3(0.044f, 0.044f, 1f), mark, false);
+            var cg = new GameObject("InnerCanvas", typeof(RectTransform));
+            cg.transform.SetParent(g.transform, false);
+            cg.transform.localPosition = new Vector3(0.062f, -0.028f, -0.0001f); // g space: +x is the viewer's right, +y up the open lid
+            var canvas = cg.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.worldCamera = _s.Cam;
+            var rt = (RectTransform)cg.transform;
+            rt.sizeDelta = new Vector2(440, 200);
+            rt.localScale = Vector3.one * 0.00025f;
+            UiKit.At(UiKit.Label("Name", rt, "자동심장충격기", 54, new Color(0.08f, 0.09f, 0.1f), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform, 0, 0, 440, 90);
+            UiKit.At(UiKit.Label("Aed", rt, "AED", 78, new Color(0.75f, 0.1f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform, 0, 96, 440, 100);
+            foreach (var t in g.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = MiniStudio.Layer;
+        }
+
+        /// <summary>The lid shell's wall (m), from build_models.py's solidify: the inside ceiling is this far under its top.</summary>
+        const float LidWall = 0.0025f;
+
+        /// <summary>
+        /// The inner print's turn in the lid's space: its face down (the lid's inside, -y, toward the camera once open) and
+        /// its top toward the free edge (the side of the hinge the lid's mesh lies on, <paramref name="freeZ"/>), so the
+        /// print is never mirrored whichever way the importer turned the model.
+        /// </summary>
+        public static Quaternion InnerFacing(float freeZ) => Quaternion.LookRotation(Vector3.up, freeZ >= 0 ? Vector3.forward : Vector3.back);
+
+        /// <summary>The lid's turn when open (in its own space) for a lid whose free edge lies toward <paramref name="freeZ"/>.</summary>
+        public static Quaternion LidOpenTurn(float freeZ) => Quaternion.AngleAxis(OpenSign(new Vector3(0, 0.01f, freeZ)) * LidOpen, Vector3.right);
+
+        /// <summary>A small printed word on the panel (beside <paramref name="near"/>, offset in the AED's space).</summary>
+        void Words(Transform aed, Transform near, string text, Vector3 offset)
+        {
+            var r = near.GetComponent<Renderer>();
+            var top = r ? r.bounds.center : near.position;
+            var go = new GameObject("Print_" + text, typeof(RectTransform));
+            go.transform.SetParent(aed, false);
+            var local = aed.InverseTransformPoint(top) + offset;
+            local.y = PanelTop(aed) + 0.0008f;
+            go.transform.localPosition = local;
+            go.transform.localRotation = Quaternion.Euler(90, 180, 0);
+            var canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.worldCamera = _s.Cam;
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(200, 80);
+            rt.localScale = Vector3.one * 0.00012f;
+            UiKit.At(UiKit.Label("T", rt, text, 60, new Color(0.1f, 0.11f, 0.12f), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform, 0, 0, 200, 80);
+            foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = MiniStudio.Layer;
+        }
+
+        /// <summary>The control panel's top (AED space), from the panel part's bounds.</summary>
+        static float PanelTop(Transform aed)
+        {
+            var panel = PropKit.Find(aed, "Panel");
+            var r = panel ? panel.GetComponent<Renderer>() : null;
+            return r ? aed.InverseTransformPoint(new Vector3(r.bounds.center.x, r.bounds.max.y, r.bounds.center.z)).y : 0.08f;
+        }
+
+        /// <summary>A printed icon lying on top of a round button (just above its dome's crown).</summary>
+        void Decal(Transform button, Texture2D tex, float size)
+        {
+            if (!button) return;
+            var r = button.GetComponent<Renderer>();
+            if (!r) return;
+            var top = new Vector3(r.bounds.center.x, r.bounds.max.y + 0.0003f, r.bounds.center.z);
+            var m = MiniStudio.Cutout(_s.Lit(Color.white, 0.5f, 0, tex), 0.4f);
+            var q = _s.Part(PrimitiveType.Quad, "Icon", button, Vector3.zero, Vector3.zero, Vector3.one * size, m, false);
+            q.transform.position = top;
+            q.transform.rotation = (button.parent ? button.parent.rotation : Quaternion.identity) * Quaternion.Euler(90, 180, 0);
+        }
+
+        /// <summary>The stand-in AED of boxes (no model).</summary>
+        GameObject BuildAedBoxes(Vector3 at)
+        {
+            var aedBody = _s.Lit(new Color(0.12f, 0.45f, 0.3f), 0.45f);
+            var aedFace = _s.Lit(new Color(0.9f, 0.88f, 0.82f), 0.5f);
+            var g = _s.Empty("Aed", null, at, new Vector3(0, 18, 0));
+            _s.Part(PrimitiveType.Cube, "Case", g.transform, new Vector3(0, 0.045f, 0), Vector3.zero, new Vector3(0.28f, 0.09f, 0.24f), aedBody);
+            _s.Part(PrimitiveType.Cube, "Face", g.transform, new Vector3(0, 0.091f, 0.01f), Vector3.zero, new Vector3(0.24f, 0.004f, 0.17f), aedFace);
+            _s.Part(PrimitiveType.Cylinder, "Button", g.transform, new Vector3(0.05f, 0.095f, 0.03f), Vector3.zero, new Vector3(0.05f, 0.004f, 0.05f), _s.Glow(new Color(1f, 0.45f, 0.1f), 2.2f));
+            _s.Part(PrimitiveType.Cylinder, "Power", g.transform, new Vector3(-0.07f, 0.095f, 0.03f), Vector3.zero, new Vector3(0.035f, 0.004f, 0.035f), _s.Glow(new Color(0.3f, 1f, 0.5f), 2f));
+            return g;
+        }
+
+        /// <summary>
+        /// A pad on bare skin: the skin where the shirt is pulled aside, then the modelled pad with its placement print
+        /// (or, without the model, a thin box with a printed mark). Returns where its lead leaves it (set space; null for the box).
+        /// </summary>
+        Vector3? Pad(string name, Transform parent, Vector3 pos, Quaternion rot, Quaternion modelRot, Vector2 size, Material skin, Material pad, Material print, GameObject model, bool a)
         {
             var g = _s.Empty(name, parent, pos, Vector3.zero);
             g.transform.localRotation = rot;
             _s.Part(PrimitiveType.Sphere, "Skin", g.transform, new Vector3(0, -0.009f, 0), Vector3.zero, new Vector3(size.x * 1.35f, 0.028f, size.y * 1.4f), skin, false);
+            if (model)
+            {
+                var cable = _s.Lit(new Color(0.08f, 0.08f, 0.09f), 0.45f);
+                var dress = new System.Collections.Generic.Dictionary<string, Material>
+                {
+                    ["Foam"] = _s.Lit(new Color(0.94f, 0.94f, 0.92f), 0.18f, 0, StudioTextures.Fabric, new Vector2(3, 3), StudioTextures.FabricNormal, 0.25f),
+                    ["Gel"] = _s.Lit(new Color(0.5f, 0.56f, 0.6f), 0.8f), ["Tab"] = cable, ["Strain"] = cable,
+                };
+                // on the skin's crown (the patch under it rises 5 mm over the pad's centre); modelRot lies in rot's plane
+                var m = PropKit.Place(_s, model, null, parent, pos + rot * new Vector3(0, 0.0042f, 0), modelRot, Vector3.one, dress, pad);
+                if (m)
+                {
+                    var printMat = MiniStudio.Cutout(_s.Lit(Color.white, 0.25f, 0, Pictograms.PadPrint(a)), 0.35f);
+                    _s.Part(PrimitiveType.Quad, "Print", m.transform, new Vector3(0, 0.0032f, 0), new Vector3(90, 0, 0), new Vector3(0.1f, 0.068f, 1f), printMat, false);
+                    var outT = PropKit.Find(m.transform, "LeadOut");
+                    return outT ? _s.Set.InverseTransformPoint(outT.position) : (Vector3?)null;
+                }
+            }
             _s.Part(PrimitiveType.Cube, "Gel", g.transform, new Vector3(0, 0.0045f, 0), Vector3.zero, new Vector3(size.x, 0.0025f, size.y), pad, false);
             _s.Part(PrimitiveType.Cube, "Mark", g.transform, new Vector3(0, 0.0062f, 0), Vector3.zero, new Vector3(size.x * 0.45f, 0.0008f, size.y * 0.12f), print, false);
+            return null;
         }
 
-        /// <summary>A pad's lead through <paramref name="points"/> (set space), smoothed (Catmull-Rom) into short tube segments.</summary>
+        /// <summary>A pad's lead through <paramref name="points"/> (set space): one smooth cable (Catmull-Rom, a tube mesh).</summary>
         void Lead(string name, Transform parent, Material mat, Vector3[] points)
         {
             var g = _s.Empty(name, parent, Vector3.zero, Vector3.zero);
-            var prev = points[0];
-            const int per = 5;
-            for (int i = 0; i < points.Length - 1; i++)
-                for (int k = 1; k <= per; k++)
-                {
-                    float t = k / (float)per;
-                    var p0 = points[Mathf.Max(0, i - 1)]; var p1 = points[i]; var p2 = points[i + 1]; var p3 = points[Mathf.Min(points.Length - 1, i + 2)];
-                    var q = 0.5f * (2f * p1 + (p2 - p0) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * (t * t) + (3f * p1 - p0 - 3f * p2 + p3) * (t * t * t));
-                    var d = q - prev;
-                    if (d.sqrMagnitude < 1e-8f) continue;
-                    var seg = _s.Part(PrimitiveType.Cylinder, "Seg", g.transform, (prev + q) * 0.5f, Vector3.zero, new Vector3(0.008f, d.magnitude * 0.5f + 0.002f, 0.008f), mat, false);
-                    seg.transform.localRotation = Quaternion.FromToRotation(Vector3.up, d.normalized);
-                    prev = q;
-                }
+            g.AddComponent<MeshFilter>().sharedMesh = _s.Own(MeshKit.Tube(MeshKit.Spline(points, 8), 0.0042f, 10));
+            g.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            _s.Take(g, false);
         }
 
         /// <summary>Where the hands go on the picture, 0..1 from the lower left (the screen's beat ring sits there).</summary>
@@ -261,12 +528,73 @@ namespace AiOn.UI.Studio
             _press = Mathf.Clamp01(press);
             _shake = shake;
             _gasp = Mathf.Clamp01(gasp);
+            if (_cam) _cam.Press(_who == "none" ? 0f : _press, 0.004f); // the view sinks a little with each press
         }
 
         public void ShowAed(bool box, bool pads)
         {
             if (_aed && _aed.activeSelf != box) _aed.SetActive(box);
             if (_pads && _pads.activeSelf != pads) _pads.SetActive(pads);
+            if (_padPack && _padPack.activeSelf == pads) _padPack.SetActive(!pads); // the pack is open and empty once they are on
+        }
+
+        /// <summary>
+        /// Where the AED is in its steps (CprLogic's phase, and whether the shock is done): the lid opens as it is put
+        /// down, the status light blinks with each voice prompt (green), holds amber while it analyses, the shock button
+        /// glows and the light flashes while it is charged and ready.
+        /// </summary>
+        public void AedPhase(CprPhase phase, bool done)
+        {
+            if (phase != _aedPhase || done != _aedDone) { _aedPhase = phase; _aedDone = done; _aedPhaseAt = Time.unscaledTime; }
+        }
+
+        /// <summary>The status light's colour and level for a phase at <paramref name="t"/> seconds into it (pure: the tests read it).</summary>
+        public static Color LedAt(CprPhase phase, bool done, float t)
+        {
+            var green = new Color(0.25f, 1f, 0.45f);
+            switch (phase)
+            {
+                case CprPhase.AedPower: return Color.black; // not on yet
+                case CprPhase.AedAnalyze: return new Color(1f, 0.7f, 0.15f) * (Mathf.Repeat(t, 0.5f) < 0.3f ? 3f : 0.6f);
+                case CprPhase.AedShock: return new Color(1f, 0.3f, 0.08f) * (Mathf.Repeat(t, 0.25f) < 0.12f ? 4f : 0.4f);
+                case CprPhase.AedPads: return green * (Mathf.Repeat(t, 1f) < 0.5f ? 2.5f : 0.4f);
+                default: return done ? green * (Mathf.Repeat(t, 2f) < 0.15f ? 3f : 0.25f) : Color.black; // on, watching between shocks
+            }
+        }
+
+        void AnimateAed()
+        {
+            if (!_aed || !_aed.activeInHierarchy) return;
+            float t = Time.unscaledTime - _aedPhaseAt;
+            if (_lid)
+            {
+                // the volunteer opens it as it is put down; it stays open
+                float want = _aedPhase == CprPhase.AedPower && t < 0.35f && !_aedDone ? 0f : LidOpen;
+                _lidAngle = _reduce ? want : Mathf.MoveTowards(_lidAngle, want, Time.unscaledDeltaTime * 260f);
+                _lid.localRotation = Quaternion.AngleAxis(_lidSign * _lidAngle, Vector3.right);
+            }
+            if (_ledMat) _ledMat.SetColor("_EmissionColor", LedAt(_aedPhase, _aedDone, t));
+            if (_shockMat)
+            {
+                float glow = _aedPhase == CprPhase.AedShock ? (_reduce ? 1.6f : 1.1f + 0.9f * Mathf.Sin(t * 12f)) : 0f;
+                _shockMat.SetColor("_EmissionColor", _shockBase * glow);
+            }
+        }
+
+        /// <summary>How far the lid opens (degrees past shut): back past upright, resting against the handle.</summary>
+        public const float LidOpen = 112f;
+
+        void AnimateTorch()
+        {
+            if (_handoverAt < 0 || !_torch || _reduce) return;
+            float k = StudioCam.Ease(Mathf.Clamp01((Time.unscaledTime - _handoverAt) / 2.4f));
+            _torch.intensity = Mathf.Lerp(0f, 6f, k);
+            // from beyond his feet, swinging round onto him
+            var from = new Vector3(_chestLocal.x + 2.6f, 1.6f, 1.2f);
+            var to = new Vector3(_chestLocal.x + 1.6f, 1.7f, 0.6f);
+            _torch.transform.localPosition = Vector3.Lerp(from, to, k);
+            var aim = Vector3.Lerp(_chestLocal + new Vector3(1.0f, 0f, 0.6f), _chestLocal, k);
+            _torch.transform.localRotation = Quaternion.LookRotation(aim - _torch.transform.localPosition, Vector3.up);
         }
 
         /// <summary>The rescuer for <paramref name="who"/>; the neighbour and the volunteer are only built the first time they take over.</summary>
@@ -296,6 +624,8 @@ namespace AiOn.UI.Studio
 
         void LateUpdate()
         {
+            AnimateAed();
+            AnimateTorch();
             if (!_patient) return;
             var active = For(_who);
             Show(active);

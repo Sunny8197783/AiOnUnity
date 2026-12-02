@@ -132,6 +132,25 @@ namespace AiOn.People
             return k > 0.5f && k < 1.5f ? k : 1f;
         }
 
+        /// <summary>
+        /// Backpack and pocket colours: the original's dark navy for named people; a crowd member (a <see cref="CastLook"/>
+        /// on its root) gets one of a few everyday bag colours by its seed, so an evacuating crowd is not one issue of the
+        /// same bag. A handful of shared colours keeps the materials few (one per colour, <see cref="Mat"/>).
+        /// </summary>
+        static readonly (string bag, string pocket)[] BagColours =
+        {
+            ("#2b3242", "#232937"), ("#1e1f22", "#151618"), ("#3d4436", "#323829"), ("#5a5d61", "#46494d"),
+            ("#5b2c2f", "#4a2326"), ("#2f4a63", "#253b50"), ("#6b5a43", "#574834"),
+        };
+
+        public static (string bag, string pocket) BackpackColours(Transform root)
+        {
+            var look = root ? root.GetComponent<CastLook>() : null;
+            if (!look) return BagColours[0];
+            int k = (int)(CrowdCasting.Unit(look.seed, 211) * BagColours.Length);
+            return BagColours[Mathf.Clamp(k, 0, BagColours.Length - 1)];
+        }
+
         /// <summary>The anchor or bone a prop goes on (Rocketbox grips and back anchor, else the old rig's bone by name).</summary>
         static Transform Bone(Transform root, string name) => PersonRig.Find(root, name) ?? root;
 
@@ -216,8 +235,9 @@ namespace AiOn.People
                         t.SetParent(chest, false);
                         if (chest.name == PersonRig.Back) { t.localPosition = new Vector3(0, 0, -0.075f); t.localRotation = Quaternion.identity; } // on the back's surface
                         else t.SetPositionAndRotation(chest.position - yawRot * Vector3.forward * 0.17f - Vector3.up * 0.08f, yawRot);
-                        Part(t, Cube, Vector3.zero, new Vector3(0.29f, 0.42f, 0.14f), "#2b3242");
-                        Part(t, Cube, new Vector3(0, -0.05f, -0.09f), new Vector3(0.23f, 0.19f, 0.05f), "#232937");
+                        var (bag, pocket) = BackpackColours(root);
+                        Part(t, Cube, Vector3.zero, new Vector3(0.29f, 0.42f, 0.14f), bag);
+                        Part(t, Cube, new Vector3(0, -0.05f, -0.09f), new Vector3(0.23f, 0.19f, 0.05f), pocket);
                         break;
                     }
                 case PropMask.Phone:

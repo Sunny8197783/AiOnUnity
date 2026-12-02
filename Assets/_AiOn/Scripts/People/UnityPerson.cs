@@ -11,18 +11,28 @@ namespace AiOn.People
     public sealed class UnityPerson : IStoryPerson
     {
         public readonly GameObject Root;
-        readonly PersonAnimator _anim;
+        PersonAnimator _anim;
 
         public UnityPerson(string name, GameObject root)
         {
             Name = name;
             Root = root;
-            _anim = root.GetComponentInChildren<PersonAnimator>(true);
+            Grab();
+            // A spawned crowd person (SpawnPerson "crowd" for a cutscene extra, or a named "crowd3") is cast where it is
+            // first put (SetPosition follows the spawn at once): the host found a stand-in prefab for "crowd", and the
+            // casting director swaps in an avatar nobody near or in the shot already wears.
+            _castPending = root && (name == CrowdCasting.AnyCrowd || CrowdCasting.IsCrowdRow(name)) && root.name.StartsWith("Spawned_");
+        }
+
+        void Grab()
+        {
+            _anim = Root ? Root.GetComponentInChildren<PersonAnimator>(true) : null;
             if (_anim) { _modelRot = _anim.transform.localRotation; _modelPos = _anim.transform.localPosition; }
         }
 
         Quaternion _modelRot = Quaternion.identity;
         Vector3 _modelPos;
+        bool _castPending;
 
         public string Name { get; }
         public bool Visible { get => Root && Root.activeSelf; set { if (Root) Root.SetActive(value); } }
@@ -34,6 +44,15 @@ namespace AiOn.People
             if (!Root) return;
             Root.transform.position = LevelLayout.ToUnity((float)x, (float)y, (float)z);
             if (yaw.HasValue) Root.transform.rotation = Quaternion.Euler(0, LevelLayout.ToUnityYaw((float)yaw.Value), 0);
+            Cast();
+        }
+
+        /// <summary>The pending casting, at the root's place (once; every story call runs it first).</summary>
+        void Cast()
+        {
+            if (!_castPending || !Root) return;
+            _castPending = false;
+            if (CrowdSpawn.Cast(Root, Name)) Grab();
         }
 
         /// <summary>
@@ -47,6 +66,7 @@ namespace AiOn.People
 
         public void SetAnim(string anim, double? speed = null)
         {
+            Cast();
             bool lie = anim == Lie;
             if (_anim)
             {
@@ -98,7 +118,7 @@ namespace AiOn.People
 
         readonly HashSet<string> _props = new();
         string _autoProp;
-        public void Play(string clip) { if (_anim) _anim.Play(clip); }
+        public void Play(string clip) { Cast(); if (_anim) _anim.Play(clip); }
 
         /// <summary>Eye height of the person looked at (m above their floor).</summary>
         public const float EyeHeight = 1.55f;
@@ -107,6 +127,7 @@ namespace AiOn.People
         {
             // Heroes turn the head and eyes (PersonFace, Humanoid look IK) and keep looking until cleared; the body still
             // turns a little toward a close target, never away from it, as before.
+            Cast();
             var face = _anim ? _anim.GetComponent<PersonFace>() : null;
             if (!Root || !x.HasValue || !z.HasValue) { if (face) face.LookAt(null); return; }
             var at = LevelLayout.ToUnity((float)x.Value, 0, (float)z.Value);
@@ -120,6 +141,7 @@ namespace AiOn.People
         public void SetProp(string prop, bool on)
         {
             if (!Root) return;
+            Cast();
             if (on) _props.Add(prop); else _props.Remove(prop);
             if (prop == "cart" && _anim) _anim.HoldPose = on ? PersonClips.ArmsCart : null; // both hands on the handle
             if (!on && prop == _autoProp) return; // the animation still shows it
@@ -129,6 +151,7 @@ namespace AiOn.People
         public async Task WalkTo(IReadOnlyList<(double x, double z)> path, double speed = 1.3)
         {
             if (!Root || path == null) return;
+            Cast();
             SetAnim(speed > 3 ? "run" : speed > 1.8 ? "brisk" : "walk", speed);
             foreach (var (x, z) in path)
             {
