@@ -63,9 +63,18 @@ namespace AiOn.Story
             Director.MenuRequested = AiOn.Settings.TitleReturn.ToTitle;
             Director.ApplySettings();
 
+            Application.quitting -= OnQuitting;
+            Application.quitting += OnQuitting;
             try { await Director.Boot(); }
-            catch (Exception e) { if (!Director.Stale) Debug.LogException(e); } // after a title return: the old scene's teardown, not an error
+            // after a title return: the old scene's teardown, not an error; while quitting the HUD is torn down under the
+            // title loop, which then trips over destroyed objects: not an error either
+            catch (Exception e) { if (!Director.Stale && !_quitting && this) Debug.LogException(e); }
         }
+
+        static bool _quitting;
+        static void OnQuitting() => _quitting = true;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => _quitting = false;
     }
 
     /// <summary>The original's localStorage as a JSON file (save, gallery, records, settings). A player's file from the

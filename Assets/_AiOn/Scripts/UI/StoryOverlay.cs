@@ -646,6 +646,7 @@ namespace AiOn.UI
         public void SetBattery(double percent)
         {
             _batteryWanted = true;
+            if (!this || !_battery) return; // quitting: the HUD is already destroyed while the title loop still runs
             ShowPart(_batteryChip, !_hidden);
             int p = (int)Math.Floor(PhoneLogic.ClampBattery(percent) + 0.5); // the phone screen's rounding (JS Math.round), so both read the same %
             _battery.text = $"휴대폰 {p}%";
