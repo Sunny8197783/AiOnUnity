@@ -80,7 +80,9 @@ namespace AiOn.Story
                 // the ledger ("앞으로 3일 · 집") is planned at home: 3장 can end out in town, where the ledger stood over a car
                 // park in the shade of the blocks across the road, the lower half of the frame black (visual QA)
                 if (ctx.Engine.LevelId != "apartment") await ctx.Goto("apartment", "home", "interiorDark");
-                var ledger = await ctx.Modal(() => StoryCommon.DayLedger(ctx, days, "home"));
+                List<string> ledger;
+                using (TownStaging.LedgerDesk(ctx)) // staged: 정민's desk, the picks as paper notes (nothing recorded)
+                    ledger = await ctx.Modal(() => StoryCommon.DayLedger(ctx, days, "home"));
                 await ctx.Skip("D+3 월", "D+6 목 10:00", new[] { "하루 한두 시간씩 전기가 들어왔다 나갔다. 급수소 줄은 날마다 길어졌다." }.Concat(ledger.Take(4)).ToList());
                 G.Day = 6; G.Minute = 10 * 60;
                 PrepActions.ApplyHome(ctx);
@@ -95,34 +97,50 @@ namespace AiOn.Story
                 else
                 {
                     var memo = Rumors.Posts(G, "camp_food").First(p => p.Key == "seoyeon");
-                    await ctx.Say(memo.From, new[] { "현관문 틈에 서연이 끼워 둔 메모가 있다.", memo.Text, "희망하는 주민은 생활문화센터 임시 거처로 옮길 수 있다고 한다. 권고이고, 명령은 아니라고 했다." }, null, memo.Meta);
+                    using (TownStaging.DoorMemo(ctx)) // staged: the note in 302's door gap
+                        await ctx.Say(memo.From, new[] { "현관문 틈에 서연이 끼워 둔 메모가 있다.", memo.Text, "희망하는 주민은 생활문화센터 임시 거처로 옮길 수 있다고 한다. 권고이고, 명령은 아니라고 했다." }, null, memo.Meta);
                 }
-                var reply = await ctx.Card(new CardOptions
+                string reply;
+                using (TownStaging.MemoBoard(ctx)) // staged: the board on 303's door
                 {
-                    Kind = "notice", Title = "303호 문 앞 메모판", Meta = "D+6 아침 · 서연의 손글씨",
-                    Body = { "라디오(아침 7시): 생활문화센터 임시 거처, 희망하면 옮길 수 있음 (권고)", "전기 복구 시점: 아직 미정", "급수소: ?" },
-                    Actions = new List<CardAction> { new("add", "급수 시간과 들은 곳을 덧붙여 적는다", true), new("read", "읽기만 한다") },
-                });
+                    reply = await ctx.Card(new CardOptions
+                    {
+                        Kind = "notice", Title = "303호 문 앞 메모판", Meta = "D+6 아침 · 서연의 손글씨",
+                        Body = { "라디오(아침 7시): 생활문화센터 임시 거처, 희망하면 옮길 수 있음 (권고)", "전기 복구 시점: 아직 미정", "급수소: ?" },
+                        Actions = new List<CardAction> { new("add", "급수 시간과 들은 곳을 덧붙여 적는다", true), new("read", "읽기만 한다") },
+                    });
+                    await TownStaging.MemoBoardPick(ctx, reply);
+                }
                 if (reply == "add") { ctx.Pass(3); ctx.Remember("seoyeon_note_reply"); }
-                var yoon = await ctx.Say("윤 팀장", new[] { "연무센터가 구호물자 분류 거점이 됐어. 손 보탤 수 있으면 연락 줘." },
-                    Choices(("yes", "가능한 날 나가겠습니다"), ("no", "지금은 어렵습니다")), "문자");
+                string yoon;
+                using (TownStaging.PhoneMoment(ctx, G.Phone.Battery > 0)) // staged: the text on 정민's phone
+                    yoon = await ctx.Say("윤 팀장", new[] { "연무센터가 구호물자 분류 거점이 됐어. 손 보탤 수 있으면 연락 줘." },
+                        Choices(("yes", "가능한 날 나가겠습니다"), ("no", "지금은 어렵습니다")), "문자");
                 if (yoon == "yes") ctx.Remember("yoon_reply");
                 double water = Endings.WaterLitres(G);
                 int food = StockOf(G, new[] { "rice_instant", "canned", "bars", "ramen" });
                 string heardLine = Rumors.Misled(G) == "camp_food" ? "마음에 걸리는 말: \"임시 거처 급식이 끊겼다\" (SNS 퍼온 글 · 확인하지 않음)"
                     : G.Events.Any(e => e.Type == "rumor_checked" && (string)e.Details?["id"] == "camp_food") ? "확인한 것: 임시 거처는 급수·급식을 지원한다 (공식 안내)" : null;
-                var stayMove = await ctx.Card(new CardOptions
+                // staged: 박 소장 at his window and 서연 at her door say where they stand (the card's own quotes, as subtitles),
+                // then the corridor between home and the stairs, where 정민 with his backpack walks the way that is picked
+                var (crossing, walker) = await TownStaging.CrossroadsVoices(ctx);
+                string stayMove;
+                using (crossing)
                 {
-                    Kind = "decision", Title = "지금 내 상황", Meta = "판단 재료",
-                    Body = new[]
+                    stayMove = await ctx.Card(new CardOptions
                     {
-                        $"마실 물 약 {N(water)}L · 먹을 것 {food}개", $"휴대폰 {N(G.Phone.Battery)}% · 몸 상태: 피로 {GameRules.StatWord("fatigue", G.Stats.Fatigue)} · 긴장 {GameRules.StatWord("tension", G.Stats.Tension)}", heardLine,
-                        "박 소장: \"저는 남아서 건물 봐야죠.\" · 서연: \"저는 주민센터에 이동 지원을 신청해 뒀어요.\"",
-                        G.Knows("clerkLeft") ? "바로편의점 문에 쪽지: \"본가에 다녀옵니다 — 이수아\"" : "바로편의점은 문을 닫았다.",
-                        "어느 쪽도 정답이 정해져 있지 않습니다. 지금의 조건으로 고르세요.",
-                    }.Where(s => !string.IsNullOrEmpty(s)).ToList(),
-                    Actions = new List<CardAction> { new("stay", "집에 남는다"), new("move", "생활문화센터 임시 거처로 옮긴다") },
-                });
+                        Kind = "decision", Title = "지금 내 상황", Meta = "판단 재료",
+                        Body = new[]
+                        {
+                            $"마실 물 약 {N(water)}L · 먹을 것 {food}개", $"휴대폰 {N(G.Phone.Battery)}% · 몸 상태: 피로 {GameRules.StatWord("fatigue", G.Stats.Fatigue)} · 긴장 {GameRules.StatWord("tension", G.Stats.Tension)}", heardLine,
+                            "박 소장: \"저는 남아서 건물 봐야죠.\" · 서연: \"저는 주민센터에 이동 지원을 신청해 뒀어요.\"",
+                            G.Knows("clerkLeft") ? "바로편의점 문에 쪽지: \"본가에 다녀옵니다 — 이수아\"" : "바로편의점은 문을 닫았다.",
+                            "어느 쪽도 정답이 정해져 있지 않습니다. 지금의 조건으로 고르세요.",
+                        }.Where(s => !string.IsNullOrEmpty(s)).ToList(),
+                        Actions = new List<CardAction> { new("stay", "집에 남는다"), new("move", "생활문화센터 임시 거처로 옮긴다") },
+                    });
+                    await TownStaging.CrossroadsPick(ctx, walker, stayMove);
+                }
                 G.SetKnow("stayMove", stayMove);
                 GameRules.RecordEvent(G, "decision", new JObject { ["stayMove"] = stayMove, ["water"] = water, ["food"] = food });
                 // competition upgrade: the first night and morning in the temporary stay, before the fire's checkpoint (a retry
@@ -141,7 +159,9 @@ namespace AiOn.Story
         /// </summary>
         static async Task<string> CampFood(StoryContext ctx)
         {
-            var heard = await ctx.Modal(() => RumorScene.HearClaim(ctx, "camp_food", new[] { "휴대폰이 짧게 울린다. 동네 단톡방에 퍼온 글이 올라왔다." }));
+            ClaimHearing heard;
+            using (TownStaging.PhoneMoment(ctx, ctx.G.Phone.Battery > 0)) // staged: the post on 정민's phone (word of mouth without one)
+                heard = await ctx.Modal(() => RumorScene.HearClaim(ctx, "camp_food", new[] { "휴대폰이 짧게 울린다. 동네 단톡방에 퍼온 글이 올라왔다." }));
             if (heard.Act != "check") return null;
             if (await ctx.Modal(() => StoryCommon.RadioScene(ctx, "crossroads")) != null) { Rumors.Verify(ctx.G, "camp_food"); return "radio"; }
             var go = await ctx.Say("정민", new[] { "라디오로는 확인하지 못했다. 아파트 앞 단지 게시판까지 나가 볼까? 정전이라 계단으로 내려가야 한다." },
@@ -181,43 +201,53 @@ namespace AiOn.Story
             ctx.SetLevelState("apartment", "haze", 0); // the smoke is in the corridor; none came into 302호 (the scene's premise)
             await ctx.Goto("apartment", "home", "interiorDark");
             ctx.Refresh();
-            await ctx.Caption("밤 10시. 위층 어딘가에서 화재경보가 울리고, 복도 쪽에서 연기 냄새가 난다.", null, 3500);
-            bool felt = false;
-            for (;;)
+            // staged: the front door held in frame from the dark hall while the picks are made (the danger stays in view)
+            using (TownStaging.SmokeNight(ctx, out var self))
             {
-                var pick = await ctx.Say("판단", new[] { "우리 집 안으로 연기나 불길이 들어오지는 않았다. 어떻게 할까?" }, new List<TalkChoice>
+                await ctx.Caption("밤 10시. 위층 어딘가에서 화재경보가 울리고, 복도 쪽에서 연기 냄새가 난다.", null, 3500);
+                bool felt = false;
+                for (;;)
                 {
-                    new("handle", "현관 문손잡이를 손등으로 만져 본다", felt) { Taken = felt },
-                    new("fight", "복도로 나가 소화기로 끄러 간다"),
-                    new("run", "바로 복도로 뛰어나가 계단으로 내려간다"),
-                    new("stay", "창문을 닫고 119에 신고한 뒤 안내방송에 따른다"),
-                }, "22:10");
-                GameRules.RecordEvent(G, "smoke_choice", new JObject { ["pick"] = pick });
-                if (pick == "handle")
-                {
-                    felt = true;
-                    await ctx.Say("현관 문손잡이", new[] { "뜨겁다. 문 너머 복도에 연기가 차 있는 것 같다.", ctx.Facts.Text("fire_door") }, null, "손등으로");
-                    continue;
-                }
-                if (pick == "fight") { Drills.RecordEncounter(G, "extinguisher", "escalated"); ctx.Fail("fire", new JObject { ["scene"] = "upstairs" }); }
-                if (pick == "run")
-                {
-                    GameRules.Adjust(G, "health", -15); Drills.RecordEncounter(G, "extinguisher", "risky");
-                    await StoryCommon.FactCard(ctx, "연기 속으로 나가기 전에", new[] { "fire_judge", "fire_door", "fire_stay" });
+                    var pick = await ctx.Say("판단", new[] { "우리 집 안으로 연기나 불길이 들어오지는 않았다. 어떻게 할까?" }, new List<TalkChoice>
+                    {
+                        new("handle", "현관 문손잡이를 손등으로 만져 본다", felt) { Taken = felt },
+                        new("fight", "복도로 나가 소화기로 끄러 간다"),
+                        new("run", "바로 복도로 뛰어나가 계단으로 내려간다"),
+                        new("stay", "창문을 닫고 119에 신고한 뒤 안내방송에 따른다"),
+                    }, "22:10");
+                    GameRules.RecordEvent(G, "smoke_choice", new JObject { ["pick"] = pick });
+                    await TownStaging.SmokePick(ctx, self, pick);
+                    if (pick == "handle")
+                    {
+                        felt = true;
+                        await ctx.Say("현관 문손잡이", new[] { "뜨겁다. 문 너머 복도에 연기가 차 있는 것 같다.", ctx.Facts.Text("fire_door") }, null, "손등으로");
+                        TownStaging.SmokeBack(ctx, self);
+                        continue;
+                    }
+                    if (pick == "fight") { Drills.RecordEncounter(G, "extinguisher", "escalated"); ctx.Fail("fire", new JObject { ["scene"] = "upstairs" }); }
+                    if (pick == "run")
+                    {
+                        GameRules.Adjust(G, "health", -15); Drills.RecordEncounter(G, "extinguisher", "risky");
+                        await StoryCommon.FactCard(ctx, "연기 속으로 나가기 전에", new[] { "fire_judge", "fire_door", "fire_stay" });
+                        break;
+                    }
+                    Drills.RecordEncounter(G, "extinguisher", "retreat-ok");
+                    await StoryCommon.FactCard(ctx, "상황을 보고 판단했습니다", new[] { "fire_stay", "fire_judge", "fire_119" });
+                    ctx.Payoff("judgement", "불을 끄러 가지도, 연기 속으로 뛰어들지도 않고 상황을 보고 기다렸다");
                     break;
                 }
-                Drills.RecordEncounter(G, "extinguisher", "retreat-ok");
-                await StoryCommon.FactCard(ctx, "상황을 보고 판단했습니다", new[] { "fire_stay", "fire_judge", "fire_119" });
-                ctx.Payoff("judgement", "불을 끄러 가지도, 연기 속으로 뛰어들지도 않고 상황을 보고 기다렸다");
-                break;
             }
             ctx.SetLevelState("apartment", "smoke", 0);
             ctx.SetLevelState("apartment", "haze", "follow");
             await ctx.Say("박영수 소장", new[] { "5층 세대 주방에서 난 불이었대요. 소방대가 껐고 다친 사람은 없대요." }, null, "방송");
-            var rounds = await ctx.Say("박영수 소장", new[] { "302호, 아직 안 잤으면… 빈 집 문단속 같이 돌아요? 떠난 집이 많아서요." },
-                Choices(("go", "같이 돈다"), ("rest", "오늘은 쉬겠습니다")), "복도");
-            if (rounds == "go") { ctx.Stat("fatigue", 8); ctx.Pass(40); ctx.Remember("rounds_with_manager"); }
-            else await ctx.Say("박영수 소장", new[] { "그래요, 푹 쉬어요. 놀랐을 텐데." }, null, "복도");
+            using (TownStaging.RoundsAtDoor(ctx, out var manager)) // staged: 박 소장 at 302's door with his flashlight
+            {
+                var rounds = await ctx.Say("박영수 소장", new[] { "302호, 아직 안 잤으면… 빈 집 문단속 같이 돌아요? 떠난 집이 많아서요." },
+                    Choices(("go", "같이 돈다"), ("rest", "오늘은 쉬겠습니다")), "복도");
+                await Stage.React(ctx, b => b.Nod(manager).For(0.8));
+                if (rounds == "go") { ctx.Stat("fatigue", 8); ctx.Pass(40); ctx.Remember("rounds_with_manager"); }
+                else await ctx.Say("박영수 소장", new[] { "그래요, 푹 쉬어요. 놀랐을 텐데." }, null, "복도");
+            }
         }
 
         /// <summary>Move: temporary stay in the shelter; someone cooks with a burner and the boxes catch.</summary>
@@ -257,8 +287,13 @@ namespace AiOn.Story
             if (ExtinguisherScene.Use3D(ctx))
             {
                 // competition upgrade: the 3D extinguisher (the 2D screen below stays the accessible alternative)
-                var pick = await ctx.Say("정민", new[] { "기둥 옆에 소화기가 걸려 있다. 불길은 벌써 천장 배관에 닿았다." },
-                    Choices(("fight", "소화기를 들고 다가간다"), ("retreat", "물러나 알리고 대피한다 (계단 · 119)")), "대피소");
+                string pick;
+                using (TownStaging.ShelterFire(ctx, out var self)) // staged: the burning corner held behind 정민's shoulder
+                {
+                    pick = await ctx.Say("정민", new[] { "기둥 옆에 소화기가 걸려 있다. 불길은 벌써 천장 배관에 닿았다." },
+                        Choices(("fight", "소화기를 들고 다가간다"), ("retreat", "물러나 알리고 대피한다 (계단 · 119)")), "대피소");
+                    await TownStaging.ShelterFirePick(ctx, self, pick);
+                }
                 if (pick == "fight")
                     res = await ExtinguisherScene.Run3D(ctx, ExtinguisherScene.Setup(ctx, Drills.LadderStage(G, "extinguisher"), "large", ExtinguisherScene.Shelter), ExtinguisherScene.Shelter);
                 else res = new JObject { ["sequence"] = new JArray("retreat") };
@@ -272,13 +307,25 @@ namespace AiOn.Story
             if (ev.Result == "escalated") ctx.Fail("fire", new JObject { ["scene"] = "shelter" });
             await StoryCommon.FactCard(ctx, "물러서는 것도 성공입니다", new[] { "fire_big", "fire_shout", "fire_119" });
             if (ev.Correct) ctx.Payoff("judgement", "천장까지 닿은 불 앞에서 물러나 알리고 대피했다"); // not after trying to fight it first
-            var report = await ctx.Say("대피소 관리자", new[] { "소방대가 왔어요. 처음 본 분 계세요? 어떻게 된 건지 말씀해 주세요." },
-                Choices(("precise", "\"19시 반쯤 주차장 구석, 버너에서 상자로 옮겨 붙었어요. 다친 사람은 못 봤어요.\""), ("vague", "\"저쪽에서 불났어요, 큰일 날 뻔했어요!\"")), "대피소");
-            if (report == "precise") ctx.Remember("fire_report");
-            await ctx.Say("대피소 관리자", new[] { report == "precise" ? "시간이랑 자리를 정확히 말해 주시니 확인이 빠르네요. 고맙습니다." : "네, 다들 놀라셨죠. 소방대가 확인하고 있어요." }, null, "대피소");
-            var sort = await ctx.Say("대피소 관리자", new[] { "참, 물류 일 하셨다고요? 구호품 상자 정리 좀 도와주실 수 있어요? 어디에 뭐가 있는지 엉망이라서요." },
-                Choices(("help", "돕는다"), ("rest", "오늘은 쉬겠습니다")), "대피소");
-            if (sort == "help") { ctx.Stat("fatigue", 8); ctx.Pass(40); ctx.Remember("sort_supplies"); }
+            // staged: the guide asks with the burnt corner behind him
+            using (TownStaging.ShelterReport(ctx, out var guide))
+            {
+                const string ask = "소방대가 왔어요. 처음 본 분 계세요? 어떻게 된 건지 말씀해 주세요.";
+                TownStaging.Lip(guide, ask); // staging only: his mouth moves on his lines (nothing recorded)
+                var report = await ctx.Say("대피소 관리자", new[] { ask },
+                    Choices(("precise", "\"19시 반쯤 주차장 구석, 버너에서 상자로 옮겨 붙었어요. 다친 사람은 못 봤어요.\""), ("vague", "\"저쪽에서 불났어요, 큰일 날 뻔했어요!\"")), "대피소");
+                await TownStaging.ShelterReportPick(ctx, guide, report);
+                if (report == "precise") ctx.Remember("fire_report");
+                string thanks = report == "precise" ? "시간이랑 자리를 정확히 말해 주시니 확인이 빠르네요. 고맙습니다." : "네, 다들 놀라셨죠. 소방대가 확인하고 있어요.";
+                TownStaging.Lip(guide, thanks);
+                await ctx.Say("대피소 관리자", new[] { thanks }, null, "대피소");
+                const string favour = "참, 물류 일 하셨다고요? 구호품 상자 정리 좀 도와주실 수 있어요? 어디에 뭐가 있는지 엉망이라서요.";
+                TownStaging.Lip(guide, favour);
+                var sort = await ctx.Say("대피소 관리자", new[] { favour },
+                    Choices(("help", "돕는다"), ("rest", "오늘은 쉬겠습니다")), "대피소");
+                await Stage.React(ctx, b => b.Nod(guide).For(0.8));
+                if (sort == "help") { ctx.Stat("fatigue", 8); ctx.Pass(40); ctx.Remember("sort_supplies"); }
+            }
         }
 
         // ================================================================== 5장 공식 대피
@@ -296,7 +343,9 @@ namespace AiOn.Story
                 // is D+7 22:50, so the street shows that night until the skip to D+12
                 if (ctx.Engine.LevelId == "town") ctx.Engine.SetEnv(ctx.OutdoorEnv, 0);
                 var place = KnowString(G, "stayMove") == "move" ? "shelter" : "home";
-                var ledger = await ctx.Modal(() => StoryCommon.DayLedger(ctx, Math.Max(1, 12 - G.Day), place));
+                List<string> ledger;
+                using (TownStaging.LedgerDesk(ctx)) // staged at the desk at home or on the mat in the shelter
+                    ledger = await ctx.Modal(() => StoryCommon.DayLedger(ctx, Math.Max(1, 12 - G.Day), place));
                 await ctx.Skip("D+7", "D+12 수", new[] { place == "shelter" ? "닷새가 더 지났다. 임시 거처에서 지내다 오늘 아침 짐을 챙기러 집에 들렀다." : "닷새가 더 지났다. 이웃 몇 집은 이미 떠났다." }.Concat(ledger.Take(4)).ToList());
                 G.Day = 12; G.Minute = G.Cond.EvacNoticeAt;
                 ctx.OutdoorEnv = "day";
@@ -409,7 +458,9 @@ namespace AiOn.Story
                 ctx.Toast($"배낭을 메 보니 {BagDrill.FormatKg(packed.WeightKg)}. 걸음이 무거워진다.", "self", 4200);
             // After the 'depart' checkpoint, so a retry asks again: "the closed road is open, a shortcut" (always false).
             string road = Rumors.Rumor("evac_shortcut").Road(G), shortcut = RoadName(road);
-            var claim = await ctx.Modal(() => RumorScene.HearClaim(ctx, "evac_shortcut", new[] { "나가려는데 휴대폰이 울린다. 동네 단체방에 새 글이 올라왔다." }));
+            ClaimHearing claim;
+            using (TownStaging.PhoneMoment(ctx, G.Phone.Battery > 0, G.Knows("bagOn"))) // staged: the post on 정민's phone (his pack on if he put it on)
+                claim = await ctx.Modal(() => RumorScene.HearClaim(ctx, "evac_shortcut", new[] { "나가려는데 휴대폰이 울린다. 동네 단체방에 새 글이 올라왔다." }));
             bool checking = claim.Act == "check", @checked = false;
             bool followed = G.Events.Any(e => e.Type == "rumor_followed" && (string)e.Details?["id"] == "evac_shortcut");
             if (checking && await ctx.Modal(() => StoryCommon.RadioScene(ctx, "evac")) != null)

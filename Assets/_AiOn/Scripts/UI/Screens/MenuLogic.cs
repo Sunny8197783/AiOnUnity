@@ -130,6 +130,8 @@ namespace AiOn.UI
             list.Add(new MenuButton("teacher", "교사용 30분 모드", ghost: true));
             // 더 알아보기: one entry for the extras (기록관, 연무동 지도와 사람들, 훈련 달력, 우리 집 안전 준비) so the title stays tidy
             list.Add(new MenuButton(AiOn.Game.Archive.Screen, AiOn.Game.Archive.Heading, ghost: true));
+            // 손으로 익히기: every hands-on bench (소화기 and the rest) without a story; the landing opens it over itself
+            list.Add(new MenuButton(AiOn.UI.HandsOn.HandsOnGalleryLogic.MenuId, AiOn.UI.HandsOn.HandsOnGalleryLogic.Heading, ghost: true));
             list.Add(new MenuButton("records", $"도전 과제 {challenges}/{challengeTotal}", ghost: true));
             list.Add(new MenuButton("lounge", "대피소 라운지", ghost: true));
             if (endings > 0) list.Add(new MenuButton("gallery", $"엔딩 기록 {endings}/{AiOn.Game.Endings.All.Count}", ghost: true));

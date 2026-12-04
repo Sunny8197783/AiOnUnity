@@ -108,6 +108,7 @@ namespace AiOn.Story
         static async Task Rumour(StoryContext ctx)
         {
             var g = ctx.G;
+            using var staged = MountainStaging.Rumour(ctx, PhoneOn(ctx)); // staged: 정민 with his phone, or the door when it is dead (no recorded call)
             var heard = await ctx.Modal(() => RumorScene.HearClaim(ctx, MountainLogic.RumorId, new[] { "103동 단톡방에 메시지가 연달아 올라온다. 사진은 없다." }));
             var posts = Rumors.Posts(g, MountainLogic.RumorId);
             RumorPost manager = posts.First(p => p.Key == "manager"), official = posts.First(p => p.Key == "official");
@@ -115,11 +116,13 @@ namespace AiOn.Story
             {
                 Rumors.Verify(g, MountainLogic.RumorId);
                 bool radio = ctx.Rules.Usable(g, "radio");
-                await ctx.Say(radio ? "재난방송" : "관리사무소 안내방송", new[] { official.Text }, null, "공식 안내 (가상)");
+                using (MountainStaging.OfficialWord(ctx, radio, staged)) // staged: the radio only when it works (no recorded call)
+                    await ctx.Say(radio ? "재난방송" : "관리사무소 안내방송", new[] { official.Text }, null, "공식 안내 (가상)");
                 await ctx.Say(manager.From, new[] { manager.Text }, null, manager.Meta);
                 ctx.Note("뒷산: 병종사태 · 인원 확인 중 · 외출 자제 (공식 안내)", "official");
                 if (PhoneOn(ctx)) // the group chat needs the phone
                 {
+                    using var reply = MountainStaging.ChatReply(ctx); // staged: the "phone" skin for the chat itself (no recorded call)
                     var tell = await ctx.Say("103동 단톡방", new[] { "\"진짜예요? 다들 나가야 하는 거 아니에요?\"" }, new List<TalkChoice>
                     {
                         new("tell", "확인한 내용을 올린다: \"방송은 외출 자제래요. 인원은 확인 중이고요.\""), new("quiet", "그냥 둔다"),
@@ -135,6 +138,7 @@ namespace AiOn.Story
             {
                 // believed and acted on: 서연 brings the official word. It is a correction, not a check of 정민's own
                 // (Rumors.Verify would record rumor_checked and the "checked first" deed), as in Neighbors' spread branch.
+                using var door = MountainStaging.ThroughTheDoor(ctx); // staged: the entry and the front door (no recorded call)
                 await ctx.Say("정민", "짐을 싸야 하나. 현관의 배낭을 끌어당겼다.", null, "302호");
                 bool deaf = Deaf(ctx);
                 string ask = PhoneOn(ctx) ? "문자 보셨어요?" : "휴대폰 꺼졌죠?";
@@ -149,6 +153,7 @@ namespace AiOn.Story
                 ctx.Note("뒷산: 병종사태 · 외출 자제 (서연이 공식 안내로 확인)", "neighbor");
             }
             else ctx.Toast("확인되지 않은 말이다. 문자대로 집에 있자.", "self", 4200);
+            staged.Dispose(); // the anatomy screen and the fact card come over 정민's own view
             bool card = await ctx.Modal(() => PrebunkScene.Show(ctx, MountainLogic.RumorId)); // 루머 해부
             // the card already shows the habit's facts with their sources: they are noted, not toasted a second time
             await StoryCommon.FactCard(ctx, "소문을 만났을 때", new[] { "info_rumor", "radio_listen" }, card ? RumorAnatomy.HabitFacts : null);
@@ -278,16 +283,19 @@ namespace AiOn.Story
                 "정전이지만 현관 인터폰은 건물 비상전원으로 켜져 있다. 화면에 모자를 눌러쓴 남자가 보인다. 큰 가방을 멨다." + (deaf ? " 화면 아래로 말이 글자로 뜬다." : ""),
                 "\"저기요, 죄송한데 문 좀 잠깐 열어 주시겠어요? 물 한 잔만요. 길이 다 막혀서요.\"",
             };
+            using var staged = MountainStaging.Courier(ctx); // staged: the shut door and the intercom's glow (no recorded call)
             var pick = await ctx.Say("현관 인터폰", lines, new List<TalkChoice>
             {
                 new("open", "문을 열어 준다"), new("ask", "문은 닫아 둔 채 인터폰으로 누구신지 묻는다"), new("silent", "대답하지 않고 가만히 있는다"),
             }, "302호 현관");
             string first = pick;
+            await MountainStaging.CourierPick(ctx, pick);
             if (pick == "silent")
                 pick = await ctx.Say("현관 인터폰", deaf ? "\"…계세요? 302호 맞죠?\" 인터폰 화면이 한 번 더 깜빡인다." : "\"…계세요? 302호 맞죠?\" 인터폰이 한 번 더 울린다.", new List<TalkChoice>
                 {
                     new("ask", "문은 닫아 둔 채 인터폰으로 누구신지 묻는다"), new("open", "문을 열어 준다"),
                 }, "302호 현관");
+            if (first == "silent") await MountainStaging.CourierPick(ctx, pick);
             bool opened = false, asked = false, office = false, police = false;
             if (pick == "ask")
             {
@@ -299,6 +307,7 @@ namespace AiOn.Story
                 {
                     "\"아, 놀라셨죠. 한빛택배 기사예요. 이 동네는 이번 주에 처음 맡았는데, 산 쪽 길이 막혀 돌아왔더니 104동을 못 찾겠고 물도 다 떨어졌어요.\"",
                 }, checks, "302호 현관");
+                await MountainStaging.CourierPick(ctx, next);
                 if (next == "office")
                 {
                     office = true;
@@ -315,7 +324,11 @@ namespace AiOn.Story
             }
             else opened = true;
             if (opened)
+            {
+                MountainStaging.CourierAtTheDoor(ctx); // staged: the door swings open, the courier outside it (no recorded call)
                 await ctx.Say("택배 기사", new[] { "\"고맙습니다. 산 쪽이 다 막혀서 한참 돌았어요.\" 그는 물을 받아 들고 104동 쪽으로 걸어갔다." }, null, "302호 현관 앞");
+            }
+            staged.Dispose(); // 정민's own thought, and the card, in his own view
             await ctx.Say("정민", opened && asked
                 ? "물어본 건 잘했다. 하지만 택배 기사라는 말만 듣고 열었다. 관리사무소에 한 번 확인할 수 있었다."
                 : opened
@@ -343,17 +356,20 @@ namespace AiOn.Story
             };
             string first = null, pick = null;
             var tried = new HashSet<string>();
+            using var staged = MountainStaging.Lawn(ctx); // staged: the window, the answers beside it (no recorded call)
             while (pick != "shout")
             {
                 pick = await ctx.Say("거실 창밖", tried.Count == 0 ? lines : new[] { "아이들은 아직 잔디밭에 있다." },
                     options.Where(c => !tried.Contains(c.id)).Select(c => new TalkChoice(c.id, c.label)).ToList(), "단지 잔디밭 · 미상 낙하물") ?? "shout";
                 first ??= pick;
                 tried.Add(pick);
+                await MountainStaging.LawnPick(ctx, pick);
                 if (pick == "go") await ctx.Say("정민", "신발을 신다가 멈췄다. 무엇인지 모르는 물건을 내가 치울 일은 아니다.", null, "302호");
                 else if (pick == "photo") await ctx.Say("정민", "휴대폰을 들다가 내려놓았다. 가까이 가는 것부터가 위험하다.", null, "302호");
                 if (pick != "shout") await StoryCommon.FactCard(ctx, "만지지 않기", new[] { "object_no_touch" });
             }
             await ctx.Caption("아이들이 놀라 뒤로 물러선다. 경비원이 달려와 잔디밭 둘레를 막는다.", null, 3000);
+            staged.Dispose();
             var where = phone
                 ? new List<TalkChoice>
                 {

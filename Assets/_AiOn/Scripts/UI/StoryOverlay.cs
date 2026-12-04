@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using AiOn.Game;
 using AiOn.Player;
 using AiOn.Story;
+using AiOn.UI.Readable;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -135,6 +136,16 @@ namespace AiOn.UI
             int n = focus + dir;
             return wrap ? ((n % count) + count) % count : Mathf.Clamp(n, 0, count - 1);
         }
+
+        /// <summary>
+        /// The next focus on a card with several buttons that is not a decision: the first move (Tab, an arrow, the pad)
+        /// lands on the primary button whichever way it went, so Enter still means what it meant; after that as Step.
+        /// </summary>
+        public static int StepFromPrimary(int focus, int count, int dir, bool wrap, int primary)
+            => count <= 0 ? -1 : focus < 0 ? Mathf.Clamp(primary, 0, count - 1) : Step(focus, count, dir, wrap);
+
+        /// <summary>The action Enter takes on such a card: the one in focus, or the primary one while nothing is.</summary>
+        public static int EnterTakes(int focus, int count, int primary) => focus >= 0 && focus < count ? focus : primary;
     }
 
     /// <summary>
@@ -266,6 +277,7 @@ namespace AiOn.UI
             _talkDepth = 0; TalkOpen = false;
             GameHud.Cinematic = false;
             DecisionMoment.Reset();
+            StagePresentation.DebugOff(); // a staged-look preview left on does not follow the player into the next run
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -748,16 +760,14 @@ namespace AiOn.UI
             int evict = ToastQueue.RepeatIndex(_toastLabels, _toastTexts, key, text);
             if (evict < 0) evict = ToastQueue.EvictIndex(_toastLabels, key);
             if (evict >= 0) Detach(_toasts.GetChild(evict));
-            var bg = HudTheme.Plate(key, _toasts, dense: true);
-            var fit = bg.gameObject.AddComponent<VerticalLayoutGroup>();
-            fit.padding = new RectOffset(16, 16, 10, 12); fit.spacing = 2; fit.childControlHeight = true; fit.childControlWidth = true; fit.childForceExpandHeight = false;
-            UiKit.Label("Tag", bg.transform, tagText, 16, tagColor, style: FontStyle.Bold);
-            UiKit.Label("Text", bg.transform, text, 20, UiKit.Ink);
+            // icon, source tag and the text as given (the child named "Text": RepeatIndex above reads it back)
+            var bg = ToastView.Build(_toasts, key, tagText, tagColor, text);
             bg.transform.SetAsLastSibling();
             // Destroy is deferred to the end of the frame: detach first, or childCount never drops and this never ends
             // (a fifth toast while four are up froze the game in the smoke escape).
             while (_toasts.childCount > 4) Detach(_toasts.GetChild(0));
-            Destroy(bg.gameObject, Mathf.Max(1.2f, ms / 1000f));
+            // up long enough to be read: never shorter than the reading-time floor, whatever the caller asked for
+            Destroy(bg.gameObject, Mathf.Max(1.2f, ReadTime.ToastMs(ms, text) / 1000f));
         }
 
         readonly List<string> _toastTexts = new();
@@ -857,6 +867,7 @@ namespace AiOn.UI
         /// <summary>A HUD part on/off; during a cinematic only remembered for when the letterbox lifts.</summary>
         void ShowPart(GameObject go, bool on)
         {
+            if (!go) return; // the HUD part is already gone (quitting, or a title return in the same frame)
             if (_cineHidden.ContainsKey(go)) _cineHidden[go] = on;
             else go.SetActive(on);
         }
@@ -1028,6 +1039,9 @@ namespace AiOn.UI
             // The key strip: free roam only (a dialog or menu has its own keys), for a while after start, H and level entry.
             var kb = Keyboard.current;
             if (kb != null && kb.hKey.wasPressedThisFrame) _keyTimer.Show(KeyStripTimer.Again);
+            // the editor only: Ctrl+Shift+F9 previews the staged look of talks, choices and cards, skin by skin
+            if (Application.isEditor && kb != null && kb.f9Key.wasPressedThisFrame && kb.ctrlKey.isPressed && kb.shiftKey.isPressed)
+                Notice("연출 화면 미리보기: " + StagePresentation.DebugLabel(StagePresentation.DebugCycle()), 1600);
             bool roaming = up && _compassWanted && !InputGate.Blocked;
             // someone else's turn: only their keys; a prepared run: F10 처음 화면으로 under them
             if (UiKeys.OtherPov != _keysPov || UiKeys.WalkOnly != _keysWalk || DemoKeyHint.On != _keysDemo)
@@ -1065,6 +1079,18 @@ namespace AiOn.UI
             if (_voice) _voice.Speak(text);
         }
 
+        /// <summary>움직임 줄이기 is on (the setting, as the camera and the story read it).</summary>
+        static bool ReduceMotionNow
+        {
+            get { var host = AiOn.Story.UnityStoryHost.Instance; return AiOn.Rendering.AtmosphereDirector.ReduceMotion || (host && host.ReduceMotion); }
+        }
+
+        /// <summary>The low-vision profile is on: the voice reads each line whole, so nothing types itself out.</summary>
+        static bool LowVisionNow
+        {
+            get { var host = AiOn.Story.UnityStoryHost.Instance; return host && host.settings != null && host.settings.Profile == "lowvision"; }
+        }
+
         static async Task Wait(float seconds)
         {
             float end = Time.unscaledTime + seconds;
@@ -1094,16 +1120,14 @@ namespace AiOn.UI
         }
 
         static int _talkDepth;
-        const float TalkWidth = 1240, TalkBottom = 50, TalkMinH = 140, TalkMaxH = 300, ChoiceMinW = 520, ChoiceMaxW = 1000, CuePad = 44;
-        static readonly Color ChoiceBg = new(0.12f, 0.17f, 0.19f, 0.98f), ChoiceOffBg = new(0.07f, 0.09f, 0.1f, 0.98f);
-        static readonly Color ChoiceTaken = new(0.55f, 0.6f, 0.62f), ChoiceLocked = new(0.45f, 0.49f, 0.51f);
-        // a Button tint multiplier: ChoiceBg (0.12, 0.17, 0.19) becomes about (0.24, 0.2, 0.13), a warm amber-brown
-        static readonly Color ChoiceHover = new(2.0f, 1.2f, 0.68f, 1f);
 
         /// <summary>The speaker name the story gives a choice the player makes alone, under pressure.</summary>
         public static bool IsJudgement(string speaker) => speaker == "판단";
 
-        /// <summary>The talk box sized to its line (140 to 300 px), at the bottom: the centre stays free for the speaker.</summary>
+        /// <summary>
+        /// The talk box (TalkView) sized to its line, at the bottom: the centre stays free for the speaker. The line types
+        /// itself out; in a staged scene (StagePresentation) the box is a slim subtitle plate.
+        /// </summary>
         async Task<string> TalkBody(TalkOptions o)
         {
             if (!this) await Abandoned(); // the old run after a title return: no box under the destroyed root (left in the new scene)
@@ -1115,42 +1139,27 @@ namespace AiOn.UI
             using var modal = new ModalScope(this, hasChoices);
             // A judgement under pressure: time slows and the world blurs behind the choices (DecisionMoment).
             using var moment = hasChoices && IsJudgement(o.Speaker) ? DecisionMoment.Begin() : null;
-            var box = UiKit.Box("Talk", _root, new Color(0.04f, 0.06f, 0.07f, 0.97f)).rectTransform;
-            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0); box.anchoredPosition = new Vector2(0, TalkBottom); box.sizeDelta = new Vector2(TalkWidth, TalkMinH);
+            // the line types itself out (one press finishes it, the next goes on); whole at once under 움직임 줄이기 and in
+            // the low-vision profile, where the voice reads it
+            bool type = TalkReveal.Enabled(ReduceMotionNow, LowVisionNow);
+            RectTransform box = null;
             try
             {
-                // A miss (the explanation after a wrong pick) is amber with a △, not the usual teal name.
-                bool miss = o.Tone == "miss";
-                var speaker = UiKit.Label("Speaker", box, (miss ? "△ " : "") + (o.Speaker ?? ""), 30, miss ? UiKit.Amber : UiKit.Teal, style: FontStyle.Bold);
-                UiKit.At(speaker.rectTransform, 34, 20, 940, 40);
-                bool hasRole = !string.IsNullOrEmpty(o.Role);
-                var role = UiKit.Label("Role", box, o.Role ?? "", 21, UiKit.Dim); UiKit.At(role.rectTransform, 34, 60, 940, 30);
-                role.gameObject.SetActive(hasRole);
-                var count = UiKit.Label("Count", box, "", 20, UiKit.Dim, TextAnchor.UpperRight); UiKit.At(count.rectTransform, TalkWidth - 34 - 210, 22, 210, 30);
-                // the "계속" mark, bottom right, while the box waits for the advance key (Advance shows it and blinks it)
-                var cue = UiKit.Label("Continue", box, ContinueCue.Text, 18, UiKit.Dim, TextAnchor.LowerRight);
-                var cueRt = cue.rectTransform;
-                cueRt.anchorMin = cueRt.anchorMax = cueRt.pivot = new Vector2(1, 0); cueRt.anchoredPosition = new Vector2(-34, 12); cueRt.sizeDelta = new Vector2(260, 26);
-                cue.raycastTarget = false;
-                cue.horizontalOverflow = HorizontalWrapMode.Overflow; cue.verticalOverflow = VerticalWrapMode.Overflow; // a larger 글자 크기 grows it up and left
-                cue.gameObject.SetActive(false);
-                float lineTop = hasRole ? 100 : 68, lineW = TalkWidth - 68;
-                var line = UiKit.Label("Line", box, "", 28, UiKit.Ink); UiKit.At(line.rectTransform, 34, lineTop, lineW, 40);
+                var view = TalkView.Build(_root, o, lines.Count, StagePresentation.Shown, _cinematic);
+                box = view.Box;
                 for (int i = 0; i < lines.Count; i++)
                 {
-                    line.text = lines[i];
-                    float lh = Mathf.Ceil(line.preferredHeight);
-                    line.rectTransform.sizeDelta = new Vector2(lineW, lh);
                     bool waits = ContinueCue.Waits(i, lines.Count, hasChoices);
-                    box.sizeDelta = new Vector2(TalkWidth, Mathf.Clamp(lineTop + lh + (waits ? CuePad : 30), TalkMinH, TalkMaxH)); // room under the line for the mark
-                    count.text = lines.Count > 1 ? $"{i + 1} / {lines.Count}" : o.Progress ?? "";
+                    // drawn with its numbers accented; the voice and TalkLineShown get the line as the story wrote it
+                    view.Show(i, lines.Count, ReadableText.Emphasize(lines[i], view.EmphasisHex), waits, o.Progress, type);
                     bool last = i == lines.Count - 1;
                     Read(OverlaySpeech.TalkLine(o, lines[i], i == 0, last && hasChoices)); // low vision: each line as it shows
                     try { TalkLineShown?.Invoke(lines[i]); } catch (System.Exception e) { Debug.LogException(e); }
                     if (!waits) break;
-                    await Advance(this, cue);
+                    await Advance(this, view.Cue, view.Typer);
                 }
                 if (!hasChoices) return null;
+                await Typed(this, view.Typer); // the question is all there before its answers come up
                 // 도우미 모드: a judgement stops for the pair to talk it over before the choices come up (once per
                 // judgement, not on each pass of a loop that asks it again; only the choices the player can still pick)
                 if (IsJudgement(o.Speaker) || o.Role == "판단")
@@ -1161,87 +1170,75 @@ namespace AiOn.UI
         }
 
         /// <summary>
-        /// The choices stacked right above the talk box (8 px gap), one column as wide as the longest (520 to 1000 px),
-        /// opaque. Taken (TalkChoice.Taken) reads "✓" and dim; any other disabled choice is dimmer with a "⊘" and its
-        /// reason, if it has one, on a smaller second line; an open choice's note sits on that line too.
+        /// The choices (ChoiceListView) stacked right above the talk box (8 px gap), one column as wide as the longest
+        /// (520 to 1000 px), opaque: a key cap with the number that picks it, an icon from the label's words, the note
+        /// (TalkChoice.Why) as a tag under it. Taken (TalkChoice.Taken) reads "✓" and dim; any other disabled choice is
+        /// dimmer with a "⊘" and its reason, if it has one. In a staged scene they are chips beside the thing they are
+        /// about (StagePresentation.Anchor), with a thin leader line.
+        /// Picked by a click or 1-9 as before; the arrows / d-pad / stick move a focus that Enter, Space or the pad's A
+        /// then takes (those keys do nothing until the focus was moved, so pressing through the talk never picks).
         /// </summary>
         async Task<string> Choose(RectTransform box, List<TalkChoice> choices)
         {
             if (!this) await Abandoned(); // torn down before the choices were built (a title return): never resumes
-            var list = UiKit.Rect("Choices", _root);
-            list.anchorMin = list.anchorMax = list.pivot = new Vector2(0.5f, 0);
-            list.anchoredPosition = new Vector2(0, TalkBottom + box.sizeDelta.y + 8);
-            var v = list.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.spacing = 8; v.childControlWidth = true; v.childForceExpandWidth = true; v.childControlHeight = true; v.childForceExpandHeight = false;
-            list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            bool staged = StagePresentation.Shown;
             var tcs = new TaskCompletionSource<string>();
-            var texts = new List<Text>(choices.Count);
-            var buttons = new List<Button>(choices.Count);
-            float widest = 0;
-            for (int i = 0; i < choices.Count; i++)
-            {
-                var c = choices[i];
-                var (head, why) = ChoiceParts(c);
-                bool taken = c.Disabled && c.Taken, locked = c.Disabled && !c.Taken;
-                var b = UiKit.Button("Choice" + i, list, "", 24, c.Disabled ? ChoiceOffBg : ChoiceBg, taken ? ChoiceTaken : locked ? ChoiceLocked : UiKit.Ink);
-                var t = b.GetComponentInChildren<Text>();
-                t.alignment = TextAnchor.MiddleLeft;
-                UiKit.Fill(t.rectTransform, 20, 8);
-                int small = Mathf.Max(12, Mathf.RoundToInt(t.fontSize * 0.75f));
-                string num = $"<color={(c.Disabled ? "#5f6b71" : "#9aa6ad")}>{i + 1}</color>   ";
-                // taken: "✓" and dim; locked: "⊘", dimmer, its reason (if any) under it; open: the original's note (if any) under it
-                string note = why == null ? "" : $"\n<size={small}><color={(c.Disabled ? "#8a9499" : "#9aa6ad")}>{why}</color></size>";
-                t.text = taken ? num + "✓ " + head
-                    : locked ? num + "⊘ " + head + note
-                    : num + head + note;
-                b.interactable = !c.Disabled;
-                // the dim look is ours (no see-through tint); hover warms toward amber like the original's .choice:hover
-                var cb = b.colors; cb.disabledColor = Color.white; cb.highlightedColor = ChoiceHover; cb.selectedColor = Color.white;
-                cb.pressedColor = ChoiceHover * 0.9f; cb.fadeDuration = 0.08f; b.colors = cb;
-                var edge = UiKit.Box("HoverEdge", b.transform, UiKit.Amber).rectTransform; // a thin amber bar on the left while hovered
-                edge.anchorMin = new Vector2(0, 0); edge.anchorMax = new Vector2(0, 1); edge.pivot = new Vector2(0, 0.5f);
-                edge.offsetMin = Vector2.zero; edge.offsetMax = new Vector2(4, 0);
-                var edgeGo = edge.gameObject; edgeGo.SetActive(false);
-                var id = c.Id;
-                b.onClick.AddListener(() => { if (tcs.TrySetResult(id)) UiSound.Play("confirm"); });
-                var trig = b.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
-                var enter = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
-                var on = !c.Disabled;
-                enter.callback.AddListener(_ => { if (!on) return; UiSound.Play("tick"); edgeGo.SetActive(true); });
-                trig.triggers.Add(enter);
-                var exit = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerExit };
-                exit.callback.AddListener(_ => { if (edgeGo) edgeGo.SetActive(false); });
-                trig.triggers.Add(exit);
-                widest = Mathf.Max(widest, t.preferredWidth + 40);
-                texts.Add(t); buttons.Add(b);
-                UiAppear.On(b.gameObject, 0.05f + i * 0.06f, slide: false, duration: 0.2f); // the choices come in one after another
-            }
-            float colW = Mathf.Clamp(Mathf.Ceil(widest) + 8, ChoiceMinW, ChoiceMaxW);
-            list.sizeDelta = new Vector2(colW, 10);
-            UiAppear.On(list.gameObject, 0f, slide: true, duration: 0.28f).from = new Vector2(0, -18);
-            for (int i = 0; i < texts.Count; i++)
-            {
-                var t = texts[i];
-                var gen = t.cachedTextGeneratorForLayout;
-                float h = gen.GetPreferredHeight(t.text, t.GetGenerationSettings(new Vector2(colW - 40, 0))) / t.pixelsPerUnit;
-                UiKit.Height(buttons[i], Mathf.Max(60, Mathf.Ceil(h) + 20));
-            }
+            ChoiceListView view = null;
+            bool byKeys = false; // the focus was moved by the arrows or the pad (a pointer resting on a row is not a choice)
             try
             {
+                view = ChoiceListView.Build(_root, choices, staged,
+                    i => { if (!choices[i].Disabled && tcs.TrySetResult(choices[i].Id)) UiSound.Play("confirm"); },
+                    (i, on) =>
+                    {
+                        if (view == null) return;
+                        if (on) { UiSound.Play("tick"); byKeys = false; view.SetFocus(i); }
+                        else if (view.Focus == i && !byKeys) view.SetFocus(-1);
+                    });
+                // the top of the talk box, from the bottom of the screen
+                float talkTop = box ? box.anchoredPosition.y + box.sizeDelta.y : TalkView.Bottom + TalkView.MinH;
+                if (staged) view.PlaceStaged(_root, talkTop); else view.Dock(new Vector2(0, talkTop + ChoiceListView.Gap));
                 await Task.Yield();
+                float armAt = Time.unscaledTime + CardFocus.ArmSeconds; // the key that opened the choices is still down
                 while (!tcs.Task.IsCompleted)
                 {
                     if (!this) await Abandoned(); // torn down under the choices (a title return): never resumes
-                    var kb = Keyboard.current;
+                    if (staged) view.PlaceStaged(_root, talkTop); // the camera may move: the chips stay beside their anchor
+                    var kb = Keyboard.current; var pad = Gamepad.current;
                     if (kb != null)
                         for (int i = 0; i < choices.Count && i < 9; i++)
                             if (!choices[i].Disabled && (kb[Key.Digit1 + i].wasPressedThisFrame || kb[Key.Numpad1 + i].wasPressedThisFrame) && tcs.TrySetResult(choices[i].Id))
                                 UiSound.Play("confirm");
+                    if (!tcs.Task.IsCompleted && Time.unscaledTime >= armAt)
+                    {
+                        int dir = 0;
+                        if (kb != null) dir = kb.downArrowKey.wasPressedThisFrame ? 1 : kb.upArrowKey.wasPressedThisFrame ? -1 : 0;
+                        if (dir == 0 && pad != null)
+                            dir = pad.dpad.down.wasPressedThisFrame || pad.leftStick.down.wasPressedThisFrame ? 1
+                                : pad.dpad.up.wasPressedThisFrame || pad.leftStick.up.wasPressedThisFrame ? -1 : 0;
+                        if (dir != 0)
+                        {
+                            int next = ChoiceFocus.Step(view.Focus, view.Open, dir);
+                            if (next >= 0)
+                            {
+                                byKeys = true;
+                                view.SetFocus(next);
+                                UiSound.Play("tick");
+                                Read((next + 1) + "번, " + OverlaySpeech.Plain(choices[next].Label)); // low vision: the choice in focus
+                            }
+                        }
+                        else if (byKeys && view.Focus >= 0)
+                        {
+                            bool take = (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+                                || (pad != null && pad.buttonSouth.wasPressedThisFrame);
+                            if (take && tcs.TrySetResult(choices[view.Focus].Id)) UiSound.Play("confirm");
+                        }
+                    }
                     await Task.Yield();
                 }
                 return await tcs.Task;
             }
-            finally { if (list) Destroy(list.gameObject); }
+            finally { if (view != null) view.Destroy(); }
         }
 
         /// <summary>
@@ -1261,9 +1258,12 @@ namespace AiOn.UI
         }
 
         /// <summary>
-        /// A story / notice card: kind chip, title, meta, body paragraphs, action buttons. Returns the action id.
-        /// A "decision" card (a two-way choice) gets a larger title, 24 px before the actions and equal-width primary
-        /// buttons; an action with a Hint shows it as a second line under its label (a two-line chip).
+        /// A story / notice card (CardView): a header band in the kind's skin, title, meta, the body as blocks, the
+        /// action buttons pinned under them. Returns the action id. A body too tall for the screen scrolls inside the
+        /// card. A "decision" card (a two-way choice) gets a larger title and equal-width buttons that light up under
+        /// focus; an action with a Hint shows it as a consequence tag under its label. In a staged scene the card is a
+        /// lower-third plate with no shade. The blocks stagger in: a confirm key pressed before they are all there
+        /// shows them first, and confirms on the next press.
         /// </summary>
         public async Task<string> Card(CardOptions o)
         {
@@ -1271,89 +1271,23 @@ namespace AiOn.UI
             o = EasyKorean.Card(o); // 쉬운 한국어
             var actions = o.Actions != null && o.Actions.Count > 0 ? o.Actions : new List<CardAction> { new("ok", "확인", true) };
             bool decision = o.Kind == "decision";
-            bool hints = actions.Exists(a => !string.IsNullOrEmpty(a.Hint));
             using var modal = new ModalScope(this, true, counts: true);
             using var moment = decision ? DecisionMoment.Begin() : null;
-            var shade = UiKit.Box("CardShade", _root, UiKit.ModalShade, raycast: true).rectTransform; UiKit.Fill(shade);
-            var box = UiKit.Box("Card", shade, new Color(0.07f, 0.1f, 0.11f, 0.98f)).rectTransform;
-            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f); box.sizeDelta = new Vector2(900, 10);
-            var col = box.gameObject.AddComponent<VerticalLayoutGroup>();
-            col.padding = new RectOffset(40, 40, 32, 32); col.spacing = 14; col.childControlHeight = true; col.childControlWidth = true; col.childForceExpandHeight = false;
-            box.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            UiAppear.On(box.gameObject, 0f, slide: true, duration: decision ? 0.3f : 0.22f); // every card fades and slides up
-            if (!string.IsNullOrEmpty(o.Kind)) UiKit.Label("Kind", box, KindLabel(o.Kind), 18, decision ? UiKit.Teal : UiKit.Amber, style: FontStyle.Bold);
-            UiKit.Label("Title", box, o.Title ?? "", decision ? 42 : 34, UiKit.Ink, style: FontStyle.Bold);
-            if (!string.IsNullOrEmpty(o.Meta)) UiKit.Label("Meta", box, o.Meta, 20, UiKit.Dim);
-            foreach (var p in o.Body ?? new List<string>()) if (!string.IsNullOrEmpty(p)) UiKit.Label("Body", box, p, 23, UiKit.Ink);
-            Read(OverlaySpeech.Card(string.IsNullOrEmpty(o.Kind) ? null : KindLabel(o.Kind), o, actions)); // low vision: the whole card
-            if (decision) UiKit.Height(UiKit.Rect("Gap", box), 10); // 14 + 10 = 24 px before the choice
-            // Action buttons in rows that wrap inside the card (six experience modes do not fit on one line).
-            // One line right-aligned when they fit; otherwise an even grid (six modes: 3 + 3 of equal width, centred) so a
-            // short last row does not hang off one side. A decision is always one row of equal halves.
-            const float rowWidth = 820, gap = 12;
-            float Natural(CardAction a) => Mathf.Min(rowWidth, Mathf.Max(150, 40 + Mathf.Max(a.Label.Length, (a.Hint?.Length ?? 0) * 0.75f) * 26));
-            float total = -gap; foreach (var a in actions) total += gap + Natural(a);
-            bool grid = decision || total > rowWidth;
-            int perRow = actions.Count;
-            if (grid && !decision) { int rows = Mathf.CeilToInt(total / rowWidth); perRow = Mathf.CeilToInt(actions.Count / (float)rows); }
-            float cellW = grid ? (rowWidth - gap * (perRow - 1)) / perRow : 0;
-            float btnH = hints ? 84 : decision ? 66 : 58;
-            RectTransform row = null; int inRow = 0;
-            var tcs = new TaskCompletionSource<string>();
-            // the original's armedAfter(): nothing counts for the first 220 ms, so a key still held from the dialogue
-            // before cannot pick an action on a card the player has not seen
-            float armAt = Time.unscaledTime + CardFocus.ArmSeconds;
-            var cardBg = new Color(0.07f, 0.1f, 0.11f, 1);
-            var ghost = ScreenDecor.Over(cardBg, Color.white, 0.08f);
-            var decisionIdle = ScreenDecor.Over(cardBg, UiKit.Teal, 0.16f);
-            var btns = new List<(Image bg, Text label)>();
-            int focus = -1; // a decision starts with no button focused: Enter does nothing until one is chosen
-            void PaintFocus()
-            {
-                if (!decision) return;
-                for (int i = 0; i < btns.Count; i++)
-                {
-                    bool on = i == focus;
-                    btns[i].bg.color = on ? UiKit.Teal : decisionIdle;
-                    btns[i].label.color = on ? new Color(0.04f, 0.08f, 0.08f) : UiKit.Ink;
-                }
-            }
-            foreach (var a in actions)
-            {
-                float w = grid ? cellW : Natural(a);
-                if (row == null || inRow >= perRow)
-                {
-                    row = UiKit.Rect("Actions", box);
-                    var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-                    h.spacing = gap; h.childAlignment = grid ? TextAnchor.MiddleCenter : TextAnchor.MiddleRight; h.childControlWidth = false; h.childControlHeight = false;
-                    UiKit.Height(row, btnH + 6);
-                    inRow = 0;
-                }
-                inRow++;
-                bool primary = a.Primary && !decision;
-                var ink = primary ? new Color(0.04f, 0.08f, 0.08f) : UiKit.Ink;
-                string text = string.IsNullOrEmpty(a.Hint) ? (hints ? $"<b>{a.Label}</b>" : a.Label)
-                    : $"<b>{a.Label}</b>\n<size=18><color={(primary ? "#123a36" : "#9aa6ad")}>{a.Hint}</color></size>";
-                var b = UiKit.Button("Action", row, text, 24, primary ? UiKit.Teal : decision ? decisionIdle : ghost, ink);
-                var label = b.GetComponentInChildren<Text>();
-                label.lineSpacing = 1.05f;
-                ((RectTransform)b.transform).sizeDelta = new Vector2(w, btnH);
-                var id = a.Id;
-                int index = btns.Count;
-                btns.Add((b.GetComponent<Image>(), label));
-                b.onClick.AddListener(() => { if (Time.unscaledTime >= armAt) tcs.TrySetResult(id); });
-                if (decision)
-                {
-                    // the pointer focuses too, so the button about to be clicked lights up like the keyboard's
-                    var trig = b.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
-                    var entry = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
-                    entry.callback.AddListener(ev => { focus = index; PaintFocus(); });
-                    trig.triggers.Add(entry);
-                }
-            }
-            PaintFocus();
+            string kindLabel = string.IsNullOrEmpty(o.Kind) ? null : KindLabel(o.Kind);
+            CardView view = null;
             try
             {
+                view = CardView.Build(_root, o, kindLabel, StagePresentation.Shown, _cinematic, ReduceMotionNow);
+                Read(OverlaySpeech.Card(kindLabel, o, actions)); // low vision: the whole card, as the story wrote it
+                var tcs = new TaskCompletionSource<string>();
+                // the original's armedAfter(): nothing counts for the first 220 ms, so a key still held from the dialogue
+                // before cannot pick an action on a card the player has not seen
+                float armAt = Time.unscaledTime + CardFocus.ArmSeconds;
+                CardActions buttons = null; // a decision starts with no button focused: Enter does nothing until one is chosen
+                buttons = CardActions.Build(view.Actions, actions, view.Skin, decision,
+                    i => { if (Time.unscaledTime >= armAt) tcs.TrySetResult(actions[i].Id); },
+                    i => { if (decision && buttons != null) { buttons.Focus = i; buttons.Paint(); } }); // the pointer focuses too
+                view.Fit(_root.rect.height);
                 if (decision && Companion.Offered && Companion.CardDiscusses(o))
                 {
                     // 도우미 모드: talk it over first (the card stays behind, its buttons wait)
@@ -1361,28 +1295,75 @@ namespace AiOn.UI
                     armAt = Time.unscaledTime + CardFocus.ArmSeconds;
                 }
                 var primaryAction = actions.Find(a => a.Primary) ?? actions[0];
+                int primaryIndex = actions.IndexOf(primaryAction);
+                void Focus(int i)
+                {
+                    buttons.Focus = i; buttons.Paint(); UiSound.Play("tick");
+                    if (i >= 0) Read(OverlaySpeech.Plain(actions[i].Label)); // low vision: the button in focus
+                }
+                // a confirm key while the blocks are still coming in shows them all; the next press confirms
+                void Take(string id) { if (view.RevealPending) view.CompleteReveal(); else tcs.TrySetResult(id); }
+                bool multi = !decision && actions.Count > 1;
+                int frames = 0;
+                float fitScale = TextScaler.Scale;
                 while (!tcs.Task.IsCompleted)
                 {
                     if (!this) await Abandoned(); // torn down under the card (a title return): never resumes
-                    var kb = Keyboard.current;
-                    if (kb != null && Time.unscaledTime >= armAt)
+                    // fitted again one frame on, after the canvas has laid the card out for real, and whenever the
+                    // 글자 크기 setting changes under an open card
+                    if (frames == 1 || TextScaler.Scale != fitScale) { fitScale = TextScaler.Scale; view.Fit(_root.rect.height); }
+                    if (frames < 2) frames++;
+                    var kb = Keyboard.current; var pad = Gamepad.current;
+                    // a decision's buttons take the up and down arrows for focus, unless its body scrolls: then they
+                    // scroll (as on every other card) and left / right / A / D / Tab move the focus
+                    bool arrowsFocus = decision && !view.Scrolls;
+                    view.ScrollInput(kb, pad, arrowsFocus, Time.unscaledDeltaTime);
+                    if (Time.unscaledTime >= armAt)
                     {
-                        bool enter = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame;
+                        bool enter = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
+                        bool space = kb != null && kb.spaceKey.wasPressedThisFrame;
+                        bool south = pad != null && pad.buttonSouth.wasPressedThisFrame;
+                        int padDir = pad == null ? 0
+                            : pad.dpad.left.wasPressedThisFrame || pad.leftStick.left.wasPressedThisFrame ? -1
+                            : pad.dpad.right.wasPressedThisFrame || pad.leftStick.right.wasPressedThisFrame ? 1 : 0;
                         if (decision)
                         {
-                            int dir = kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame ? -1
-                                : kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame ? 1
-                                : kb.tabKey.wasPressedThisFrame ? (kb.shiftKey.isPressed ? -1 : 1) : 0;
-                            if (dir != 0) { focus = CardFocus.Step(focus, actions.Count, dir, kb.tabKey.wasPressedThisFrame); PaintFocus(); UiSound.Play("tick"); }
-                            else if ((enter || kb.spaceKey.wasPressedThisFrame) && focus >= 0) tcs.TrySetResult(actions[focus].Id);
+                            bool tab = kb != null && kb.tabKey.wasPressedThisFrame;
+                            int dir = kb == null ? 0
+                                : kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame || (arrowsFocus && kb.upArrowKey.wasPressedThisFrame) ? -1
+                                : kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || (arrowsFocus && kb.downArrowKey.wasPressedThisFrame) ? 1
+                                : tab ? (kb.shiftKey.isPressed ? -1 : 1) : 0;
+                            if (dir == 0) dir = padDir;
+                            if (dir != 0) Focus(CardFocus.Step(buttons.Focus, actions.Count, dir, tab));
+                            else if ((enter || space || south) && buttons.Focus >= 0) Take(actions[buttons.Focus].Id);
                         }
-                        else if (CardFocus.Confirms(actions.Count, enter, kb.spaceKey.wasPressedThisFrame)) tcs.TrySetResult(primaryAction.Id);
+                        else
+                        {
+                            if (multi)
+                            {
+                                // several buttons: Tab / Shift+Tab, the left and right arrows, the d-pad or the stick move
+                                // a focus along them (the first move lands on the primary one); the pad's A takes the one
+                                // in focus, and so does Enter. Until the focus is moved Enter takes the primary, as before.
+                                bool tab = kb != null && kb.tabKey.wasPressedThisFrame;
+                                int dir = kb == null ? 0
+                                    : kb.leftArrowKey.wasPressedThisFrame ? -1 : kb.rightArrowKey.wasPressedThisFrame ? 1
+                                    : tab ? (kb.shiftKey.isPressed ? -1 : 1) : 0;
+                                if (dir == 0) { dir = padDir; tab = false; }
+                                if (dir != 0 || (south && buttons.Focus < 0)) Focus(CardFocus.StepFromPrimary(buttons.Focus, actions.Count, dir, tab, primaryIndex));
+                                else if (south) Take(actions[buttons.Focus].Id);
+                                south = false;
+                            }
+                            // Enter takes the primary action (the one in focus, once the focus was moved); Space (and
+                            // the pad's A) only when it is the one button
+                            if (CardFocus.Confirms(actions.Count, enter, space || south))
+                                Take(actions[CardFocus.EnterTakes(buttons.Focus, actions.Count, primaryIndex)].Id);
+                        }
                     }
                     await Task.Yield();
                 }
                 return await tcs.Task;
             }
-            finally { if (shade) Destroy(shade.gameObject); }
+            finally { if (view != null) view.Destroy(); }
         }
 
         static string KindLabel(string kind) => kind switch
@@ -1468,24 +1449,32 @@ namespace AiOn.UI
         public static bool AdvanceRequested;
 
         /// <summary>
-        /// Waits for a fresh Enter / Space / E / click (the press that opened the screen does not count). The cue (the talk
-        /// box's "계속" mark) shows once the press can count and blinks (ContinueCue) until it comes.
+        /// Waits for a fresh Enter / Space / E / click (the press that opened the screen does not count). While the line
+        /// is still typing itself out (typer), that press shows the rest of it and the next one goes on. The cue (the talk
+        /// box's "계속" mark) shows once the whole line is there and blinks (ContinueCue) until the press comes.
         /// </summary>
-        static async Task Advance(StoryOverlay owner, Text cue)
+        static async Task Advance(StoryOverlay owner, Text cue, TalkTyper typer = null)
         {
             await Wait(0.22f);
-            float shown = Time.unscaledTime;
+            float shown = -1;
             try
             {
                 while (true)
                 {
                     if (!owner) await Abandoned(); // torn down under the talk (a title return): never resumes
-                    if (AdvanceRequested) { AdvanceRequested = false; return; }
+                    if (AdvanceRequested) { AdvanceRequested = false; if (typer) typer.Complete(); return; }
+                    bool typing = typer && typer.Typing;
                     var kb = Keyboard.current; var m = Mouse.current; var g = Gamepad.current;
-                    if ((kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
-                        || (m != null && m.leftButton.wasPressedThisFrame) || (g != null && g.buttonSouth.wasPressedThisFrame)) return;
-                    if (cue)
+                    bool press = (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
+                        || (m != null && m.leftButton.wasPressedThisFrame) || (g != null && g.buttonSouth.wasPressedThisFrame);
+                    if (press)
                     {
+                        if (!typing) return;
+                        typer.Complete();
+                    }
+                    else if (cue && !typing)
+                    {
+                        if (shown < 0) shown = Time.unscaledTime;
                         if (!cue.gameObject.activeSelf) cue.gameObject.SetActive(true);
                         var host = AiOn.Story.UnityStoryHost.Instance;
                         cue.canvasRenderer.SetAlpha(ContinueCue.Alpha(Time.unscaledTime - shown, host && host.ReduceMotion));
@@ -1494,6 +1483,26 @@ namespace AiOn.UI
                 }
             }
             finally { if (cue) cue.gameObject.SetActive(false); }
+        }
+
+        /// <summary>
+        /// Waits until a talk line has typed itself out (the last line before its choices); any key, click or pad button
+        /// shows the rest at once. Returns at once when nothing is typing.
+        /// </summary>
+        static async Task Typed(StoryOverlay owner, TalkTyper typer)
+        {
+            float t0 = Time.unscaledTime;
+            while (typer && typer.Typing)
+            {
+                if (!owner) await Abandoned(); // torn down under the talk (a title return): never resumes
+                // (never longer than a few seconds, whatever became of the typing: the choices must come up)
+                if (AdvanceRequested) { AdvanceRequested = false; typer.Complete(); } // used up, as Advance does
+                else if (Time.unscaledTime - t0 > 6f || (Time.unscaledTime - t0 >= CardFocus.ArmSeconds && AnyPress())) typer.Complete();
+                else await Task.Yield();
+            }
+            // the typer went with the overlay (a title return while the last line typed): the loop above ended on the
+            // dead typer, so this is the check that keeps the old run from going on to its choices
+            if (!owner) await Abandoned();
         }
 
         /// <summary>

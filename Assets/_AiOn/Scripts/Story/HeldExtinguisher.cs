@@ -1,5 +1,5 @@
 // 3D 소화기 (competition upgrade): the extinguisher in 정민's hands, first person. The kit (Story/Extinguisher/HeldKit:
-// Resources/Props/KoreanExtinguisherHeld.glb, the CC0 한국형 소화기 with gloved hands, our pin and seal, the nozzle horn)
+// Resources/Props/KoreanExtinguisherHeld.glb, the CC0 한국형 소화기 with 정민's own (Rocketbox) hands, our pin and seal, the nozzle horn)
 // sits low on the right with the right hand on the lever; the left hand holds the nozzle where the view points, and a
 // rubber hose (HoseMesh) runs between them. The gauge's needle falls as the powder runs out.
 // Input (hold inputs become toggles when the setup says so), read here every frame whether or not the cursor is locked:
@@ -635,7 +635,7 @@ namespace AiOn.Story
             float share = (float)l.PowderShare;
             _powderFill.anchorMax = new Vector2(share, 1);
             _powderImg.color = share > 0.45f ? HudTheme.Accent : share > 0.15f ? HudTheme.Warn : HudTheme.Danger;
-            _powderText.text = l.Practice ? "가상 분말" : share <= 0 ? "다 떨어짐" : l.Low ? "<color=#F2B33D>압력이 낮다</color>" : "약 10초 남짓 · 제품 표시 확인";
+            _powderText.text = l.Practice ? "가상 분말" : share <= 0 ? "다 떨어짐" : l.Low ? "<color=#F2B33D>압력이 낮다</color>" : "금방 떨어진다 · 제품 표시 확인";
             float fire = Mathf.Clamp01((float)l.FireLv);
             _fireFill.anchorMax = new Vector2(fire, 1);
             _fireImg.color = fire > 0.66f ? HudTheme.Danger : fire > 0.25f ? HudTheme.Warn : HudTheme.Accent;

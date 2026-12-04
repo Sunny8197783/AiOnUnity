@@ -6,6 +6,7 @@ using System.Reflection;
 using AiOn.Interaction;
 using AiOn.Player;
 using AiOn.UI;
+using AiOn.UI.HandsOn;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -16,22 +17,22 @@ namespace AiOn.Story
     /// <summary>
     /// A player-build smoke test of the hand-held extinguisher, the scene where a build once froze every key (a shader the
     /// build had stripped). It runs only when the player is started with <c>-aion-smoke extinguisher</c>, plays the real
-    /// path with real Input System key events (장면 바로가기 → 소화기 쓰기 → E on the extinguisher → T, hold R for the pin,
-    /// hold Space at the fire, Q twice, the recap card, then Esc must open the pause menu), checks the 3D view's materials
-    /// for stripped or error shaders, writes one "[smoke] extinguisher PASS|FAIL ..." line to Player.log, saves a
-    /// screenshot of the spray next to the log, and quits. Without the flag it does nothing.
+    /// path with real Input System key events (장면 바로가기 → 소화기 쓰기 → E on the extinguisher → the hands-on bench
+    /// (손으로 익히기: its materials checked, its scripted solve played, screenshot smoke_extinguisher_bench.png) → T, hold
+    /// R for the pin, hold Space at the fire, Q twice, the recap card, then Esc must open the pause menu), checks the 3D
+    /// view's materials for stripped or error shaders, writes one "[smoke] extinguisher PASS|FAIL ..." line to
+    /// Player.log, saves a screenshot of the spray next to the log, and quits. Without the flag it does nothing. The flag
+    /// is read by SmokeKit (Story/HandsOnSmoke.cs): "-aion-smoke extinguisher" (or the bare flag) runs this test only.
     /// </summary>
     public sealed class ExtinguisherSmoke : MonoBehaviour
     {
-        const string Flag = "-aion-smoke";
+        /// <summary>Seconds the bench's scripted solve may take before the test fails.</summary>
+        const float BenchTimeout = 75f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
-            if (Application.isEditor) return;
-            var args = Environment.GetCommandLineArgs();
-            int i = Array.IndexOf(args, Flag);
-            if (i < 0 || (i + 1 < args.Length && args[i + 1] != "extinguisher")) return;
+            if (!SmokeKit.Asked(SmokeKit.Extinguisher)) return;
             var go = new GameObject("ExtinguisherSmoke");
             DontDestroyOnLoad(go);
             go.AddComponent<ExtinguisherSmoke>();
@@ -47,7 +48,7 @@ namespace AiOn.Story
         void OnLog(string message, string stack, LogType type)
         {
             if (message.StartsWith("[smoke]", StringComparison.Ordinal)) return;
-            if (type == LogType.Exception || type == LogType.Error || message.Contains("[Extinguisher] the 3D view failed"))
+            if (type == LogType.Exception || type == LogType.Error || message.Contains("[Extinguisher] the 3D view failed") || message.Contains("[HandsOn] the bench could not be built"))
             {
                 _errors++;
                 _firstError ??= message.Length > 300 ? message.Substring(0, 300) : message;
@@ -79,20 +80,40 @@ namespace AiOn.Story
             var interactor = FindFirstObjectByType<PlayerInteractor>();
             if (!player || !interactor || Point("extinguisher") == null) { Finish(false, "the corridor never became playable"); yield break; }
 
-            // E on the extinguisher point
+            // E on the extinguisher point; the hands-on bench (손으로 익히기) comes first the first time a save meets it
             HeldExtinguisher held = null;
+            bool benched = false;
             for (int attempt = 0; attempt < 3 && !held; attempt++)
             {
-                GoTo(player, Point("extinguisher"), 0.9f);
-                yield return null;
-                yield return null;
-                _notes.Add($"E #{attempt + 1}: roaming {Roaming()}, gate {InputGate.Holds}, picked {(interactor.Refresh() is { } c ? c.id : "none")}");
-                Use(interactor, Point("extinguisher"));
+                var point = Point("extinguisher");
+                if (point != null && !HandsOnScreen.Current)
+                {
+                    GoTo(player, point, 0.9f);
+                    yield return null;
+                    yield return null;
+                    _notes.Add($"E #{attempt + 1}: roaming {Roaming()}, gate {InputGate.Holds}, picked {(interactor.Refresh() is { } c ? c.id : "none")}");
+                    Use(interactor, point);
+                }
+                yield return Until(() => HandsOnScreen.Current || FindFirstObjectByType<HeldExtinguisher>(), 8);
+                if (!benched && HandsOnScreen.Current)
+                {
+                    benched = true;
+                    bool benchOk = false;
+                    string note = null;
+                    yield return SmokeKit.Bench(_notes, "smoke_extinguisher_bench.png", BenchTimeout, (o, n) => { benchOk = o; note = n; });
+                    _notes.Add("bench " + (note ?? "no report"));
+                    if (!benchOk) Fail("the hands-on bench: " + (note ?? "no report"));
+                }
+                // the first-person view's wait starts once the bench has closed
                 yield return Until(() => FindFirstObjectByType<HeldExtinguisher>(), 6);
                 held = FindFirstObjectByType<HeldExtinguisher>();
                 // a card or a choice may come first: confirm it the way a player would
-                if (!held) { var b = FindButton("확인"); if (b) Click(b); yield return new WaitForSecondsRealtime(2f); }
+                if (!held && !HandsOnScreen.Current) { var b = FindButton("확인"); if (b) Click(b); yield return new WaitForSecondsRealtime(2f); }
             }
+            // the prepared save of 소화기 쓰기 has never met the bench: it must come up on E (only a run that turned the
+            // benches off on purpose goes without one)
+            if (!benched && AiOn.Story.HandsOn.Enabled) Fail("the hands-on bench did not open after E");
+            else if (!benched) _notes.Add("no hands-on bench (benches turned off)");
             if (!held || held.Logic == null)
             {
                 var open = string.Join(",", FindObjectsByType<UiScreen>(FindObjectsSortMode.None).Select(x => x.GetType().Name));
@@ -103,17 +124,7 @@ namespace AiOn.Story
 
             // every material of the view must have a shader the build kept (a stripped one is the old freeze, an error
             // shader shows pink)
-            int bad = 0, mats = 0;
-            foreach (var r in held.GetComponentsInChildren<Renderer>(true))
-                foreach (var m in r.sharedMaterials)
-                {
-                    mats++;
-                    if (!m || !m.shader || !m.shader.isSupported || m.shader.name.Contains("Error"))
-                    {
-                        bad++;
-                        _notes.Add($"bad material on {r.name}: {(m ? m.name + " / " + (m.shader ? m.shader.name : "no shader") : "missing")}");
-                    }
-                }
+            int bad = SmokeKit.BadMaterials(held.transform, _notes, "held view", out int mats);
             _notes.Add($"{mats} materials checked");
             if (bad > 0) Fail($"{bad} of {mats} materials have no working shader");
 
@@ -144,7 +155,8 @@ namespace AiOn.Story
             float until = Time.realtimeSinceStartup + 20f;
             while (Time.realtimeSinceStartup < until && (FindFirstObjectByType<HeldExtinguisher>() || InputGate.Blocked))
             {
-                var b = FindButton("확인") ?? FindButton("계속");
+                var b = FindButton("확인");
+                if (!b) b = FindButton("계속");
                 if (b) { Click(b); cards++; yield return new WaitForSecondsRealtime(1.5f); }
                 else yield return new WaitForSecondsRealtime(0.5f);
             }
@@ -174,16 +186,7 @@ namespace AiOn.Story
             Application.Quit();
         }
 
-        void Shot()
-        {
-            try
-            {
-                var dir = Path.GetDirectoryName(Application.consoleLogPath);
-                if (string.IsNullOrEmpty(dir)) dir = Application.persistentDataPath;
-                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "smoke_extinguisher.png"));
-            }
-            catch (Exception e) { _notes.Add("no screenshot: " + e.Message); }
-        }
+        void Shot() => SmokeKit.Shot("smoke_extinguisher.png", _notes);
 
         static IEnumerator Until(Func<bool> done, float seconds)
         {

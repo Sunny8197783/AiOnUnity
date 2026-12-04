@@ -15,6 +15,15 @@
 // that in 2023 people woke to sirens (misfire_siren). The 2장 card puts the siren difference on the alert TYPE.
 //
 // Events: twentytwo { played, picks[], elapsed, verdict, next }, twentytwo_after. Know: ttNext (check | doubt).
+//
+// Staged (Stage, Story/Staging; every call a no-op under FakeStoryHost, so no recorded call changes): the alert over a
+// held shot of 정민 by the bed with the phone lit in his hands; the loudspeaker line over the living-room window; the chat
+// on the phone. Each 판단 is made over the living room as the minutes pass: before each one after the first the clock
+// line holds a moment (the talk's own meta) while the shot leans in; the frame tightens, the hand gets nervier and the
+// morning light grows with the time since the text (AskStage, Daylight). Each pick answers with a short cut to its thing
+// (the TV and radio, the bag by the door, the front door, the bed, the phone) and a light change, and the act plays over
+// that shot. 304호 (AtHall) keeps its own camera; the walk down is held from the half-landing, up the flight to 정민
+// (and 어르신) at the head of the stairs. The review card stays a card.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,6 +41,174 @@ namespace AiOn.Story
 
         static bool Deaf(StoryContext ctx) => ctx.Settings.Profile == "deaf";
         static string Clock(int minute) => GameRules.Hhmm(minute);
+
+        // ---------------------------------------------------------------- staging: places and shots (302호, 3F: floor 5.75, corridor 5.6)
+
+        /// <summary>Where 정민 stands in the living room while he decides: facing north, the hall and the front door ahead.</summary>
+        public static readonly StageRef LivingSpot = StageRef.Of("homeRadio").World(-0.6, 0, -1.4);
+        /// <summary>Beside the bed, by its foot, where 정민 reads the alert.</summary>
+        public static readonly StageRef BedSide = StageRef.Of("homeBed").World(0.85, 0, -0.15);
+        /// <summary>정민's facing by the bed (toward the bedroom door and the camera, so the phone lights his face).</summary>
+        public const double BedYaw = -0.33;
+        /// <summary>By the window, looking out (the decision after the correction).</summary>
+        public static readonly StageRef WindowSpot = StageRef.Of("homeWindow").World(0.35, 0, -0.75);
+        static readonly StageRef AskTarget = StageRef.Of("homeBag").World(0.2, 0.95, 1.6); // the hall's mouth, the door beyond
+        static readonly StageRef HandGlow = LivingSpot.Faced(0).Local(0, 1.2, 0.35);
+        static readonly StageRef BedGlow = BedSide.Faced(BedYaw).Local(0, 1.2, 0.35);
+        static readonly StageRef Dawn = StageRef.Of("homeWindow").World(0, 1.5, -0.6);
+        static readonly StageRef TvGlow = StageRef.Of("homeRadio").World(1.61, 0.7, -0.12); // low against the wall under the screen: tints the room without a highlight on the glass
+        static readonly StageRef EntryLight = StageRef.Of("homeExitDoor").World(-0.2, 2.15, 0.6); // the entry's sensor lamp
+        static readonly StageRef BagApproach = StageRef.Of("homeBag").World(0.35, 0, 0.9);
+        static readonly StageRef BagSpot = StageRef.Of("homeBag").World(0.45, 0, -0.3);
+        static readonly StageRef DoorApproach = StageRef.Of("homeExitDoor").World(-0.4, 0.15, 1.6);
+        static readonly StageRef DoorSpot = StageRef.Of("homeExitDoor").World(-0.3, 0.15, 0.85);
+        static readonly StageRef StairsAt = StageRef.Of("spawn:stairs3F");
+        const string PhoneBlue = "#bcd4ff", Morning = "#ffe3bf", TvBlue = "#cfe0ff", Lamp = "#ffe2b0";
+
+        public static readonly StageShot Bed = StageShots.Register(new StageShot("22.bed", "apartment")
+            .From(StageRef.Of("homeBed").World(1.4, 1.45, -1.8)).Look(StageRef.Of("homeBed").World(0.55, 0.95, -0.1)).Lens(38)
+            .Pushed(dolly: 0.45, seconds: 9).Shows("302 bedroom before seven: 정민 by the bed, the phone lit in his hands"));
+        public static readonly StageShot Window = StageShots.Register(new StageShot("22.window", "apartment")
+            .From(StageRef.Of("homeWindow").World(1.2, 1.5, -2.6)).Look(StageRef.Of("homeWindow").Up(1.25)).Lens(44)
+            .Pushed(dolly: 0.3, seconds: 7).Shows("the living-room window, the morning outside; 정민 at it after the correction"));
+        public static readonly StageShot Chat = StageShots.Register(new StageShot("22.chat", "apartment")
+            .From(BedSide.Faced(BedYaw).Local(-0.6, 1.55, 1.6)).Look(BedSide.Faced(BedYaw).Local(0, 1.35, 0.15)).Lens(34)
+            .Shows("정민 by the bed from the front, his face lit by the phone: the neighbours' chat"));
+        public static readonly StageShot Ask = StageShots.Register(new StageShot("22.ask", "apartment")
+            .From(StageRef.Of("homeRadio").World(1.06, 1.55, 0.88)).Look(AskTarget).Lens(46)
+            .Shows("the living room from its corner: the table with the radio, the TV, 정민 with his phone, the hall to the front door"));
+        public static readonly StageShot AskMid = StageShots.Register(new StageShot("22.ask.mid", "apartment") { Hand = 0.016 }
+            .From(StageRef.Of("homeRadio").World(0.71, 1.53, -0.17)).Look(AskTarget).Lens(42)
+            .Shows("the same, closer: minutes have gone"));
+        // aimed between 정민 and the hall (2.1 m from him, waist up), so the late frame keeps both; a nervier hand
+        public static readonly StageShot AskLate = StageShots.Register(new StageShot("22.ask.late", "apartment") { Hand = 0.022 }
+            .From(StageRef.Of("homeRadio").World(0.85, 1.5, 0.1)).Look(StageRef.Of("homeRadio").World(-0.42, 1.16, -1.93)).Lens(32)
+            .Pushed(dolly: 0.2, seconds: 5)
+            .Shows("close on 정민, the hall to the front door behind him: little time left"));
+        public static readonly StageShot Phone = StageShots.Register(new StageShot("22.phone", "apartment")
+            .From(LivingSpot.Faced(0).Local(0.55, 1.6, -1.0)).Look(LivingSpot.Faced(0).Local(0, 1.15, 0.35)).Lens(28)
+            .Shows("over 정민's shoulder in the living room: the phone in his hands"));
+        public static readonly StageShot Radio = StageShots.Register(new StageShot("22.radio", "apartment")
+            .From(StageRef.Of("homeRadio").World(-1.05, 1.5, 1.15)).Look(StageRef.Of("homeRadio").World(0.75, 0.75, -0.05)).Lens(40)
+            .Pushed(dolly: 0.25, seconds: 6).Shows("the radio on the living-room table and the TV on the wall, lit by the broadcast"));
+        public static readonly StageShot Bag = StageShots.Register(new StageShot("22.bag", "apartment")
+            .From(StageRef.Of("homeBag").World(0.25, 1.45, 2.5)).Look(StageRef.Of("homeBag").Up(0.35)).Lens(40)
+            .Shows("down the hall to the bag by the front door; 정민 picks it up"));
+        public static readonly StageShot Door = StageShots.Register(new StageShot("22.door", "apartment")
+            .From(StageRef.Of("homeExitDoor").World(-0.475, 1.6, 2.5)).Look(StageRef.Of("homeExitDoor").Up(1.25)).Lens(42)
+            .Shows("the front door from the hall, the entry lamp on; 정민 steps to it"));
+        // from the half-landing below (floor 4.2, eye 1.5 m up) up the flight to the 3F landing: the people stay on the
+        // flat landing (a staged walk keeps its height, so it never goes down the steps themselves)
+        public static readonly StageShot Stairs = StageShots.Register(new StageShot("22.stairs", "apartment")
+            .From(StairsAt.World(-0.85, 0.1, 3.5)).Look(StairsAt.World(-0.85, 1.0, 0.3)).Lens(42)
+            .Pushed(dolly: 0.2, seconds: 7)
+            .Shows("up the stair flight from the half-landing: 정민 (and 304호 어르신) come to the head of the stairs on the 3F landing"));
+        static readonly StageRef JmStairsFrom = StairsAt.World(0.15, 0, -0.45), JmStairsTo = StairsAt.World(-0.6, 0, 0.45);
+        static readonly StageRef ElderStairsFrom = StairsAt.World(-0.3, 0, -0.5), ElderStairsTo = StairsAt.World(-1.15, 0, 0.3);
+
+        /// <summary>Every shot of the interlude (the catalogue has them too).</summary>
+        public static readonly StageShot[] Shots = { Bed, Window, Chat, Ask, AskMid, AskLate, Phone, Radio, Bag, Door, Stairs };
+        static readonly StageShot[] AskShots = { Ask, AskMid, AskLate };
+
+        /// <summary>How tight the decision shot is, from the minutes since the text: 0 wide, 1 closer, 2 close.</summary>
+        public static int AskStage(int elapsed) => elapsed < 7 ? 0 : elapsed < 14 ? 1 : 2;
+
+        /// <summary>The shot a 판단 is made over, minutes after the text.</summary>
+        public static StageShot AskShot(int elapsed) => AskShots[AskStage(elapsed)];
+
+        /// <summary>The morning light at the window (StoryCine intensity), growing with the minutes since the text.</summary>
+        public static double Daylight(int elapsed) => 0.8 + 0.07 * Math.Max(0, Math.Min(TwentyTwoLogic.Span, elapsed));
+
+        /// <summary>
+        /// The shot a pick cuts to (its thing), or null for an id the scene does not know. Listening with 304호 어르신 is
+        /// at her door (out of the front door); getting ready without a packed bag ends at the front door, not the bag.
+        /// </summary>
+        public static StageShot ShotFor(string pick, bool withElder = false, bool bagPacked = true) => pick switch
+        {
+            "app" or "call" or "text" or "redial" or "chat" => Phone,
+            "listen" when withElder => Door,
+            "official" or "listen" => Radio,
+            "ready" when !bagPacked => Door,
+            "ready" => Bag,
+            "elder" or "down" => Door,
+            "sleep" => Bed,
+            _ => null,
+        };
+
+        /// <summary>정민 bends for the bag in the ready pick only when there is a packed bag to take.</summary>
+        public static bool PicksUpBag(string pick, bool bagPacked) => pick == "ready" && bagPacked;
+
+        /// <summary>The clock line before a 판단 (the minutes since the text, as the talk's own meta), none before the first.</summary>
+        public static bool ShowsClock(int picksSoFar) => picksSoFar > 0;
+
+        /// <summary>The pick's talk plays on the phone screen (the readable UI's phone skin).</summary>
+        public static bool OnPhone(string pick) => pick is "app" or "call" or "text" or "redial" or "chat";
+
+        /// <summary>
+        /// The act after the pick plays inside the decision's held shot. Not for 304호 (AtHall holds its own camera) or the
+        /// walk down (its own shot, and the level jump to the lobby after it).
+        /// </summary>
+        public static bool ActStaysStaged(string pick, bool withElder) =>
+            ShotFor(pick) != null && pick != "elder" && pick != "down" && !(pick == "listen" && withElder);
+
+        /// <summary>The short answer to a pick: a cut to its thing, a hand reaching, the light changing.</summary>
+        static StageReactions Reactions(StageActor jm, bool withElder, bool bagPacked) => new StageReactions
+        {
+            ["official"] = b => b.Cut(Radio).Light(TvGlow, 2.6, TvBlue, 3.5, 2).For(1.2),
+            // with 어르신 the broadcast is heard at her place (AtHall): out of our door, not our own TV
+            ["listen"] = b => (withElder ? ToDoorBeat(b, jm) : b.Cut(Radio).Light(TvGlow, 2.6, TvBlue, 3.5, 2)).For(1.2),
+            // a packed bag: he bends for it; none: water and a charger go by the front door
+            ["ready"] = b => (PicksUpBag("ready", bagPacked) ? b.Cut(Bag).Light(EntryLight, 2.8, Lamp, 4, 2).Do(() => _ = Fetch(jm)) : ToDoorBeat(b, jm)).For(1.4),
+            ["elder"] = b => ToDoorBeat(b, jm).For(1.3),
+            ["down"] = b => ToDoorBeat(b, jm).For(1.3),
+            ["sleep"] = b => ToBed(b, jm).For(1.4),
+            ["*"] = b => b.Cut(Phone).Light(HandGlow, 2.8, PhoneBlue, 2.0, 0).Anim(jm, "phone").For(0.9),
+        };
+
+        static StageBeat ToDoorBeat(StageBeat b, StageActor jm) => b.Cut(Door).Light(EntryLight, 2.8, Lamp, 4, 2).Do(() => ToDoor(jm));
+
+        /// <summary>Back to the bed: 정민 stands by it with the phone, the room's other lights down, only the phone's glow.</summary>
+        static StageBeat ToBed(StageBeat b, StageActor jm) =>
+            b.Do(() => jm.MoveTo(BedSide, BedYaw).Anim("phone")).Cut(Bed).LightOff(1).LightOff(0).Light(BedGlow, 1.0, PhoneBlue, 1.6, 2);
+
+        /// <summary>
+        /// The time before a 판단 (after the first): the decision shot leans in a little more each stage while the clock
+        /// line (the talk's own meta, nothing new) holds a moment. Unrecorded; already complete when nothing is staged.
+        /// </summary>
+        static Task ClockBeat(StoryContext ctx, TwentyTwoRun run, string meta)
+        {
+            if (!ShowsClock(run.Picks.Count)) return Task.CompletedTask;
+            Stage.Nudge(ctx, 0.12 + 0.08 * AskStage(run.Elapsed), 1.2);
+            return Stage.Line(ctx, null, meta, 1400);
+        }
+
+        /// <summary>정민 is already in the hall: a few steps to the bag, then he bends for it.</summary>
+        static async Task Fetch(StageActor jm)
+        {
+            try
+            {
+                jm.MoveTo(BagApproach, 0).Anim("idle");
+                await jm.WalkTo(1.0, BagSpot);
+                jm.Face(StageRef.Of("homeBag")).Clip("pickup");
+            }
+            catch (Exception) { /* staging is cosmetic */ }
+        }
+
+        static void ToDoor(StageActor jm)
+        {
+            jm.MoveTo(DoorApproach, 0).Anim("idle");
+            _ = jm.WalkTo(0.9, DoorSpot);
+        }
+
+        /// <summary>The living room for a 판단: 정민 with his phone, the phone's glow and the morning light of this minute.</summary>
+        static StageActor Living(StoryContext ctx, int elapsed)
+        {
+            Stage.StandAt(ctx, LivingSpot, 0);
+            var jm = Stage.Actor(ctx, "jeongmin", LivingSpot, 0, "phone", "jm22");
+            Stage.Light(ctx, HandGlow, 1.6, PhoneBlue, 2.0, 0);
+            Stage.Light(ctx, Dawn, Daylight(elapsed), Morning, 7, 1);
+            return jm;
+        }
 
         // ---------------------------------------------------------------- read aloud (low vision)
 
@@ -91,21 +268,35 @@ namespace AiOn.Story
             ctx.Hud.SetChapter("1장", "준비 — 「22분」");
             ctx.Refresh();
 
-            await Text(ctx, TwentyTwoLogic.AlertSms(StoryCommon.Area), "06:41");
-            ctx.Stat("tension", 8);
-            await Say(ctx, "정민", new[]
+            // the alert over 정민 by the bed, the phone lit in his hands; the loudspeaker over the window; the chat on the phone
+            using (Stage.Moment(ctx, Bed)) // the alert has its own screen; the talks below set their own look
             {
-                "대피할 준비를 하라는데… 왜? 어디로?",
-                deaf ? "창밖 건너편 동에서 사람들이 창문을 열고 밖을 내다본다. 무슨 방송이 나오는 모양이다. 휴대폰 말고는 아무 신호도 없다."
-                     : "창밖 멀리서 확성기 방송이 울린다. 말소리가 울려 무슨 말인지 들리지 않는다. 사이렌은 울리지 않는다.",
-            }, null, "302호 · 06:41");
-            await Say(ctx, "103동 단톡방", new[]
-            {
-                "\"이거 뭐예요? 어디로 대피하라는 거예요?\"",
-                "\"애들 깨워서 옷은 입혔는데 어디로 가요?\"",
-                "\"오발령 아닌가요? 그냥 자요.\"",
-                $"\"{RumorAnatomy.PhotoPostText}\" {RumorAnatomy.PhotoSeen}", // taken apart after the correction (루머 해부)
-            }, null, "06:42 · 알림 37개");
+                Stage.StandAt(ctx, BedSide, BedYaw);
+                var jm = Stage.Actor(ctx, "jeongmin", BedSide, BedYaw, "phone", "jm22");
+                Stage.Light(ctx, BedGlow, 2.4, PhoneBlue, 2.2, 0);
+                Stage.Light(ctx, Dawn, Daylight(0), Morning, 7, 1);
+                await Text(ctx, TwentyTwoLogic.AlertSms(StoryCommon.Area), "06:41");
+                ctx.Stat("tension", 8);
+                await Stage.React(ctx, b => b.Push(0.25, 1.0).LookAt(jm, StageRef.Of("homeWindow").Up(1.3)).For(1.0));
+                Stage.Cut(ctx, Window);
+                using (Stage.Presenting(ctx, "slate", StageRef.Of("homeWindow").Up(1.4), "left"))
+                    await Say(ctx, "정민", new[]
+                    {
+                        "대피할 준비를 하라는데… 왜? 어디로?",
+                        deaf ? "창밖 건너편 동에서 사람들이 창문을 열고 밖을 내다본다. 무슨 방송이 나오는 모양이다. 휴대폰 말고는 아무 신호도 없다."
+                             : "창밖 멀리서 확성기 방송이 울린다. 말소리가 울려 무슨 말인지 들리지 않는다. 사이렌은 울리지 않는다.",
+                    }, null, "302호 · 06:41");
+                Stage.Cut(ctx, Chat);
+                jm.LookAt(null);
+                using (Stage.Presenting(ctx, "phone", BedSide.Up(1.2), "right"))
+                    await Say(ctx, "103동 단톡방", new[]
+                    {
+                        "\"이거 뭐예요? 어디로 대피하라는 거예요?\"",
+                        "\"애들 깨워서 옷은 입혔는데 어디로 가요?\"",
+                        "\"오발령 아닌가요? 그냥 자요.\"",
+                        $"\"{RumorAnatomy.PhotoPostText}\" {RumorAnatomy.PhotoSeen}", // taken apart after the correction (루머 해부)
+                    }, null, "06:42 · 알림 37개");
+            }
 
             ctx.Pass(1); // a minute of reading the chat
             var run = new TwentyTwoRun { Deaf = deaf, Minute = TwentyTwoLogic.SentAt + 1 };
@@ -113,14 +304,24 @@ namespace AiOn.Story
             {
                 var offered = run.Available();
                 string meta = $"{Clock(run.Minute)} · 문자를 받은 지 {run.Elapsed}분";
-                var pick = await Say(ctx, "판단", new[] { run.Picks.Count == 0 ? "무엇부터 할까?" : "그다음은?" },
-                    offered.Select(a => new TalkChoice(a.Id, a.Label)).ToList(), meta) ?? offered[0].Id;
-                if (offered.All(a => a.Id != pick)) pick = offered[0].Id;
-                int before = run.Minute;
-                run.Pick(pick);
-                int spent = Math.Min(run.Minute, TwentyTwoLogic.CorrectionAt) - before;
-                if (spent > 0) ctx.Pass(spent);
-                await Act(ctx, run, pick);
+                string pick;
+                bool acted = false;
+                // the decision over the living room: tighter and lighter as the minutes go; the pick cuts to its thing
+                using (Stage.Moment(ctx, AskShot(run.Elapsed), new StagePresent("slate", LivingSpot.Up(1.25), "right")))
+                {
+                    var jm = Living(ctx, run.Elapsed);
+                    await ClockBeat(ctx, run, meta);
+                    pick = await Say(ctx, "판단", new[] { run.Picks.Count == 0 ? "무엇부터 할까?" : "그다음은?" },
+                        offered.Select(a => new TalkChoice(a.Id, a.Label)).ToList(), meta) ?? offered[0].Id;
+                    if (offered.All(a => a.Id != pick)) pick = offered[0].Id;
+                    await Stage.React(ctx, pick, Reactions(jm, run.WithElder, g.Knows("bagPacked")));
+                    int before = run.Minute;
+                    run.Pick(pick);
+                    int spent = Math.Min(run.Minute, TwentyTwoLogic.CorrectionAt) - before;
+                    if (spent > 0) ctx.Pass(spent);
+                    if (ActStaysStaged(pick, run.WithElder)) { await Act(ctx, run, pick); acted = true; }
+                }
+                if (!acted) await Act(ctx, run, pick);
             }
             if (run.Down && run.Minute < TwentyTwoLogic.CorrectionAt)
                 await ctx.Modal(() => ctx.Caption(deaf ? "지하주차장 입구 앞에 이웃 몇이 먼저 와 있다. 다들 휴대폰만 들여다본다." : "지하주차장 입구 앞에 이웃 몇이 먼저 와 있다. 다들 휴대폰만 들여다보며 웅성거린다.", null, 3000));
@@ -139,6 +340,8 @@ namespace AiOn.Story
             var g = ctx.G;
             bool deaf = run.Deaf;
             string where = $"302호 · {Clock(Math.Min(run.Minute, TwentyTwoLogic.CorrectionAt))}";
+            // the phone's own talks are drawn as the phone (nothing when staging is off)
+            using var screen = OnPhone(id) ? Stage.Presenting(ctx, "phone", LivingSpot.Up(1.2), "right") : null;
             switch (id)
             {
                 case "app":
@@ -190,9 +393,19 @@ namespace AiOn.Story
                     });
                     break;
                 case "down":
-                    await Say(ctx, "정민", run.WithElder
-                        ? new[] { "어르신 손을 잡고 계단으로 천천히 내려간다. 엘리베이터 앞에는 사람들이 줄을 서 있다." }
-                        : new[] { "계단으로 단지 지하주차장까지 내려간다. 엘리베이터 앞에는 사람들이 줄을 서 있다." }, null, "103동 계단");
+                    // held up the flight while 정민 (and 304호 어르신) come through the stair door to the head of the stairs;
+                    // the walks stay on the flat 3F landing. Ends before the jump to the lobby.
+                    using (Stage.Hold(ctx, Stairs))
+                    {
+                        var jm = Stage.Actor(ctx, "jeongmin", JmStairsFrom, Math.PI, "idle", "jm22");
+                        var elder = run.WithElder ? Stage.Actor(ctx, "elder", ElderStairsFrom, Math.PI, "idle", "elder22") : StageActor.None;
+                        Stage.Light(ctx, StairsAt.World(-0.7, 2.0, 0.1), 2.2, "#e8eef8", 6, 0);
+                        _ = jm.WalkTo(run.WithElder ? 0.5 : 0.8, JmStairsTo);
+                        _ = elder.WalkTo(0.5, ElderStairsTo);
+                        await Say(ctx, "정민", run.WithElder
+                            ? new[] { "어르신 손을 잡고 계단으로 천천히 내려간다. 엘리베이터 앞에는 사람들이 줄을 서 있다." }
+                            : new[] { "계단으로 단지 지하주차장까지 내려간다. 엘리베이터 앞에는 사람들이 줄을 서 있다." }, null, "103동 계단");
+                    }
                     await ctx.Goto("apartment", "lobby", "interior"); // 1층, on the way to the car park's door
                     if (g.Knows("shelterLocated")) ctx.Toast("지정 대피소는 생활문화센터 지하주차장. 안내가 나오면 그리로 옮기자.", "self", 4200);
                     break;
@@ -231,13 +444,14 @@ namespace AiOn.Story
             var g = ctx.G;
             bool deaf = run.Deaf;
             ctx.Pass(1); // the HUD clock keeps up with the chat's times
-            await Say(ctx, "103동 단톡방", new[]
-            {
-                "\"오발령이래요. 왜 그랬는지는 안 나와 있네요.\"",
-                "\"택시 타고 가던 중이었어요. 허탈하네.\"",
-                "\"다음엔 문자 와도 그냥 잘래요.\"",
-                RumorAnatomy.PhotoCorrection, // the poster checked the photo's original post (not another '~래요')
-            }, null, Clock(ctx.G.Minute));
+            using (Stage.Presenting(ctx, "phone"))
+                await Say(ctx, "103동 단톡방", new[]
+                {
+                    "\"오발령이래요. 왜 그랬는지는 안 나와 있네요.\"",
+                    "\"택시 타고 가던 중이었어요. 허탈하네.\"",
+                    "\"다음엔 문자 와도 그냥 잘래요.\"",
+                    RumorAnatomy.PhotoCorrection, // the poster checked the photo's original post (not another '~래요')
+                }, null, Clock(ctx.G.Minute));
             if (run.WithElder)
             {
                 // the thanks fits what 정민 did after knocking: went down with her, waited with her, or did not come back
@@ -247,11 +461,30 @@ namespace AiOn.Story
                 else await AtHall(ctx, () => Say(ctx, "304호 어르신", new[] { "어르신은 신발을 신은 채 문 앞에서 기다리고 계셨다.", "\"그래도 와 줘서 고마워요. 다음엔 같이 내려가요.\"" }, null, "304호 앞"));
             }
             ctx.Pass(1);
-            var next = await Say(ctx, "판단", new[] { "다음에 또 경보 문자가 오면?" }, new List<TalkChoice>
+            string next;
+            // at home (not down at the car park): the decision at the window in the full morning light
+            using (run.Down ? null : Stage.Moment(ctx, Window, new StagePresent("slate", StageRef.Of("homeWindow").Up(1.4), "left")))
             {
-                new("check", "그래도 먼저 확인하고, 준비하고, 어르신부터 챙긴다"),
-                new("doubt", "또 오발령이겠지. 다음엔 그냥 잔다"),
-            }, Clock(ctx.G.Minute)) ?? "check";
+                var jm = StageActor.None;
+                if (!run.Down)
+                {
+                    Stage.StandAt(ctx, WindowSpot, Math.PI);
+                    jm = Stage.Actor(ctx, "jeongmin", WindowSpot, Math.PI, "idle", "jm22");
+                    Stage.Light(ctx, Dawn, Daylight(TwentyTwoLogic.Span) + 0.6, Morning, 8, 1);
+                }
+                next = await Say(ctx, "판단", new[] { "다음에 또 경보 문자가 오면?" }, new List<TalkChoice>
+                {
+                    new("check", "그래도 먼저 확인하고, 준비하고, 어르신부터 챙긴다"),
+                    new("doubt", "또 오발령이겠지. 다음엔 그냥 잔다"),
+                }, Clock(ctx.G.Minute)) ?? "check";
+                // nothing staged down at the car park (and a reaction outside a hold would only be a pause)
+                if (!run.Down)
+                    await Stage.React(ctx, next, new StageReactions
+                    {
+                        ["doubt"] = b => ToBed(b, jm).For(1.2),
+                        ["*"] = b => b.Nod(jm).Push(0.3, 1.2).For(1.0),
+                    });
+            }
             if (next != "doubt") next = "check";
             if (run.Down)
             {

@@ -395,6 +395,13 @@ namespace AiOn.Story
         /// <summary>Nobody is behind the counter: 이수아 has gone to her family and left a note and a cash box.</summary>
         static async Task StoreEvening(StoryContext ctx)
         {
+            // staged (TownStaging; nothing recorded): a slow look across the dark counter to the note, the shelf and the
+            // cash box, 102동 주민 as a body for the rumour and the barter, the shop front on the way out
+            using (var visit = TownStaging.Store(ctx)) await StoreEveningScene(ctx, visit);
+        }
+
+        static async Task StoreEveningScene(StoryContext ctx, TownStaging.StoreVisit visit)
+        {
             var g = ctx.G;
             await ctx.Ui.Card(new CardOptions
             {
@@ -402,6 +409,7 @@ namespace AiOn.Story
                 Body = { "정전으로 영업을 멈춥니다. 본가에 다녀올게요. — 이수아", "급하신 분은 남은 건전지·생수를 가져가시고, 현금은 계산대 옆 통에 넣어 주세요. 카드 단말기는 안 됩니다." },
                 Actions = new List<CardAction> { new("ok", "둘러본다", true) },
             });
+            TownStaging.StoreGoods(ctx);
             int cash = Count(g, "cash");
             if (cash > 0)
             {
@@ -433,8 +441,10 @@ namespace AiOn.Story
                 if (pick == "iou") { Add("batteries_aa", 1); ctx.Remember("store_iou"); }
                 if (pick == "take") { Add("batteries_aa", 1); Add("water_500", 2); ctx.Remember("store_took"); }
             }
-            await Neighbors.StoreRumor(ctx); // judge the claim by its source, then spread or check
-            await Neighbors.Barter(ctx);
+            await visit.Meet(); // staged: 102동 주민 walks up to the counter (complete at once when not staged)
+            await Neighbors.StoreRumor(ctx, visit); // judge the claim by its source, then spread or check
+            await Neighbors.Barter(ctx, visit);
+            TownStaging.StoreExit(ctx, visit);
             var shutter = await ctx.Ui.Talk(new TalkOptions
             {
                 Speaker = "바로편의점", Role = "나가는 길", Lines = { "가게 셔터가 반쯤 열린 채다." },

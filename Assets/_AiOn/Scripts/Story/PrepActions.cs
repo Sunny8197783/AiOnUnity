@@ -373,15 +373,21 @@ namespace AiOn.Story
                             await ctx.Ui.Talk(T("휴대용 라디오", "건전지식", new[] { "건전지가 없어 켜지지 않는다. 라디오는 있지만 지금은 쓸 수 없다." }));
                             ctx.Event("radio_blocked", new JObject { ["why"] = "batteries" }); return null;
                         }
-                        var res = await ctx.Ui.Open("radio", new JObject
+                        var stations = new JArray
+                        {
+                            new JObject { ["freq"] = 95.1, ["name"] = "음악 방송", ["kind"] = "music", ["lines"] = new JArray("(잔잔한 음악이 흐른다)") },
+                            new JObject { ["freq"] = RadioFreq, ["name"] = $"재난방송 주관방송사 라디오 (게임 속 주파수 {F(RadioFreq)}MHz)", ["kind"] = "official", ["lines"] = new JArray("지금은 평상시 프로그램입니다.", "비상시에는 이 방송에서 정부와 지자체 안내를 전합니다. (가상 방송)") },
+                        };
+                        // 손으로 익히기: the first time the radio is handled, its bench (cells, power, band, antenna, tuning). Null
+                        // under the tests and once met: the screen then opens exactly as before; after the bench it starts where
+                        // the bench left the radio (RadioBenchLogic.Carry adds powered / antenna / start, nothing else).
+                        var bench = await HandsOn.Run(ctx, AiOn.Game.HandsOn.RadioBenchLogic.BenchId,
+                            AiOn.Game.HandsOn.RadioBenchLogic.Extra(HandsOn.Learn, stations, AiOn.Game.HandsOn.RadioBenchLogic.BatteryOk, false, 89.5));
+                        var res = await ctx.Ui.Open("radio", AiOn.Game.HandsOn.RadioBenchLogic.Carry(new JObject
                         {
                             ["mode"] = "guided", ["start"] = 89.5, ["battery"] = true, ["extraSeconds"] = 0,
-                            ["stations"] = new JArray
-                            {
-                                new JObject { ["freq"] = 95.1, ["name"] = "음악 방송", ["kind"] = "music", ["lines"] = new JArray("(잔잔한 음악이 흐른다)") },
-                                new JObject { ["freq"] = RadioFreq, ["name"] = $"재난방송 주관방송사 라디오 (게임 속 주파수 {F(RadioFreq)}MHz)", ["kind"] = "official", ["lines"] = new JArray("지금은 평상시 프로그램입니다.", "비상시에는 이 방송에서 정부와 지자체 안내를 전합니다. (가상 방송)") },
-                            },
-                        });
+                            ["stations"] = stations,
+                        }, bench));
                         bool official = res is JObject ro && Truthy(ro["official"]);
                         Drills.RecordEncounter(g, "radio", official ? "tuned" : "opened");
                         g.SetKnow("radioChecked", true); if (official) g.SetKnow("radioFreq", RadioFreq);
@@ -397,6 +403,8 @@ namespace AiOn.Story
                             await ctx.Ui.Talk(T("손전등", "베란다 수납장", new[] { "손전등은 있는데 건전지가 없다. 켜지지 않는다." }));
                             ctx.Event("light_blocked", new JObject()); return null;
                         }
+                        // hands-on: cap off, cells in the right way round, cap on, switch (first time only; nothing under the tests)
+                        await HandsOn.Run(ctx, AiOn.Game.HandsOn.FlashlightBenchLogic.BenchId);
                         light = true; ctx.Toast("손전등이 켜진다. 현관 신발장 위에 두었다."); Show(); return null;
                     }),
                     ["homeDesk"] = H(async () =>
@@ -430,6 +438,8 @@ namespace AiOn.Story
                     [LookFirstScene.Point] = H(() => Partition(ctx)),
                     ["homeGas"] = H(async () =>
                     {
+                        // hands-on: the range cock, the 중간밸브, the main valve, then the smell-of-gas beat (first time only)
+                        await HandsOn.Run(ctx, AiOn.Game.HandsOn.GasBenchLogic.BenchId);
                         if (!g.Knows("gasValve")) ctx.Event("gas_checked", new JObject());
                         g.SetKnow("gasValve", true); gas = true;
                         await ctx.Ui.Talk(T("가스 중간 밸브", "주방", new[] { "레인지 옆 가스 중간 밸브 위치를 확인했다.", ctx.Facts.Text("alert_caution") }));
@@ -437,6 +447,8 @@ namespace AiOn.Story
                     }),
                     ["homeBreaker"] = H(async () =>
                     {
+                        // hands-on: cover, the test button of the 누전차단기, the flood beat (first time only)
+                        await HandsOn.Run(ctx, AiOn.Game.HandsOn.BreakerBenchLogic.BenchId);
                         g.SetKnow("breaker", true); breaker = true;
                         await ctx.Ui.Talk(T("분전반", "현관 위", new[] { "누전차단기와 개폐기가 있다.", ctx.Facts.Text("power_home") }));
                         Show(); return null;
@@ -538,11 +550,15 @@ namespace AiOn.Story
         {
             var g = ctx.G;
             ctx.SetLevelState("apartment", "seoyeonDoor", "open");
+            using var staged = NeighbourStaging.Meet(ctx, "seoyeon"); // staged: a shot on her and a wave (no recorded call)
+            await staged.Talk();
             await ctx.Ui.Talk(T("오서연", "303호", new[] { "아, 302호 정민 씨죠? 오서연이에요.", "저는 보행 보조기를 써요. 이 카드에 제 상황을 적어 뒀어요." }));
+            staged.Point();
             var body = SeoyeonCard.ToList(); body.Add(ctx.Facts.Text("people_card"));
             await ctx.Ui.Card(new CardOptions { Kind = "info", Title = "서연의 재난 대비 카드", Meta = "서연이 직접 쓴 카드", Body = body, Actions = new List<CardAction> { new("ok", "읽었다", true) } });
             var pick = await ctx.Ui.Talk(T("오서연", "303호", new[] { "비상시에 서로 어떻게 연락할까요? 문자가 제일 편해요.", "혹시 대피소 출입구 상황을 알게 되면, 확인한 것과 못 한 것을 나눠서 보내 줄래요? 저한테 맞는 입구는 제가 다시 볼게요." },
                 C(("sms", "문자로 연락해요"), ("both", "문자도 하고, 문에 쪽지도 남길게요"))));
+            await staged.React(pick);
             var rel = Rel(g, "seoyeon");
             rel.Contact = pick == "both" ? "both" : "sms";
             if (pick == "both") ctx.Remember("promise_note");
@@ -550,6 +566,7 @@ namespace AiOn.Story
             if (!Has(g, "batteries_aa"))
             {
                 var b = await ctx.Ui.Talk(T("오서연", "303호", new[] { "건전지 있으세요? 저 두 팩 사 놨는데 한 팩 나눠 드릴까요?" }, C(("yes", "고마워요, 받을게요"), ("no", "괜찮아요"))));
+                await staged.React(b);
                 if (b == "yes")
                 {
                     EnsureItem(g, "batteries_aa", false).Home += 1;
@@ -558,13 +575,17 @@ namespace AiOn.Story
             }
             await ctx.Ui.Talk(T("오서연", "303호", new[] { "금요일 저녁엔 병원 진료가 있어서 좀 늦게 들어와요. 무슨 일 있으면 문자 주세요." }));
             ctx.Note("서연(303호): 문자로 연락. 출입구 상황은 확인한 것과 못 한 것을 나눠서.", "neighbor", "apartment");
+            staged.Dispose();
             ctx.SetLevelState("apartment", "seoyeonDoor", "closed");
         }
 
         static async Task TalkManager(StoryContext ctx)
         {
             var g = ctx.G;
+            using var staged = NeighbourStaging.Meet(ctx, "manager"); // staged: a shot on him at his window and a wave (no recorded call)
+            await staged.Talk();
             await ctx.Ui.Talk(T("박영수 소장", "관리사무소", new[] { "아이고, 302호. 오늘 민원이 밀려서 길게는 못 해요.", "정전되면 엘리베이터는 못 써요. 계단 비상등은 배터리로 켜지고요.", "우리 단지 대피소는 길 건너 생활문화센터 지하예요. 정문이 동쪽 문이고, 계단 A, 차 다니는 진출입로 B. C 경사로는 아직 공사 중이에요.", "소화기는 층마다 복도 소화전 옆에 있어요." }));
+            staged.Dispose();
             var rel = Rel(g, "manager");
             rel.Contact = "office"; rel.Trust += 1;
             g.SetKnow("entrancesHeard", true);
@@ -574,10 +595,14 @@ namespace AiOn.Story
         static async Task TalkClerk(StoryContext ctx)
         {
             var g = ctx.G;
+            using var staged = NeighbourStaging.Meet(ctx, "clerk"); // staged: a shot over the counter and a wave (no recorded call)
+            await staged.Talk();
             await ctx.Ui.Talk(T("이수아", "바로편의점", new[] { "어서 오세요. 건전지요? 오늘 거의 다 나갔어요. 내일 오전에 더 들어온다고는 했는데, 확실하진 않아요.", "생수는 마트가 더 싸요. 1인 6병 한정이래요.", "정전되면 카드 단말기가 안 될 수도 있대요. 현금 조금 있으면 좋을 거예요. 저도 들은 얘기지만요." }));
             var pick = await ctx.Ui.Talk(T("이수아", "바로편의점", new[] { "무슨 일 있으면 가게로 오세요. 근데 저도 언제까지 일할지는 몰라요. 본가가 지방이라서요." },
                 C(("watch", "가게 비우시면 셔터라도 봐 드릴게요"), ("bye", "조심히 다녀오세요"))));
+            await staged.React(pick);
             if (pick == "watch") { ctx.Remember("promise_store"); await ctx.Ui.Talk(T("이수아", "바로편의점", new[] { "정말요? 그럼 마음이 좀 놓이네요. 고마워요." })); }
+            staged.Dispose();
             var rel = Rel(g, "clerk");
             rel.Contact = "store"; rel.Trust += 1;
             ctx.Note("수아: 건전지 내일 오전 입고 예정(확실하지 않음). 정전 시 현금만 받을 수도 있음.", "neighbor", "store");

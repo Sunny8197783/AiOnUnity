@@ -78,6 +78,41 @@ namespace AiOn.Story
 
         public static bool Toggle(StoryContext ctx) => Array.IndexOf(ToggleProfiles, ctx?.Settings?.Profile ?? "") >= 0;
 
+        /// <summary>손으로 익히기: the extinguisher's bench (HandsOn.Run shows it the first time a save holds one).</summary>
+        public const string BenchId = "extinguisher";
+
+        /// <summary>
+        /// The bench's options: the practice is the unhurried first meeting (learn); at a real fire it is the short recall
+        /// with the way straight to the real thing. low: the gauge reads left of green (the corridor one nobody reported).
+        /// </summary>
+        public static JObject BenchExtra(bool practice, bool low, bool gaugeChecked = false)
+        {
+            var o = new JObject { ["mode"] = practice ? HandsOn.Learn : HandsOn.Recall };
+            if (low) o["low"] = true;
+            // 1장: the gauge of this same corridor extinguisher was read a moment ago (the extgauge screen). The bench
+            // does not ask for it again, and its needle sits where that screen showed it (left of green).
+            if (practice && gaugeChecked) { o["gaugeChecked"] = true; o["needle"] = ExtinguisherCheck.CorridorNeedle; }
+            return o;
+        }
+
+        /// <summary>The practice comes straight after the 1장 gauge check of the same extinguisher (the check was played).</summary>
+        public static bool GaugeSeen(GameState g, bool practice) => practice && GaugePart != null && ExtinguisherCheck.Checked(g);
+
+        /// <summary>
+        /// Whether the bench is put in front of this try: always for the practice; at a real fire only while it is small.
+        /// A large fire (the shelter fire at the ceiling pipes, a corridor fire that has grown) is one to walk away from
+        /// (ho_ext_small), so no bench walks the player through spraying it.
+        /// </summary>
+        public static bool BenchFor(bool practice, string fire) => practice || fire != "large";
+
+        /// <summary>
+        /// Players who get the 2D screen instead of the first-person view (ScreenProfiles, reduce motion) still meet the
+        /// bench, in its accessible form (clicks instead of drags, spoken lines, cuts instead of camera moves): the host
+        /// puts it in front of the 2D screen (StoryScreens.Register).
+        /// </summary>
+        public static bool Bench2D(StorySettings settings) =>
+            settings != null && (settings.ReduceMotion || Array.IndexOf(ScreenProfiles, settings.Profile ?? "") >= 0);
+
         public static ExtinguisherSetup Setup(StoryContext ctx, string mode, string fire, Place place, bool practice = false, bool low = false, bool shouted = false) => new()
         {
             Mode = mode ?? "guided", Fire = fire == "large" ? "large" : "small", Practice = practice, Low = low, Shouted = shouted,
@@ -113,6 +148,18 @@ namespace AiOn.Story
             }
             try
             {
+                // 손으로 익히기: the first time this save takes an extinguisher down, it is handled on the bench first
+                // (seal, pin, nozzle, lever). The fire's clock has not started (the logic is ticked by the roam below, and
+                // the chapter's own roam stands aside while this runs), so nothing grows or hurts meanwhile. The view then
+                // starts as ever with the pin in: carried to the fire first, pulled there. Nothing is shown under the
+                // tests (HandsOn.Stage is null), when the bench was met before, or in front of a large fire.
+                if (BenchFor(setup.Practice, setup.Fire))
+                {
+                    var bench = await HandsOn.Run(ctx, BenchId, BenchExtra(setup.Practice, setup.Low, GaugeSeen(g, setup.Practice)));
+                    // a second guard behind the Stage's own title-return check: when the host that builds the view went
+                    // while the bench was open, the 2D screen (through host.Open and its stale check) is asked instead
+                    if (bench != null && (Available == null || !Available(ctx))) return await Screen2D(ctx, setup);
+                }
                 ctx.HandsFull = true;
                 try { v = View?.Invoke(ctx, logic, place); }
                 catch (Exception e)

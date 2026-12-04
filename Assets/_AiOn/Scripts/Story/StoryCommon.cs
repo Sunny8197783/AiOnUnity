@@ -77,6 +77,19 @@ namespace AiOn.Story
             var g = ctx.G;
             var dev = device;
             double extraSeconds = 0;
+            // 손으로 익히기: the radio's bench (recall) and its crank fallback; never reached under the tests (HandsOn.Run is null there)
+            const string crankKnow = "handsOn_radio_crank";
+            string crankBattery = null; // set when the radio is blocked: "dead" cells that ran down, or "none" at all
+            bool cranked = false;
+            JObject bench = null;
+            bool shelter = script == "shelter" || CurrentBroadcast(g) == "shelter" || (ctx.Engine != null && ctx.Engine.LevelId == "shelter");
+            JArray Stations(string[] ls) => new JArray
+            {
+                new JObject { ["freq"] = 95.1, ["name"] = "음악 방송", ["kind"] = "music", ["lines"] = new JArray("(잔잔한 음악이 흐른다)") },
+                new JObject { ["freq"] = 99.3, ["name"] = "알 수 없는 방송", ["kind"] = "rumor", ["lines"] = new JArray("…들은 얘긴데요, 그쪽 대피소는 이미 꽉 찼다더라고요… (출처를 밝히지 않는 방송)") },
+                new JObject { ["freq"] = RadioFreq, ["name"] = $"재난방송 주관방송사 라디오 (게임 속 주파수 {F(RadioFreq)}MHz)", ["kind"] = "official", ["lines"] = new JArray(ls ?? Array.Empty<string>()) },
+            };
+            double StartFor(string m) => m == "free" ? 89.5 : g.Know.TryGetValue("radioFreq", out var rf) && rf != null && rf.Type is JTokenType.Float or JTokenType.Integer ? (double)rf : 89.5;
             if (dev == null && Has(g, "radio"))
             {
                 dev = "radio";
@@ -90,8 +103,29 @@ namespace AiOn.Story
                         await ctx.Ui.Talk(new TalkOptions { Speaker = title, Role = "휴대용 라디오", Lines = { flat ? "건전지가 다 닳아 켜지지 않는다. 갈아 끼울 건전지가 없다." : "건전지가 없어 켜지지 않는다.", ctx.Facts.Text("radio_batt") } });
                         GameRules.RecordEvent(g, "radio_blocked", new JObject { ["script"] = script, ["flat"] = flat });
                         dev = null;
+                        crankBattery = flat ? AiOn.Game.HandsOn.RadioBenchLogic.BatteryDead : AiOn.Game.HandsOn.RadioBenchLogic.BatteryNone;
                     }
                 }
+            }
+            // The radio's hand crank, when its cells are flat or missing: the first time, the bench shows the cells dying (or
+            // the empty bay) and the crank filling the charge lamp; after that the crank is simply turned. Only with the
+            // benches on: without them (the tests) the radio stays blocked exactly as before.
+            if (dev == null && crankBattery != null && HandsOn.Stage != null && HandsOn.Enabled)
+            {
+                if (g.Knows(crankKnow)) { ctx.Pass(2); ctx.Toast("손잡이를 돌려 충전하고 라디오를 켰다."); cranked = true; }
+                else
+                {
+                    var r = await HandsOn.Run(ctx, AiOn.Game.HandsOn.RadioBenchLogic.BenchId, AiOn.Game.HandsOn.RadioBenchLogic.Extra(HandsOn.Recall,
+                        Stations(BroadcastLines(ctx, script)), crankBattery, shelter, StartFor(Drills.LadderStage(g, "radio"))), force: true);
+                    if (r != null && !(r["error"]?.Type == JTokenType.Boolean && (bool)r["error"]))
+                    {
+                        g.SetKnow(crankKnow, true);
+                        // charged on the bench, or the bench left at once ("바로 듣는다": the crank is turned off screen)
+                        cranked = Truthy(r["cranked"]) || Truthy(r["skipped"]);
+                        if (cranked) bench = r;
+                    }
+                }
+                if (cranked) dev = "radio";
             }
             if (dev == null)
             {
@@ -109,29 +143,34 @@ namespace AiOn.Story
             if (dev == "phone" && g.Phone.Battery <= 0) { await ctx.Ui.Talk(new TalkOptions { Speaker = title, Role = "휴대폰", Lines = { "휴대폰이 꺼져 있다." } }); return null; }
             var lines = BroadcastLines(ctx, script);
             var mode = Drills.LadderStage(g, "radio");
-            double start = mode == "free" ? 89.5 : g.Know.TryGetValue("radioFreq", out var rf) && rf != null && rf.Type is JTokenType.Float or JTokenType.Integer ? (double)rf : 89.5;
-            var res = await ctx.Ui.Open("radio", new JObject
+            double start = StartFor(mode);
+            var stations = Stations(lines);
+            // 손으로 익히기: the first time this save handles the portable radio (an emergency is running: power, antenna,
+            // tuning only). Null under the tests and once met, and never for the phone: the screen then opens exactly as
+            // before; after the bench it starts where the bench left the radio (RadioBenchLogic.Carry).
+            if (dev == "radio" && !cranked)
+            {
+                double? charge = g.Items.TryGetValue("radio", out var radioItem) && radioItem != null ? radioItem.Charge : null;
+                bench = await HandsOn.Run(ctx, AiOn.Game.HandsOn.RadioBenchLogic.BenchId, AiOn.Game.HandsOn.RadioBenchLogic.Extra(HandsOn.Recall, stations,
+                    AiOn.Game.HandsOn.RadioBenchLogic.BatteryFor(charge, extraSeconds > 0), shelter, start));
+            }
+            var res = await ctx.Ui.Open("radio", AiOn.Game.HandsOn.RadioBenchLogic.Carry(new JObject
             {
                 ["mode"] = mode, ["start"] = start, ["battery"] = true, ["extraSeconds"] = extraSeconds, ["device"] = dev,
-                ["stations"] = new JArray
-                {
-                    new JObject { ["freq"] = 95.1, ["name"] = "음악 방송", ["kind"] = "music", ["lines"] = new JArray("(잔잔한 음악이 흐른다)") },
-                    new JObject { ["freq"] = 99.3, ["name"] = "알 수 없는 방송", ["kind"] = "rumor", ["lines"] = new JArray("…들은 얘긴데요, 그쪽 대피소는 이미 꽉 찼다더라고요… (출처를 밝히지 않는 방송)") },
-                    new JObject { ["freq"] = RadioFreq, ["name"] = $"재난방송 주관방송사 라디오 (게임 속 주파수 {F(RadioFreq)}MHz)", ["kind"] = "official", ["lines"] = new JArray(lines ?? Array.Empty<string>()) },
-                },
-            });
+                ["stations"] = stations,
+            }, bench));
             // The app costs battery only once it was switched on (opening and closing it at once is free); a result without the flag (an older screen) still pays.
             if (dev == "phone") { if (!(res is JObject rp && rp["powered"]?.Type == JTokenType.Boolean && !(bool)rp["powered"])) { DrainBattery(g, PhoneBattery.Cost(g, "fm")); ctx.Refresh(); } }
             else
             {
-                ctx.Rules.Use(g, "radio");
+                if (!cranked) ctx.Rules.Use(g, "radio"); // a cranked radio runs on its charge, not on the (flat or missing) cells
                 // 휴대폰 배터리 자원: the first time the radio carries the news in the blackout, say what it saved
                 if (PhoneBattery.Live && PhoneBattery.Blackout(g.Chapter, ctx.Power) && !g.Knows(PhoneBattery.RadioKnow))
                 {
                     g.SetKnow(PhoneBattery.RadioKnow, true);
                     ctx.Toast(PhoneBattery.RadioHabit, "self", 4200);
                 }
-                if (ctx.Rules.DrainCharge(g, "radio", RadioDrain) == 0) ctx.Toast("라디오 소리가 점점 작아지더니 꺼졌다. 건전지가 다 닳았다.", "self", 4800);
+                if (!cranked && ctx.Rules.DrainCharge(g, "radio", RadioDrain) == 0) ctx.Toast("라디오 소리가 점점 작아지더니 꺼졌다. 건전지가 다 닳았다.", "self", 4800);
             }
             bool official = res is JObject ro && Truthy(ro["official"]);
             Drills.RecordEncounter(g, "radio", official ? "tuned" : "missed");

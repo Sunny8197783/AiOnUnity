@@ -1,6 +1,6 @@
 // The extinguisher in 정민's hands, first person: Resources/Props/KoreanExtinguisherHeld.glb (made by
 // Tools/extinguisher/build_held.py from the CC0 Poly Haven korean_fire_extinguisher_01: the stand and the clipped hose
-// cut off, the squeeze lever split onto its hinge, a pin and tamper seal on the holder's side, gloved hands in jacket
+// cut off, the squeeze lever split onto its hinge, a pin and tamper seal on the holder's side, 정민's own Rocketbox hands in jacket
 // sleeves, the nozzle horn). Its "Model" rides the camera low on the right, its "NozzleKit" (left hand and horn) where
 // the view points; the hose between them is a live tube (HoseMesh). The gauge gets a face and a needle of our own that
 // falls as the powder runs out.

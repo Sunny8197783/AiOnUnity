@@ -18,6 +18,8 @@
 // the paramedics take over (a torch sweeping in); a shallow focus keeps the chest sharp. Reduce motion: cuts and a
 // still camera. Without the model the old boxes stand in.
 using AiOn.Game;
+using AiOn.Game.HandsOn;
+using AiOn.UI.HandsOn;
 using AiOn.UI.Studio.Polish;
 using UnityEngine;
 
@@ -88,6 +90,11 @@ namespace AiOn.UI.Studio
         float _aedPhaseAt;
         Light _torch;
         float _handoverAt = -1f;
+        // the AED by hand (UI/HandsOn/AedRig): the drawn pads' places, the chest frame, the static pads and leads it replaces
+        AedPadPose _padPoseA, _padPoseB;
+        AedChest _chestFrame;
+        readonly System.Collections.Generic.List<GameObject> _padStatic = new();
+        AedRig _aedRig;
 
         // driven each frame by the screen
         string _who = "none";
@@ -278,6 +285,10 @@ namespace AiOn.UI.Studio
             // the model lies with its long side along his body, the tab toward his head, rolled up onto his side
             var bModelRot = Quaternion.Euler(0, yaw - 90f, 0) * Quaternion.AngleAxis(62f, Vector3.right);
             var bEnd = Pad("PadB", p, bPos, bRot, bModelRot, new Vector2(0.08f, 0.115f), skin, pad, print, padModel, false) ?? bPos - side * 0.01f;
+            // the AED by hand: the same places for the pads the player sticks on, the chest frame of AedZones (across toward his left)
+            _padPoseA = new AedPadPose(aPos + aRot * new Vector3(0, 0.0042f, 0), aModelRot);
+            _padPoseB = new AedPadPose(bPos + bRot * new Vector3(0, 0.0042f, 0), bModelRot);
+            _chestFrame = new AedChest { Notch = new Vector3(notch.x, ChestTop + 0.02f, notch.z), Across = -side, Down = toFeet, Up = Vector3.up, Radius = (float)AedZones.TorsoRadius / 100f };
             // the leads: from the box's plug down to the mat, around his head, and up to each pad
             var lead = _s.Lit(new Color(0.08f, 0.08f, 0.09f), 0.45f);
             var plug = PropKit.Find(_aed.transform, "LeadOut");
@@ -294,6 +305,12 @@ namespace AiOn.UI.Studio
                 new Vector3(head.x - 0.16f, 0.012f, notch.z), new Vector3(head.x + 0.05f, 0.012f, notch.z - side.z * 0.32f),
                 bPos - side * 0.06f + new Vector3(0, -0.06f, 0), bEnd,
             });
+            // what the AED by hand replaces with its own pads and leads (the bared skin under each pad stays)
+            foreach (Transform c in p)
+            {
+                if (c.name == "PadA" || c.name == "PadB") { foreach (Transform g in c) if (g.name != "Skin") _padStatic.Add(g.gameObject); }
+                else _padStatic.Add(c.gameObject);
+            }
             _pads.SetActive(false);
         }
 
@@ -534,6 +551,13 @@ namespace AiOn.UI.Studio
         public void ShowAed(bool box, bool pads)
         {
             if (_aed && _aed.activeSelf != box) _aed.SetActive(box);
+            if (_aedRig != null)
+            {
+                // the AED by hand: its own pads, leads and pack; here only the bared skin under the pads
+                _aedRig.Visible = box;
+                if (_pads && _pads.activeSelf != pads) _pads.SetActive(pads);
+                return;
+            }
             if (_pads && _pads.activeSelf != pads) _pads.SetActive(pads);
             if (_padPack && _padPack.activeSelf == pads) _padPack.SetActive(!pads); // the pack is open and empty once they are on
         }
@@ -583,6 +607,51 @@ namespace AiOn.UI.Studio
 
         /// <summary>How far the lid opens (degrees past shut): back past upright, resting against the handle.</summary>
         public const float LidOpen = 112f;
+
+        // ---------------------------------------------------------------- the AED by hand
+
+        /// <summary>The AED by hand's controls on this unit (made once; null when the unit has no buttons to press).</summary>
+        public AedRig AedRig => _aedRig;
+
+        /// <summary>
+        /// Makes the AED's real controls handleable (UI/HandsOn/AedRig): the player's own pads and leads take the place of
+        /// the drawn ones. separate: the connector lies unplugged beside the unit; damp: the chest has a sweat sheen to
+        /// wipe. Null (and nothing changes) without the unit.
+        /// </summary>
+        public AedRig MakeAedRig(bool separate, bool damp)
+        {
+            if (_aedRig != null || !_aed) return _aedRig;
+            bool was = _aed.activeSelf;
+            _aed.SetActive(true); // its parts' places are read from the active hierarchy
+            _aedRig = AedRig.Build(_s, _s.Set, _aed.transform, _chestFrame, _padPoseA, _padPoseB, separate, damp, _reduce);
+            _aed.SetActive(was);
+            if (_aedRig == null) return null;
+            _aedRig.Visible = was;
+            foreach (var g in _padStatic) if (g) g.SetActive(false);
+            if (_padPack) _padPack.SetActive(true);
+            return _aedRig;
+        }
+
+        /// <summary>The AED framing's field of view and how much of the gap is kept round the unit and the pads' places.</summary>
+        public static float AedFov = 40f, AedMargin = 0.14f;
+        /// <summary>The AED framing's direction from what it looks at: from above, on his left (our side) and toward his head.</summary>
+        public static Vector3 AedFrom = new(0.5f, 1f, -0.3f);
+
+        /// <summary>
+        /// The camera eases to frame the AED and his chest together (both pads' places): the unit near, the chest beyond.
+        /// Reduce motion: a cut. false: back to the pressing framing.
+        /// </summary>
+        public void FrameAed(bool on, bool cut = false)
+        {
+            if (!on || !_aed) { Frame(true, cut); return; }
+            var unit = _s.Set.InverseTransformPoint(_aed.transform.position) + Vector3.up * 0.05f;
+            var pads = (_padPoseA.Pos + _padPoseB.Pos) * 0.5f;
+            var centre = Vector3.Lerp(unit, pads, 0.55f);
+            float r = Mathf.Max(Vector3.Distance(centre, unit), Mathf.Max(Vector3.Distance(centre, _padPoseA.Pos), Vector3.Distance(centre, _padPoseB.Pos))) + AedMargin;
+            float dist = r / Mathf.Tan(AedFov * 0.5f * Mathf.Deg2Rad);
+            var dir = (_chestFrame.Across * AedFrom.x + Vector3.up * AedFrom.y + _chestFrame.Down * AedFrom.z).normalized;
+            Go(centre + dir * dist, centre, AedFov, cut || _reduce ? 0f : 1.0f);
+        }
 
         void AnimateTorch()
         {

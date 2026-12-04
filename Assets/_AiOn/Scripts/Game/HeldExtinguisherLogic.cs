@@ -8,7 +8,7 @@
 // the powder covers the fire. The sequence it records is the one Drills.EvalExtinguisher already scores (fight, shout,
 // pin, aim, squeeze, sweep, retreat), so the ladder, the debrief and the deeds read a 3D try exactly like a 2D one.
 //
-// Game numbers, not safety facts: the powder lasts FullCharge seconds ("약 10초 남짓, 제품 표시를 확인" is the only
+// Game numbers, not safety facts: the powder lasts FullCharge seconds ("금방 떨어진다 · 제품 표시 확인" is the only
 // wording the screens use), a pressure-lost extinguisher (1장 gauge never checked) LowCharge seconds at LowPower: a good
 // sweep on the base still just puts a small fire out with it, a careless one does not.
 using System;
@@ -90,7 +90,7 @@ namespace AiOn.Game
     public sealed class HeldExtinguisherLogic
     {
         // ---------- tuning (game numbers) ----------
-        /// <summary>Seconds of powder in a full extinguisher (the screens say only "약 10초 남짓 · 제품 표시 확인").</summary>
+        /// <summary>Seconds of powder in a full extinguisher (the screens say only "금방 떨어진다 · 제품 표시 확인": no number, facts-ext.json bans discharge times).</summary>
         public const double FullCharge = 10.5;
         /// <summary>Seconds of powder, and the spray's strength, of one that lost its pressure.</summary>
         public const double LowCharge = 7.5, LowPower = 0.8;

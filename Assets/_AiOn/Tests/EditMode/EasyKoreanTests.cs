@@ -102,7 +102,10 @@ namespace AiOn.Tests
                 Assert.IsNotNull(original, kv.Key);
                 CollectionAssert.IsEmpty(EasyKorean.Problems(original, kv.Value), kv.Key);
                 // the brief's unverified wording stays out of the plain lines too
-                Assert.That(kv.Value, Does.Not.Contain("2분").And.Not.Contain("욕실"), kv.Key);
+                Assert.That(kv.Value, Does.Not.Contain("욕실"), kv.Key);
+                // the AED's own 2-minute re-analysis is sourced (FactsExtTests); "2분" appears nowhere else
+                if (kv.Key == FactsHandsOn.AedRepeat) Assert.That(kv.Value, Does.Contain("2분마다").And.Contain("분석").And.Not.Contain("교대"), kv.Key);
+                else Assert.That(kv.Value, Does.Not.Contain("2분"), kv.Key);
                 Assert.IsFalse(Regex.IsMatch(kv.Value, @"(?<!\d)(1337|111|113)(?!\d)"), kv.Key);
                 if (kv.Key.StartsWith("fire_")) Assert.That(kv.Value, Does.Not.Match(@"\d+\s*(cm|m|㎝)"), kv.Key);
                 // a foreign or supporting source stays marked in the plain line as in the original

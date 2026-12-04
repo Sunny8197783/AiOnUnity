@@ -98,6 +98,49 @@ namespace AiOn.Game
             ["aed_resume"] = "음성 안내: \"즉시 가슴압박을 다시 시작하세요.\"",
             ["aed_auto_shock"] = "자원봉사자가 충격 버튼을 눌렀다. 음성 안내: \"즉시 가슴압박을 다시 시작하세요.\"",
             ["handover"] = "구급대원이 도착했다.",
+            // the AED by hand (the 3D controls: CprLogic.UseAedHands)
+            ["aed_wiped"] = "가슴의 땀을 닦았다. 이제 패드를 붙인다.",
+            ["aed_pad_on"] = "패드가 붙었다. 다른 패드도 그림대로 붙인다.",
+            ["aed_pads_on"] = "패드 두 장이 모두 붙었다.",
+            ["aed_pad_wet"] = "패드가 붙었다. 땀을 닦지 않은 자리다.",
+            ["aed_pad_swap"] = "그 자리는 다른 패드 자리다. 패드에 그려진 그림을 본다.",
+            ["aed_pad_off"] = "음성 안내: \"패드를 그림처럼 붙이세요.\" 패드가 제자리로 돌아왔다.",
+            ["aed_plug_need"] = "음성 안내: \"패드 커넥터를 연결하세요.\"",
+            ["aed_plugged"] = "커넥터를 꽂았다.",
+            ["aed_clear"] = "\"모두 물러나세요!\" 자원봉사자가 손을 뗀다.",
+            ["aed_auto_clear"] = "자원봉사자가 안내를 듣고 스스로 손을 뗐다.",
+            ["aed_all_clear"] = "모두 환자에게서 떨어져 있다.",
+            ["aed_shock_check"] = "음성 안내: \"충격이 필요합니다. 깜빡이는 버튼을 누르세요.\" 자원봉사자가 다시 할아버지 가슴에 손을 얹었다.",
+            ["aed_shock_unclear"] = "멈춤. 아직 환자에게 손이 닿아 있다. 먼저 모두 떨어지게 한다.",
+            ["aed_charging"] = "충전 중이다. 버튼이 깜빡일 때 누른다.",
+            ["aed_hands_off"] = "지금은 누르지 않는다. 환자에게서 손을 뗀다.",
+        };
+
+        /// <summary>The feedback ids of the AED by hand (each has a line; the tests check them with the others).</summary>
+        public static readonly string[] AedHandsIds =
+        {
+            "aed_wiped", "aed_pad_on", "aed_pads_on", "aed_pad_wet", "aed_pad_swap", "aed_pad_off", "aed_plug_need", "aed_plugged",
+            "aed_clear", "aed_auto_clear", "aed_all_clear", "aed_shock_check", "aed_shock_unclear", "aed_charging", "aed_hands_off",
+        };
+
+        /// <summary>
+        /// The hands-on fact (FactsHandsOn id) behind an AED line, shown under it while the AED is operated by hand; null for
+        /// none. The shouted call ("aed_clear") has none: the shout is from 소방청 material, and a KACPR-sourced fact under
+        /// it would read as if KACPR said it (the analysis and shock facts come with the device's own lines instead). The
+        /// lines about who touches him are the analysis rule while it analyses and the shock rule once the shock is ready.
+        /// </summary>
+        public static string AedFactFor(string feedbackId, CprPhase phase) => feedbackId switch
+        {
+            "aed_arrive" => FactsHandsOn.AedPower,
+            "aed_pads" or "aed_auto_power" or "aed_pad_on" or "aed_pads_on" or "aed_pad_swap" or "aed_pad_off" => FactsHandsOn.AedPads,
+            "aed_wiped" or "aed_pad_wet" => FactsHandsOn.AedWipe,
+            "aed_plug_need" or "aed_plugged" => FactsHandsOn.AedConnect,
+            "aed_analyze" or "aed_auto_pads" or "aed_auto_clear" or "aed_touch" or "aed_pulled" => FactsHandsOn.AedAnalyze,
+            "aed_clear" => null,
+            "aed_all_clear" or "aed_hands_off" => phase == CprPhase.AedAnalyze ? FactsHandsOn.AedAnalyze : FactsHandsOn.AedShock,
+            "aed_shock_check" or "aed_shock_ready" or "aed_shock_unclear" or "aed_charging" => FactsHandsOn.AedShock,
+            "aed_resume" or "aed_auto_shock" => FactsHandsOn.AedResume,
+            _ => null,
         };
 
         /// <summary>The line for a CprLogic.Feedback id ("" for none).</summary>

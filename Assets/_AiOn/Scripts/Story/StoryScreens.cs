@@ -62,6 +62,51 @@ namespace AiOn.Story
             QuizScreen.Register(host);         // quiz (사전/사후 퀴즈, 플레이테스트 기록 내보내기)
             HomePrepScreen.Register(host);     // homeprep (우리 집 안전 준비: 비상연락카드, 피난시설 체크리스트, 안전체험관 안내)
             MoreScreen.Register(host);         // more (더 알아보기: 기록관·신고 번호 카드, 연무동 지도와 사람들, 훈련 달력, 우리 집 안전 준비)
+            RegisterHandsOn(host, session);    // handson (손으로 익히기: 소화기 등 직접 조작하는 물건의 작업대)
+        }
+
+        /// <summary>
+        /// 손으로 익히기 (hands-on benches): the "handson" screen ({ id, mode, profile, reduceMotion, ... } -> the bench's
+        /// result), the story's way to it (HandsOn.Stage), and the extinguisher's bench in front of the 2D extinguisher
+        /// screen for the players who get that screen instead of the first-person view.
+        /// </summary>
+        static void RegisterHandsOn(UnityStoryHost host, GameSession session)
+        {
+            AiOn.UI.HandsOn.HandsOnCatalog.Cite = id => session ? session.FactsData?.Cite(id) : null;
+            host.Screens[HandsOn.Screen] = async o => await AiOn.UI.HandsOn.HandsOnCatalog.Open(o["id"]?.Type == JTokenType.String ? (string)o["id"] : null, o);
+            HandsOn.Stage = async (ctx, id, o) =>
+            {
+                // a destroyed host (the statics outlive a play session in the Editor) shows nothing, like Stage == null
+                if (!host || !AiOn.UI.HandsOn.HandsOnCatalog.Has(id)) return null;
+                int gen = AiOn.Settings.TitleReturn.Generation;
+                var options = o ?? new JObject();
+                options["id"] = id;
+                var r = await host.Open(HandsOn.Screen, options) as JObject;
+                // a title return while the bench was open (F10 in a demo or class run): its teardown resolved the screen,
+                // and the old story must not go on to build the first-person view in the new scene. The await never
+                // resumes and the chain is let go, as host.Open does for a new screen.
+                if (!host || gen != AiOn.Settings.TitleReturn.Generation) return await new TaskCompletionSource<JObject>().Task;
+                return r;
+            };
+            if (!host.Screens.TryGetValue("extinguisher", out var drill)) return;
+            host.Screens["extinguisher"] = async o =>
+            {
+                if (ExtinguisherScene.Bench2D(host.settings))
+                {
+                    bool practice = o?["practice"]?.Type == JTokenType.Boolean && (bool)o["practice"], low = o?["low"]?.Type == JTokenType.Boolean && (bool)o["low"];
+                    string fire = o?["fire"]?.Type == JTokenType.String ? (string)o["fire"] : null;
+                    var g = host.getState?.Invoke();
+                    if (ExtinguisherScene.BenchFor(practice, fire))
+                    {
+                        int gen = AiOn.Settings.TitleReturn.Generation;
+                        await HandsOn.Before(g, host.settings, ExtinguisherScene.BenchId, ExtinguisherScene.BenchExtra(practice, low, ExtinguisherScene.GaugeSeen(g, practice)),
+                            (id, options) => AiOn.UI.HandsOn.HandsOnCatalog.Open(id, options));
+                        // the same title-return guard: the raw 2D screen is not built over the new title
+                        if (!host || gen != AiOn.Settings.TitleReturn.Generation) return await new TaskCompletionSource<JToken>().Task;
+                    }
+                }
+                return await drill(o);
+            };
         }
 
         static Task<JToken> Bag(JObject o, GameSession session)

@@ -16,6 +16,13 @@
 // the AED talks in its own sounds (the prompt chime, the analysis hum, the charging whine and the ready alarm until the
 // shock button is pressed, the discharge with a moment's dip of the picture). Deaf: no sounds (the steps are on
 // screen); reduce motion: no punch, no camera moves, no dip. Rules, timings and texts are unchanged.
+//
+// The AED by hand (hands-on stream "aed"): with the rendered set, the AED's steps are done on the unit itself
+// (UI/HandsOn/AedCprControls over CprStudio's AedRig; the rules in CprLogic.UseAedHands): the real power button, the pads
+// dragged onto the chest, the wipe and the separate connector on the later ladder stages, the clear call and the
+// flashing shock button. The side button then operates the control in focus, a second one makes the clear call, and the
+// hands-on fact (ho_aed_*) behind each AED line is shown under it. Without the set (EditMode, models absent) the old
+// one-button path is unchanged.
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using AiOn.Game;
@@ -78,6 +85,11 @@ namespace AiOn.UI
         Text _title, _kicker, _count, _feedback, _timer, _who, _hint, _aedLabel, _gaugeWord, _depthWord;
         Button _swap, _vague, _takeBack, _aedButton, _skip;
         Text _aedButtonText;
+        // the AED by hand (null without the rendered set): the controls, the clear call's button, the fact line, the key line
+        AiOn.UI.HandsOn.AedCprControls _aedHands;
+        Button _clearButton;
+        Text _aedFact, _keys;
+        string _aedFactId, _shownAedAction, _shownHelper;
         readonly List<GameObject> _compressOnly = new();
 
         // clock
@@ -400,6 +412,7 @@ namespace AiOn.UI
         void Begin()
         {
             L = new CprLogic(_wide, _oneButton, (string)_o["stage"] ?? "guided", _demo); // 장면 바로가기: the AED comes sooner
+            BeginAedHands();
             _kicker.text = CprText.Kicker;
             ShowStep();
         }
@@ -507,7 +520,7 @@ namespace AiOn.UI
             _aedLabel = SideLabel("Aed", "", 22, UiKit.Ink, 400, 96, FontStyle.Bold);
             // the breathing check's fact comes with its feedback (never before the pick); it gives way to the first step line
             _compressFact = FactBox(CprText.FactFor(L.Feedback), 400);
-            _aedButton = SideButton("", true, () => L.AedButton(Clock()), 500, 70);
+            _aedButton = SideButton("", true, () => { if (AedByHand) _aedHands.Operate(L, Clock()); else L.AedButton(Clock()); }, 500, 70);
             _aedImage = _aedButton.GetComponent<Image>();
             _logicPhase = CprPhase.Compress;
             _aedButtonText = _aedButton.GetComponentInChildren<Text>();
@@ -517,9 +530,18 @@ namespace AiOn.UI
             _vague = SideButton(CprText.VagueSwapButton, false, () => L.RequestSwap(Clock(), false), 652, 56);
             _skip = SideButton(CprText.SkipButton, false, () => L.SkipToHandover(Clock()), 500, 70);
             _skip.gameObject.SetActive(false);
+            if (AedByHand)
+            {
+                _clearButton = SideButton(AiOn.Game.HandsOn.AedText.ClearButton, false, () => _aedHands.Clear(L, Clock()), 586, 60);
+                _clearButton.gameObject.SetActive(false);
+                _aedFact = SideLabel("AedFact", "", 16, new Color(0.62f, 0.86f, 0.8f), 652, 62);
+                // a larger text scale shrinks the fact to its box rather than running into the key line under it
+                _aedFact.resizeTextForBestFit = true; _aedFact.resizeTextMinSize = 12; _aedFact.resizeTextMaxSize = _aedFact.fontSize;
+            }
             string keys = _oneButton ? "Space · 클릭 · 터치: 누르기   길게: 교대 요청   Enter: AED 버튼" : "Space · 클릭 · 터치: 누르기   E: 교대 요청   Enter: AED 버튼";
             if (Gamepad.current != null) keys += "\n게임패드 A: 누르기   Y: 교대 요청   X: \"누가 좀\"   RB: AED 버튼";
-            SideLabel("Keys", keys, 17, UiKit.Dim, 716, 52);
+            _keys = SideLabel("Keys", keys, 17, UiKit.Dim, 716, 52);
+            _compressKeys = keys;
             _shownPhase = (CprPhase)(-1); _shownSecond = -1; _shownCount = -1;
             _seenPress = L.PressSeq; _depthWord.text = "약 5cm"; _depthWord.color = UiKit.Dim; _depthFillRt.anchorMax = new Vector2(1, 0);
             _schedBeat = -CprLogic.LeadInBeats;
@@ -530,6 +552,33 @@ namespace AiOn.UI
 
         CprPhase _logicPhase;
         Image _aedImage;
+
+        /// <summary>
+        /// The AED by hand, when the rendered set has the unit: the later ladder stages add the damp chest (hint, free, and
+        /// a prepared run) and the unit whose connector ships unplugged (free). One-button players click and press instead
+        /// of dragging; the helper still does any step they leave.
+        /// </summary>
+        void BeginAedHands()
+        {
+            if (!_studio || !_view || L == null) return;
+            bool separate = L.Stage == "free", damp = L.Stage != "guided" || _demo;
+            _aedHands = AiOn.UI.HandsOn.AedCprControls.Create(_studio, _view.rectTransform, _stage, separate, damp, _oneButton, _deaf, _reduce, _speech.Say);
+            if (_aedHands != null) L.UseAedHands(damp, separate && _aedHands.Rig.HasPlug); // no plug on the stand-in: no connect step
+        }
+
+        bool AedByHand => _aedHands != null && L != null && L.AedHands;
+
+        /// <summary>A hands-on fact's words (쉬운 한국어 when on) and source from the session's facts: the options carry only the CPR ones.</summary>
+        static string HoFact(string id, out string source)
+        {
+            source = null;
+            if (string.IsNullOrEmpty(id)) return null;
+            var gs = GameSession.Current;
+            if (!gs || gs.FactsData == null) return null;
+            var c = gs.FactsData.Cite(id);
+            source = c?.Source;
+            return EasyKorean.FactText(gs.FactsData, id);
+        }
 
         // The AED's sounds follow its steps (the deaf profile gets none: the steps are on screen): its start-up when the
         // power goes on and a prompt chime before each spoken step, a low hum while it analyses (hands off), the
@@ -595,6 +644,7 @@ namespace AiOn.UI
             var ev = CprLogic.Evaluate(r);
             _title.text = CprText.DebriefTitle;
             Clear(_stage);
+            if (_aedHands != null) { _aedHands.Dispose(); _aedHands = null; }
             if (_studio) { Destroy(_studio.gameObject); _studio = null; } // the chart takes the whole left
             // the chart over the whole left: the true quality and what the gauge showed
             var chartBox = Rounded("ChartBox", _stage, new Color(1, 1, 1, 0.04f)).rectTransform;
@@ -673,23 +723,48 @@ namespace AiOn.UI
 
         bool PointerInStage(Vector2 screenPos) => RectTransformUtility.RectangleContainsScreenPoint(_stage, screenPos, null);
 
-        bool ButtonDown()
+        bool _switchForUnit;
+
+        /// <summary>The one switch is held (Space or the pad's A).</summary>
+        static bool SwitchHeld()
+        {
+            var kb = Keyboard.current; var gp = Gamepad.current;
+            return (kb != null && kb.spaceKey.isPressed) || (gp != null && gp.buttonSouth.isPressed);
+        }
+
+        /// <summary>The one switch went down this frame (Space or the pad's A).</summary>
+        static bool SwitchPressed()
+        {
+            var kb = Keyboard.current; var gp = Gamepad.current;
+            return (kb != null && kb.spaceKey.wasPressedThisFrame) || (gp != null && gp.buttonSouth.wasPressedThisFrame);
+        }
+
+        /// <summary>The compression button: Space, the pad's A, a hold on the picture. pointer / keys false: those go to the AED's controls.</summary>
+        /// <summary>
+        /// A pointer press in the stage that counts as the hands going to the patient. The AED by hand at "분석 중": only a
+        /// press on his chest is a touch; one on the unit or the floor (reaching for a control) does nothing.
+        /// </summary>
+        bool PointerTouches(Vector2 screen) =>
+            PointerInStage(screen) && (!(AedByHand && L.Phase == CprPhase.AedAnalyze) || _aedHands.HitsChest(screen));
+
+        bool ButtonDown(bool pointer = true, bool keys = true)
         {
             var kb = Keyboard.current;
-            bool key = kb != null && kb.spaceKey.isPressed;
+            bool key = keys && kb != null && kb.spaceKey.isPressed;
             var gp = Gamepad.current;
-            bool pad = gp != null && gp.buttonSouth.isPressed;
+            bool pad = keys && gp != null && gp.buttonSouth.isPressed;
+            if (!pointer) { _mouseHold = _touchHold = false; return key || pad; }
             var m = Mouse.current;
             if (m != null)
             {
-                if (m.leftButton.wasPressedThisFrame && PointerInStage(m.position.ReadValue())) _mouseHold = true;
+                if (m.leftButton.wasPressedThisFrame && PointerTouches(m.position.ReadValue())) _mouseHold = true;
                 if (!m.leftButton.isPressed) _mouseHold = false;
             }
             var ts = Touchscreen.current;
             if (ts != null)
             {
                 var pt = ts.primaryTouch;
-                if (pt.press.wasPressedThisFrame && PointerInStage(pt.position.ReadValue())) _touchHold = true;
+                if (pt.press.wasPressedThisFrame && PointerTouches(pt.position.ReadValue())) _touchHold = true;
                 if (!pt.press.isPressed) _touchHold = false;
             }
             return key || pad || _mouseHold || _touchHold;
@@ -731,7 +806,12 @@ namespace AiOn.UI
             }
 
             double t = Clock();
-            bool down = ButtonDown();
+            // the AED by hand: the pointer works the unit while its controls are up; a one-switch press operates them
+            bool unitPointer = AedByHand && AiOn.UI.HandsOn.AedCprControls.OwnsPointer(L.Phase);
+            bool unitSwitch = AedByHand && _oneButton && AiOn.UI.HandsOn.AedCprControls.TakesSpace(L);
+            if (unitSwitch && SwitchPressed()) { _aedHands.Operate(L, t); _switchForUnit = true; }
+            if (_switchForUnit && !SwitchHeld()) _switchForUnit = false; // a press the unit took never becomes a hand on him
+            bool down = ButtonDown(!unitPointer, !unitSwitch && !_switchForUnit);
             if (down && !_down) L.Press(t);
             else if (!down && _down) L.Release(t);
             _down = down;
@@ -747,9 +827,14 @@ namespace AiOn.UI
             }
             if (named) { if (L.Swap == CprSwap.On) L.TakeBack(t); else L.RequestSwap(t, true); }
             if (vague) L.RequestSwap(t, false);
-            if (aed) L.AedButton(t);
+            if (aed && !AedByHand) L.AedButton(t); // by hand, Enter goes to the control in focus (AedCprControls)
             L.Tick(t);
-            if (L.Phase != _logicPhase) { PhaseCue(_logicPhase, L.Phase); _logicPhase = L.Phase; }
+            if (AedByHand) _aedHands.Tick(L, t, Time.unscaledDeltaTime);
+            if (L.Phase != _logicPhase)
+            {
+                if (AedByHand) _aedHands.PhaseChanged(L, t);
+                PhaseCue(_logicPhase, L.Phase); _logicPhase = L.Phase;
+            }
             if (L.Phase == CprPhase.Handover) { ShowHandover(); return; }
             Metronome(t);
             Draw(t);
@@ -760,7 +845,8 @@ namespace AiOn.UI
         void Metronome(double t)
         {
             if (!L.Started) return;
-            bool quiet = L.Phase == CprPhase.AedAnalyze || L.Phase == CprPhase.AedShock;
+            // by hand, the helper keeps pressing on the beat through "분석 중" until the clear call (CprLogic.VolunteerHands)
+            bool quiet = (L.Phase == CprPhase.AedAnalyze && !(AedByHand && L.VolunteerHands)) || L.Phase == CprPhase.AedShock;
             // schedule the next click a little ahead on the dsp clock
             double bt = L.BeatTime(_schedBeat);
             while (bt < t - 0.02) { _schedBeat++; bt = L.BeatTime(_schedBeat); }
@@ -819,7 +905,7 @@ namespace AiOn.UI
             Gamepad.current?.SetMotorSpeeds(0, 0);
         }
 
-        void OnDisable() { StopRumble(); StopLoop(); }
+        void OnDisable() { StopRumble(); StopLoop(); if (_aedHands != null) { _aedHands.Dispose(); _aedHands = null; } }
 
         // ---------------------------------------------------------------- drawing
 
@@ -831,7 +917,8 @@ namespace AiOn.UI
             double bt = L.BeatTime(k), phase = (t - bt) / CprLogic.Interval; // -0.5 .. 0.5 around the nearest beat
             bool counting = L.Phase == CprPhase.Compress && L.Swap == CprSwap.None;
             // analysing and shocking: everyone off the patient, so no beat at all (no flash, no ring, no vibration)
-            bool handsOff = L.Phase == CprPhase.AedAnalyze || L.Phase == CprPhase.AedShock;
+            bool helperPressing = AedByHand && L.Phase == CprPhase.AedAnalyze && L.VolunteerHands;
+            bool handsOff = (L.Phase == CprPhase.AedAnalyze && !helperPressing) || L.Phase == CprPhase.AedShock;
             if (k != _lastVisualBeat && t >= bt)
             {
                 _lastVisualBeat = k;
@@ -852,6 +939,7 @@ namespace AiOn.UI
             // the overlay (ring and spot) belongs to the pressing framing: hidden while the camera moves, faded in once it lands
             if (_studio && _studio.CamMoving) _overlayIn = 0f;
             else _overlayIn = Mathf.MoveTowards(_overlayIn, 1f, dt * 3.5f);
+            if (_aedHands != null && _aedHands.Framed) _overlayIn = 0f; // the unit is framed: the chest spot is elsewhere
             _ringImg.color = new Color(rc.r, rc.g, rc.b, (counting ? 0.35f + 0.65f * _beatFlash : 0.15f) * OverlayLevel(_overlayIn));
             if (_pointImg) _pointImg.color = new Color(1f, 1f, 1f, 0.12f * OverlayLevel(_overlayIn));
             if (handsOff)
@@ -894,8 +982,11 @@ namespace AiOn.UI
             if (_studio)
             {
                 // the same press and tremble on the real arms (a pixel of the drawing is about a millimetre there)
-                _studio.Drive(anyHands ? who : "none", _press, shake * 0.001f, 0f);
-                _studio.ShowAed(L.Phase != CprPhase.Compress || L.AedDone, L.Phase is CprPhase.AedAnalyze or CprPhase.AedShock || L.AedDone);
+                // the AED by hand: when the shock is ready the helper's hands rest on him (no press) until the clear call
+                if (AedByHand && L.Phase == CprPhase.AedShock && L.VolunteerHands) _studio.Drive("volunteer", 0f, Vector2.zero, 0f);
+                else _studio.Drive(anyHands ? who : "none", _press, shake * 0.001f, 0f);
+                _studio.ShowAed(L.Phase != CprPhase.Compress || L.AedDone,
+                    L.Phase is CprPhase.AedAnalyze or CprPhase.AedShock || L.AedDone || (AedByHand && L.Phase == CprPhase.AedPads));
                 _studio.AedPhase(L.Phase, L.AedDone);
             }
 
@@ -946,7 +1037,13 @@ namespace AiOn.UI
                 bool step = L.Feedback != null && (L.Feedback.StartsWith("aed") || L.Feedback.StartsWith("swap") || L.Feedback == "neighbour" || L.Feedback == "take_back");
                 if (step)
                 {
-                    _aedLabel.text = line; _aedLabelAt = Time.unscaledTime; _speech.Say(line);
+                    _aedLabel.text = line; _aedLabelAt = Time.unscaledTime;
+                    var fact = AedFactFor(L.Feedback); // the AED by hand: the hands-on fact under the line (null otherwise)
+                    var said = string.IsNullOrEmpty(fact) ? line : line + " " + fact;
+                    // the AED by hand: the control to use now and the helper's hands in the same utterance (a second Speak
+                    // in this frame would cut the line off)
+                    var tail = AedByHand ? _aedHands.SpeechTail(L) : "";
+                    _speech.Say(string.IsNullOrEmpty(tail) ? said : said + " " + tail);
                     if (_compressFact) { Destroy(_compressFact.gameObject); _compressFact = null; } // the step line takes its place
                 }
                 else _feedback.text = line;
@@ -969,9 +1066,10 @@ namespace AiOn.UI
                 if (L.Swap != _shownSwap && L.Swap != CprSwap.None) _feedback.text = ""; // the neighbour's presses are not judged
                 _shownPhase = L.Phase; _shownSwap = L.Swap;
                 _title.text = CprText.Title(L.Phase);
-                var label = CprText.AedButton(L.Phase);
-                _aedButton.gameObject.SetActive(label != null);
+                var label = AedByHand ? null : CprText.AedButton(L.Phase);
+                if (!AedByHand) _aedButton.gameObject.SetActive(label != null);
                 if (label != null) _aedButtonText.text = label;
+                _shownAedAction = null; _shownHelper = null; // the AED by hand redraws its button and its "who" line
                 _swap.gameObject.SetActive(!aed && L.Swap == CprSwap.None);
                 _skip.gameObject.SetActive(_demo && !aed && L.AedDone);
                 _takeBack.gameObject.SetActive(!aed && L.Swap == CprSwap.On);
@@ -985,13 +1083,15 @@ namespace AiOn.UI
                 };
                 if (L.Phase is CprPhase.AedAnalyze or CprPhase.AedShock || L.AedDone) { _padA.gameObject.SetActive(true); _padB.gameObject.SetActive(true); } // the pads stay on
             }
-            if (L.Phase == CprPhase.AedShock && _aedButton.gameObject.activeSelf)
+            if (AedByHand) DrawAedHands();
+            else if (L.Phase == CprPhase.AedShock && _aedButton.gameObject.activeSelf)
             {
                 float blink = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f);
                 _aedImage.color = Color.Lerp(UiKit.Amber, UiKit.Red, blink);
             }
             else if (_aedButton.gameObject.activeSelf) _aedImage.color = UiKit.Teal;
-            if (L.Phase == CprPhase.AedAnalyze)
+            if (L.Phase == CprPhase.AedAnalyze && AedByHand) { } // DrawAedHands writes the "who" line (the helper's hands, then the count)
+            else if (L.Phase == CprPhase.AedAnalyze)
             {
                 int left = Mathf.CeilToInt((float)L.AnalyzeLeft);
                 if (left != _shownAnalyze) { _shownAnalyze = left; _who.text = $"분석 중 · 손을 떼고 기다리세요 ({left})"; }
@@ -1005,6 +1105,70 @@ namespace AiOn.UI
         }
 
         int _shownGauge = -1, _shownPresses = -1, _shownAnalyze = -1;
+        string _compressKeys;
+
+        /// <summary>
+        /// The AED by hand's side of the page each frame: the operate button's words (the control in focus), the clear
+        /// call's button, the helper's hands on the "who" line, the key line, the fact behind the latest AED line.
+        /// </summary>
+        void DrawAedHands()
+        {
+            if (!AedByHand || !_aedButton) return;
+            bool aed = L.Phase is CprPhase.AedPower or CprPhase.AedPads or CprPhase.AedAnalyze or CprPhase.AedShock;
+            var label = aed ? _aedHands.ActionLabel : "";
+            if (label != _shownAedAction)
+            {
+                _shownAedAction = label;
+                _aedButton.gameObject.SetActive(label.Length > 0);
+                if (label.Length > 0) _aedButtonText.text = EasyKorean.Of(label);
+            }
+            bool clear = L.Phase is CprPhase.AedAnalyze or CprPhase.AedShock;
+            if (_clearButton && _clearButton.gameObject.activeSelf != clear) _clearButton.gameObject.SetActive(clear);
+            if (_keys)
+            {
+                var k = aed ? AiOn.Game.HandsOn.AedText.Keys(_oneButton, Gamepad.current != null) : _compressKeys;
+                if (_keys.text != k) _keys.text = k;
+            }
+            var helper = AiOn.UI.HandsOn.AedCprControls.HelperLine(L);
+            if (helper != null && (helper != _shownHelper || (L.Phase == CprPhase.AedAnalyze && !L.VolunteerHands)))
+            {
+                _shownHelper = helper;
+                if (L.Phase == CprPhase.AedAnalyze && !L.VolunteerHands)
+                {
+                    int left = Mathf.CeilToInt((float)L.AnalyzeLeft);
+                    _who.text = $"분석 중 · 손을 떼고 기다리세요 ({left})";
+                }
+                else _who.text = EasyKorean.Of(L.Phase == CprPhase.AedAnalyze ? "분석 중 · " + helper : helper);
+            }
+            else if (helper == null) _shownHelper = null;
+            // the shock button is lit: the side button blinks with it (amber while a hand is still on him)
+            if (L.ShockReady && _aedHands.Focus == AiOn.Game.HandsOn.AedText.Shock && _aedButton.gameObject.activeSelf)
+            {
+                float blink = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 10f);
+                _aedImage.color = L.VolunteerHands ? UiKit.Amber : Color.Lerp(UiKit.Amber, UiKit.Red, blink);
+            }
+            else if (_aedButton.gameObject.activeSelf) _aedImage.color = UiKit.Teal;
+            if (_aedFact && !aed && _aedFact.text.Length > 0 && Time.unscaledTime - _aedLabelAt > 6f)
+            {
+                _aedFact.text = ""; _aedFactId = null;
+                _vague.gameObject.SetActive(L.Phase == CprPhase.Compress && L.Swap == CprSwap.None); // its slot is free again
+            }
+            // the fact shares the "누가 좀" button's slot: the button waits while the last AED fact is still up
+            else if (_aedFact && !aed && _aedFact.text.Length > 0 && _vague.gameObject.activeSelf) _vague.gameObject.SetActive(false);
+        }
+
+        /// <summary>The hands-on fact behind an AED line: shown under the step's line and read after it. Returns the words read.</summary>
+        string AedFactFor(string feedbackId)
+        {
+            if (!AedByHand || !_aedFact) return null;
+            var id = CprText.AedFactFor(feedbackId, L.Phase);
+            if (id == null || id == _aedFactId) return null;
+            var text = HoFact(id, out var src);
+            if (string.IsNullOrEmpty(text)) return null;
+            _aedFactId = id;
+            _aedFact.text = string.IsNullOrEmpty(src) ? text : text + "\n<color=#8FA3A8>" + src + "</color>";
+            return text;
+        }
 
         // ---------------------------------------------------------------- gamepad on the pages (no uGUI selection)
 

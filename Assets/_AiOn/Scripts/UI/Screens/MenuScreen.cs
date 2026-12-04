@@ -67,6 +67,7 @@ namespace AiOn.UI
             // Everything in front of the skyline sits on its own canvas after the skyline's: a nested canvas draws over
             // its parent's graphics, so without this the lit windows would draw across the text, buttons and panel.
             var front = UiKit.Rect("Front", Window); UiKit.Fill(front);
+            _front = front;
             var fc = front.gameObject.AddComponent<Canvas>();
             fc.overrideSorting = true; fc.sortingOrder = ArtOrder + 1; // explicitly after the skyline canvas (equal orders draw in no fixed order)
             front.gameObject.AddComponent<GraphicRaycaster>();
@@ -104,10 +105,12 @@ namespace AiOn.UI
             foreach (var mb in buttons)
             {
                 var id = mb.Id;
-                var b = MenuBits.Btn(Window, mb.Label, mb.Primary, mb.Ghost, () => { MenuBits.Cue(); Finish(id); }, mb.Ghost ? 22 : 28);
+                // 손으로 익히기 opens over the landing (no story is needed); every other pick goes back to the title loop
+                Action pick = id == AiOn.UI.HandsOn.HandsOnGalleryLogic.MenuId ? OpenHandsOn : () => { if (_handsOn) return; MenuBits.Cue(); Finish(id); };
+                var b = MenuBits.Btn(Window, mb.Label, mb.Primary, mb.Ghost, pick, mb.Ghost ? 22 : 28);
                 var rt = (RectTransform)b.transform;
                 if (!mb.Primary) b.GetComponent<Image>().color = new Color(0.03f, 0.05f, 0.07f, ScreenDecor.A(mb.Ghost ? 0.75f : 0.85f)); // dark fill: the skyline never reads through
-                if (id == "scenes" || id == "teacher" || id == FamilyCard.Screen || id == Archive.Screen)
+                if (id == "scenes" || id == "teacher" || id == FamilyCard.Screen || id == Archive.Screen || id == AiOn.UI.HandsOn.HandsOnGalleryLogic.MenuId)
                 {
                     // the judge / classroom / learning entries read as their own row: a teal-tinted fill and teal text
                     b.GetComponent<Image>().color = new Color(0.05f, 0.13f, 0.13f, ScreenDecor.A(0.85f));
@@ -269,8 +272,31 @@ namespace AiOn.UI
             base.Update();
             if (_backdrop) TitleBackdrop.Step(UnityStoryHost.Instance, Time.unscaledTime, _still);
             if (!_still && _sky != null) Animate(Time.unscaledTime * 1000.0);
-            if (Time.unscaledTime - OpenedAt < 0.2f) return;
+            if (Time.unscaledTime - OpenedAt < 0.2f || _handsOn || Time.unscaledTime - _handsOnClosedAt < 0.22f) return;
             _ring.Tick(Keyboard.current);
+        }
+
+        // 손으로 익히기: the gallery is a screen over the landing; the landing's keys rest while it is open and for a moment
+        // after. The landing's front (hero, buttons, chapters) is on its own nested canvas with its own raycaster: it is
+        // hidden while the gallery is up, so nothing of the title draws over the gallery or takes its clicks.
+        bool _handsOn;
+        float _handsOnClosedAt = -10f;
+        RectTransform _front;
+
+        async void OpenHandsOn()
+        {
+            if (_handsOn) return;
+            _handsOn = true;
+            MenuBits.Cue();
+            if (_front) _front.gameObject.SetActive(false);
+            try { await AiOn.UI.HandsOn.HandsOnGalleryScreen.Open(); }
+            catch (Exception e) { Debug.LogException(e); }
+            finally
+            {
+                _handsOn = false;
+                _handsOnClosedAt = Time.unscaledTime;
+                if (this && _front) _front.gameObject.SetActive(true);
+            }
         }
     }
 

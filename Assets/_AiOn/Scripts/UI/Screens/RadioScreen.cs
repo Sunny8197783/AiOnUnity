@@ -224,7 +224,8 @@ namespace AiOn.UI
             foreach (var b in Window.GetComponentsInChildren<Button>(true)) PressFeel.On(b);
             if (_sound) _static = RadioStatic.Create(Root);
 
-            if (_t.Begin() == 0) SelectPower();
+            // after the bench it opens already playing: the power button is then "끄기", so it is not pre-selected
+            if (_t.Begin() == 0 && !_t.Power) SelectPower();
             _loadStart = Time.unscaledTime;
             Render();
         }

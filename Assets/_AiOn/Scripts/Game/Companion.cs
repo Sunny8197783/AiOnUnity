@@ -222,6 +222,9 @@ namespace AiOn.Game
             ["quiz"] = "퀴즈는 플레이어가 혼자 풀게 해 주세요. 끝난 뒤 결과를 함께 보면 좋아요.",
             ["planner"] = "남은 시간 칸에 무엇을 먼저 할지 함께 정해 보세요.",
             ["guide"] = "상황별 행동요령입니다. 지금 장면과 맞는 카드를 함께 읽어 보세요.",
+            // 손으로 익히기: the bench (one object handled step by step) and the title's gallery of benches
+            ["handson"] = "물건을 함께 돌려 보고, 빛나는 부분을 순서대로 다뤄 보세요. 끌기가 어려우면 화면 아래 버튼을 눌러도 돼요.",
+            ["handsonGallery"] = "다뤄 볼 물건을 하나 골라 함께 열어 보세요. 끝까지 해 보면 표시가 붙어요.",
         };
 
         /// <summary>

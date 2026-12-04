@@ -57,7 +57,7 @@ namespace AiOn.Game
         public string Who;
     }
 
-    public sealed class CprLogic
+    public sealed partial class CprLogic
     {
         // ---------------------------------------------------------------- numbers (game numbers unless a fact says so)
 
@@ -274,6 +274,7 @@ namespace AiOn.Game
         {
             CprPhase.Compress => Swap == CprSwap.On ? "neighbour" : Swap == CprSwap.Pending ? "none" : "me",
             CprPhase.AedPower or CprPhase.AedPads => "volunteer",
+            CprPhase.AedAnalyze when VolunteerHands => "volunteer", // the AED by hand: still pressing until the clear call
             _ => "none",
         };
 
@@ -347,6 +348,8 @@ namespace AiOn.Game
             switch (Phase)
             {
                 case CprPhase.AedPower: case CprPhase.AedPads: case CprPhase.AedShock:
+                    // the AED by hand: the controls are on the unit; a press here is a hand going to the patient, never a step
+                    if (AedHands) { Say(Phase == CprPhase.AedShock ? "aed_hands_off" : "step_wait"); return; }
                     if (paused && t - _stepAt >= StepLock) AedStep(t, false);
                     else Say(Phase == CprPhase.AedShock ? "shock_wait" : "step_wait");
                     return;
@@ -447,6 +450,7 @@ namespace AiOn.Game
         public bool AedButton(double t)
         {
             Tick(t);
+            if (AedHands) return AedNext(t); // the AED by hand: Enter operates the next control
             if (!(Phase is CprPhase.AedPower or CprPhase.AedPads or CprPhase.AedShock) || t - _stepAt < StepLock) return false;
             AedStep(t, false);
             return true;
@@ -456,6 +460,7 @@ namespace AiOn.Game
         void Touch(double t)
         {
             _touchCounted = true;
+            if (HandsTouch()) return; // the AED by hand, the helper still pressing: a touch, nothing to restart
             AedTouches++;
             if (_restarts < MaxRestarts) { _restarts++; _analyzeFrom = t; Say("aed_touch"); }
             else Say("aed_pulled");
@@ -465,10 +470,11 @@ namespace AiOn.Game
         public void AedStep(double t, bool auto)
         {
             if (auto) AedAuto++;
+            HandsStep(auto); // the AED by hand: the controls follow (no-op otherwise)
             switch (Phase)
             {
                 case CprPhase.AedPower: Phase = CprPhase.AedPads; _stepAt = t; Say(auto ? "aed_auto_power" : "aed_pads"); break;
-                case CprPhase.AedPads: Phase = CprPhase.AedAnalyze; _analyzeFrom = t; _restarts = 0; Say(auto ? "aed_auto_pads" : "aed_analyze"); break;
+                case CprPhase.AedPads: Phase = CprPhase.AedAnalyze; _analyzeFrom = t; _restarts = 0; HandsAnalyze(t); Say(auto ? "aed_auto_pads" : "aed_analyze"); break;
                 case CprPhase.AedShock:
                     Phase = CprPhase.Compress; _shockAt = t; _shockCt = CompressTime(t); AedDone = true;
                     Say(auto ? "aed_auto_shock" : "aed_resume");
@@ -517,10 +523,11 @@ namespace AiOn.Game
                 Phase = CprPhase.AedPower; _stepAt = t;
                 Say("aed_arrive");
             }
-            if ((Phase == CprPhase.AedPower || Phase == CprPhase.AedPads || Phase == CprPhase.AedShock) && t - _stepAt >= AutoStepAfter) AedStep(t, true);
+            HandsTick(t); // the AED by hand: pads done moves on, the helper's hands until the clear call (no-op otherwise)
+            if ((Phase == CprPhase.AedPower || Phase == CprPhase.AedPads || Phase == CprPhase.AedShock) && t - Math.Max(_stepAt, _busyAt) >= AutoStepAfter) AedStep(t, true);
             // still holding (the pads press, or a hold carried in): a hand on the patient, once per hold
             if (Phase == CprPhase.AedAnalyze && _down && !_touchCounted && t - _downAt >= AnalyzeGrace) Touch(t);
-            if (Phase == CprPhase.AedAnalyze && t - _analyzeFrom >= AnalyzeSeconds) { Phase = CprPhase.AedShock; _stepAt = t; Say("aed_shock_ready"); }
+            if (Phase == CprPhase.AedAnalyze && t - _analyzeFrom >= AnalyzeSeconds) { Phase = CprPhase.AedShock; _stepAt = t; HandsShockReady(); Say(AedHands ? "aed_shock_check" : "aed_shock_ready"); }
 
             if (Phase == CprPhase.Compress && AedDone && CompressTime(t) >= Math.Max(HandoverTime, _shockCt + AfterShockMin))
             {
@@ -572,6 +579,9 @@ namespace AiOn.Game
                 case CprPhase.AedPower: case CprPhase.AedPads:
                     PushQ(NeighbourScore, NeighbourScore);
                     break;
+                case CprPhase.AedAnalyze: // the AED by hand: the helper keeps pressing until the clear call
+                    if (VolunteerHands) PushQ(NeighbourScore, NeighbourScore);
+                    break;
                 // analysing and shocking: hands off, as they should be (no quality change)
             }
         }
@@ -620,6 +630,10 @@ namespace AiOn.Game
                 GaugeAtShallow = shallow < 0 ? -1 : Curve.First(s => s.T == shallow).Gauge,
                 FirstSwapAt = FirstSwapAt, Swaps = Swaps, VagueSwaps = VagueSwaps, TakeBackGap = TakeBackGap,
                 AedTouches = AedTouches, AedAuto = AedAuto, ResumeDelay = ResumeDelay,
+                AedView = AedHands ? "3d" : null, AedClears = AedClears, AedUnclear = AedUnclear, AedClearAuto = AedClearAuto,
+                AedPadRetries = Drill != null ? Drill.PadRetries : 0, AedPadSwaps = Drill != null ? Drill.PadSwaps : 0,
+                AedDamp = Drill != null && Drill.Damp, AedWiped = Drill != null && Drill.Damp && Drill.Wiped && !Drill.PlacedWet && !Drill.HelperPads,
+                AedSeparate = Drill != null && Drill.Separate, AedPlugged = Drill != null && Drill.Separate && Drill.Plugged && !Drill.HelperPads,
                 Seconds = EndAt >= 0 ? CompressTime(EndAt) : CompressTime(Now),
                 Curve = Curve.ToList(),
             };
@@ -650,9 +664,13 @@ namespace AiOn.Game
             // few own presses and no swap: "혼자 계속 눌렀다" would contradict "직접 누른 압박이 적었다", so the rhythm row says it alone
             if (!FewAlone(r)) Row("cprSwap", swapEarly, "지치기 전에 이웃을 지목해 교대를 요청했다",
                 r.FirstSwapAt < 0 ? "교대를 요청하지 않고 혼자 계속 눌렀다" : r.FirstSwapAt < SwapMinOwn ? "거의 누르지 않고 바로 교대를 넘겼다" : "압박이 얕아지고 한참 뒤에야 교대를 요청했다", "cpr_fatigue");
-            bool aedOk = r.AedTouches == 0 && r.ResumeDelay >= 0 && r.ResumeDelay <= ResumeGood;
+            // the AED by hand adds two checks of the same fact: nobody touching at the shock, everyone clear at the analysis
+            bool aedOk = r.AedTouches == 0 && r.AedUnclear == 0 && r.AedClearAuto == 0 && r.ResumeDelay >= 0 && r.ResumeDelay <= ResumeGood;
             Row("cprAed", aedOk, "분석 중에는 손을 떼고, 충격 뒤 바로 압박을 다시 시작했다",
-                r.AedTouches > 0 ? "AED가 분석하는 동안 환자에게 손이 닿았다" : "충격 뒤 압박을 다시 시작하기까지 오래 걸렸다", "cpr_aed_clear");
+                r.AedTouches > 0 ? "AED가 분석하는 동안 환자에게 손이 닿았다"
+                : r.AedUnclear > 0 ? "충격 버튼을 누를 때 환자에게 손이 닿아 있었다"
+                : r.AedClearAuto > 0 ? "분석이 시작됐는데 모두 떨어지게 하지 않았다"
+                : "충격 뒤 압박을 다시 시작하기까지 오래 걸렸다", "cpr_aed_clear");
             return e;
         }
 
@@ -687,6 +705,8 @@ namespace AiOn.Game
             if (r.FirstSwapAt >= 0) lines.Add($"압박 {Clock(r.FirstSwapAt)}에 이웃을 지목해 교대를 요청했습니다{(r.Swaps > 1 ? $" (모두 {r.Swaps}번)" : "")}.");
             else if (!FewAlone(r)) lines.Add("교대를 요청하지 않았습니다. 지친 느낌은 질이 떨어지고 한참 뒤에야 옵니다.");
             if (r.AedTouches > 0) lines.Add($"AED 분석 중에 손이 {r.AedTouches}번 닿아 분석을 다시 했습니다.");
+            if (r.AedUnclear > 0) lines.Add($"충격 버튼을 누를 때 환자에게 손이 닿아 있던 적이 {r.AedUnclear}번 있었습니다.");
+            if (r.AedClearAuto > 0) lines.Add("분석이 시작됐을 때 모두 떨어지게 하지 않아, 자원봉사자가 한참 뒤에 스스로 손을 뗐습니다.");
             if (r.ResumeDelay >= 0) lines.Add($"충격 뒤 {r.ResumeDelay.ToString("0.0", CultureInfo.InvariantCulture)}초 만에 압박을 다시 시작했습니다.");
             if (r.Demo) lines.Add(CprText.DemoDebriefNote); // the times above are the demo's, not the fact's beside them
             return lines;
@@ -716,6 +736,17 @@ namespace AiOn.Game
         public int CheckMistakes, VagueCalls, SelfCalls, Compressions, Misses, Rushed, Leans, Swaps, VagueSwaps, AedTouches, AedAuto;
         public double BreathSeconds = -1, Quality, ShallowAt = -1, GaugeAtShallow = -1, FirstSwapAt = -1, TakeBackGap = -1, ResumeDelay = -1, Seconds;
         public List<CprSample> Curve = new();
+        /// <summary>
+        /// The AED by hand (the 3D controls): "3d", else null and none of the fields below is written. Clears: the clear
+        /// calls; Unclear: shock presses while someone touched the patient; PadRetries / PadSwaps: pads that slid back;
+        /// Damp / Wiped: the chest was damp and was wiped before the pads; Separate / Plugged: the connector shipped
+        /// unplugged and the player plugged it in.
+        /// </summary>
+        public string AedView;
+        public int AedClears, AedUnclear, AedPadRetries, AedPadSwaps;
+        /// <summary>The AED by hand: times nobody called everyone clear at "분석 중" and the helper let go himself.</summary>
+        public int AedClearAuto;
+        public bool AedDamp, AedWiped, AedSeparate, AedPlugged;
 
         static double R(double v) => Math.Round(v, 3);
 
@@ -733,6 +764,13 @@ namespace AiOn.Game
                 ["aedTouches"] = AedTouches, ["aedAuto"] = AedAuto, ["resumeDelay"] = R(ResumeDelay), ["seconds"] = R(Seconds),
             };
             if (Demo) o["demo"] = true; // only a prepared run's: the story's event is as before
+            if (AedView == "3d") // only when the AED was operated by hand: otherwise the event is as before
+            {
+                o["aedView"] = AedView; o["aedClears"] = AedClears; o["aedUnclear"] = AedUnclear;
+                o["aedPadRetries"] = AedPadRetries; o["aedPadSwaps"] = AedPadSwaps; o["aedClearAuto"] = AedClearAuto;
+                if (AedDamp) { o["aedDamp"] = true; o["aedWiped"] = AedWiped; }
+                if (AedSeparate) { o["aedSeparate"] = true; o["aedPlugged"] = AedPlugged; }
+            }
             if (curve)
                 o["curve"] = new JObject
                 {
@@ -759,6 +797,9 @@ namespace AiOn.Game
             r.BreathSeconds = D(o["breathSec"], -1); r.Quality = D(o["quality"], 0); r.ShallowAt = D(o["shallowAt"], -1);
             r.GaugeAtShallow = D(o["gaugeAtShallow"], -1); r.FirstSwapAt = D(o["firstSwapAt"], -1); r.TakeBackGap = D(o["takeBackGap"], -1);
             r.ResumeDelay = D(o["resumeDelay"], -1); r.Seconds = D(o["seconds"], 0);
+            r.AedView = o["aedView"]?.Type == JTokenType.String ? (string)o["aedView"] : null;
+            r.AedClears = I(o["aedClears"]); r.AedUnclear = I(o["aedUnclear"]); r.AedPadRetries = I(o["aedPadRetries"]); r.AedPadSwaps = I(o["aedPadSwaps"]); r.AedClearAuto = I(o["aedClearAuto"]);
+            r.AedDamp = B(o["aedDamp"]); r.AedWiped = B(o["aedWiped"]); r.AedSeparate = B(o["aedSeparate"]); r.AedPlugged = B(o["aedPlugged"]);
             if (o["curve"] is JObject c && c["t"] is JArray ts)
             {
                 JArray A(string k) => c[k] as JArray ?? new JArray();

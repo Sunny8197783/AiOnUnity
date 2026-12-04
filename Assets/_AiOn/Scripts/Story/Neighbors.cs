@@ -27,26 +27,35 @@ namespace AiOn.Story
         };
 
         /// <summary>"생활문화센터 대피소 폐쇄" (Rumors shelter_closed): sort the claim first, then decide what to do with it.</summary>
-        public static async Task StoreRumor(StoryContext ctx)
+        /// <param name="visit">The staged store visit (TownStaging.Store): 102동 주민's body, and the breaks out of its held
+        /// shot for the radio and the rumour anatomy. Null plays it plain.</param>
+        public static async Task StoreRumor(StoryContext ctx, TownStaging.StoreVisit visit = null)
         {
             var g = ctx.G;
+            var nb = visit?.Neighbour ?? StageActor.None; // staging only: nothing below is recorded
+            nb.Anim("phone"); // she reads the post off her phone
             var posts = Rumors.Posts(g, "shelter_closed");
             RumorPost claim = posts[0], site = posts[1];
             var stage = Drills.LadderStage(g, "info");
-            var label = await ctx.Ui.Talk(new TalkOptions
+            string label;
+            using (Stage.Presenting(ctx, "phone", TownStaging.NeighbourAt.Up(1.3), "right")) // the post as she shows it
             {
-                Speaker = "102동 주민", Role = "바로편의점 앞",
-                Lines =
+                label = await ctx.Ui.Talk(new TalkOptions
                 {
-                    "여기 주인도 떠났나 봐요. 참, 그 얘기 들었어요?", $"\"{claim.Text}\"", $"({claim.From} · {claim.Meta})",
-                    stage == "free" ? "이 말은 어떤 정보일까?" : "누가 말했나? 언제 확인했나? 어디를 두고 한 말인가? 이 말은 어떤 정보일까?",
-                },
-                Choices = LabelChoices(),
-            });
+                    Speaker = "102동 주민", Role = "바로편의점 앞",
+                    Lines =
+                    {
+                        "여기 주인도 떠났나 봐요. 참, 그 얘기 들었어요?", $"\"{claim.Text}\"", $"({claim.From} · {claim.Meta})",
+                        stage == "free" ? "이 말은 어떤 정보일까?" : "누가 말했나? 언제 확인했나? 어디를 두고 한 말인가? 이 말은 어떤 정보일까?",
+                    },
+                    Choices = LabelChoices(),
+                });
+            }
             var res = Rumors.Judge(g, "shelter_closed", label);
             Drills.RecordEncounter(g, "info", res.Result);
             ctx.Note("SNS: 생활문화센터 대피소 폐쇄? (출처 불명)", "rumor", "store");
             if (!res.Ok) ctx.Toast("다시 떠올려 보니, 누가 언제 확인한 말인지는 듣지 못했다.", "self", 4200);
+            nb.Anim("talk").LookAt("player");
             var pick = await ctx.Ui.Talk(new TalkOptions
             {
                 Speaker = "102동 주민", Role = "바로편의점 앞", Lines = { "저도 확실한 건 모르겠어요. 어떡하죠?" },
@@ -57,7 +66,9 @@ namespace AiOn.Story
                 Rumors.Believe(g, "shelter_closed");
                 GameRules.RecordEvent(g, "rumor_spread", new JObject { ["id"] = "shelter_closed" });
                 // The correction reaches 정민 the same evening; in this chapter believing it changes no road.
-                await ctx.Ui.Talk(new TalkOptions { Speaker = site.From, Role = $"{site.Meta}", Lines = { site.Text, "단톡방에 도는 글은 저도 봤어요. 그래서 직접 가 본 거예요." } });
+                nb.Anim("idle");
+                using (Stage.Presenting(ctx, "phone"))
+                    await ctx.Ui.Talk(new TalkOptions { Speaker = site.From, Role = $"{site.Meta}", Lines = { site.Text, "단톡방에 도는 글은 저도 봤어요. 그래서 직접 가 본 거예요." } });
                 g.SetKnow("misled", null);
                 ctx.Note("박 소장: 생활문화센터 출입구 A 열려 있음 (직접 다녀옴)", "site");
                 var fix = await ctx.Ui.Talk(new TalkOptions
@@ -70,9 +81,15 @@ namespace AiOn.Story
             else
             {
                 var shown = Rumors.Verify(g, "shelter_closed");
-                var heard = ctx.Rules.Usable(g, "radio") ? await StoryCommon.RadioScene(ctx, "rumor") : null;
+                bool radio = ctx.Rules.Usable(g, "radio");
+                if (radio) visit?.StepOut(); // the radio is a screen of its own: out of the store's held shot, HUD back
+                var heard = radio ? await StoryCommon.RadioScene(ctx, "rumor") : null;
+                nb = visit?.Back() ?? nb; // back on her at the counter
                 var official = shown.First(p => p.Label == "official");
-                await ctx.Ui.Talk(new TalkOptions { Speaker = heard != null ? "재난방송" : "행정복지센터 게시판(주민의 휴대폰 사진)", Role = "공식 안내", Lines = { $"{official.Text} (가상 안내)" } });
+                if (heard == null) nb.Anim("phone"); // the board's notice, as a photo on her phone
+                using (heard == null ? Stage.Presenting(ctx, "phone", TownStaging.NeighbourAt.Up(1.3), "right") : null)
+                    await ctx.Ui.Talk(new TalkOptions { Speaker = heard != null ? "재난방송" : "행정복지센터 게시판(주민의 휴대폰 사진)", Role = "공식 안내", Lines = { $"{official.Text} (가상 안내)" } });
+                nb.Anim("talk").LookAt("player");
                 ctx.Note("생활문화센터 대피소 정상 운영 (공식 안내로 확인)", "official");
                 var tell = await ctx.Ui.Talk(new TalkOptions
                 {
@@ -81,10 +98,13 @@ namespace AiOn.Story
                 });
                 if (tell == "tell")
                 {
+                    nb.Nod();
                     await ctx.Ui.Talk(new TalkOptions { Speaker = "102동 주민", Role = "바로편의점 앞", Lines = { "아, 정상 운영이에요? 다행이다. 저도 다른 데 퍼뜨릴 뻔했네요." } });
                     ctx.Remember("rumor_corrected", new JObject { ["after"] = "check" });
                 }
             }
+            nb.Anim("idle");
+            visit?.StepOut(); // the rumour anatomy and the fact card are read in the player's own view, HUD back
             bool card = await PrebunkScene.Show(ctx, "shelter_closed"); // 루머 해부 (a roam handler: already modal)
             await StoryCommon.FactCard(ctx, "소문을 만났을 때", new[] { "info_rumor", "shelter_rumor", "info_harm" }, card ? RumorAnatomy.HabitFacts : null);
         }
@@ -115,9 +135,11 @@ namespace AiOn.Story
 
         static string CartLine(StoryContext ctx, Dictionary<string, int> cart) => string.Join(", ", cart.Select(kv => Qty(ctx, kv.Key, kv.Value)));
 
-        public static async Task Barter(StoryContext ctx)
+        /// <param name="visit">The staged store visit (TownStaging.Store): back on 102동 주민 at the counter. Null plays it plain.</param>
+        public static async Task Barter(StoryContext ctx, TownStaging.StoreVisit visit = null)
         {
             var g = ctx.G;
+            var nb = TownStaging.StoreOffer(ctx, visit); // staging only (nothing recorded): closer on her, pointing at the pack
             var offer = OfferFor(g);
             bool triedOld = false;
             List<TalkChoice> Choices()
@@ -140,6 +162,7 @@ namespace AiOn.Story
             while (pick == "old")
             {
                 triedOld = true;
+                nb.Anim("talk");
                 await ctx.Ui.Talk(new TalkOptions { Speaker = "102동 주민", Role = "봉지를 뒤집어 보며", Lines = { "아, 이거 기한이 한참 지났네요. 이건 저도 못 받아요. 드시지도 마세요.", ctx.Facts.Text("bag_nocook") } });
                 GameRules.RecordEvent(g, "barter_old_bars", new JObject());
                 pick = await ctx.Ui.Talk(new TalkOptions { Speaker = "102동 주민", Role = "물물교환", Lines = { "다른 걸로 바꿀래요?" }, Choices = Choices() });
@@ -150,6 +173,9 @@ namespace AiOn.Story
                 GameRules.RecordEvent(g, "barter_tested", new JObject { ["charge"] = ctx.Rules.Db.Get("batteries_old")?.charge ?? 30 });
                 var small = OneFood(g);
                 var smallId = small?.Keys.First();
+                await TownStaging.BatteryTest(ctx, nb); // staged: into the flashlight, the beam comes on and yellows
+                Stage.Cut(ctx, TownStaging.StoreClose, 0.5);
+                nb.Anim("talk").LookAt("player");
                 var p2 = await ctx.Ui.Talk(new TalkOptions
                 {
                     Speaker = "102동 주민", Role = "손전등을 켜 보니",
@@ -173,9 +199,11 @@ namespace AiOn.Story
             if (pick == "take")
             {
                 ctx.Rules.Trade(g, offer, new Dictionary<string, int> { ["batteries_old"] = 1 }, "trader");
+                nb.Nod();
                 await ctx.Ui.Talk(new TalkOptions { Speaker = "정민", Role = "집에 와서", Lines = { "받은 건전지를 넣어 보니 불빛이 약하다. 쓰던 건전지였다. 그분도 몰랐던 것 같다.", ctx.Facts.Text("radio_batt") } });
                 return;
             }
+            nb.Anim("talk");
             await ctx.Ui.Talk(new TalkOptions { Speaker = "102동 주민", Role = "물물교환", Lines = { "네, 그래요. 필요하면 102동 1층으로 와요." } });
         }
 
@@ -184,6 +212,8 @@ namespace AiOn.Story
         {
             var g = ctx.G;
             var water = new[] { "water_500", "water_2l" }.FirstOrDefault(id => Count(g, id) > 0);
+            // staged (TownStaging; nothing recorded): 302's front door held from the dark hall while the voice asks
+            using var knock = TownStaging.Knock(ctx, out var self);
             var pick = await ctx.Ui.Talk(new TalkOptions
             {
                 Speaker = "현관 너머", Role = $"D+{g.Day.ToString(CultureInfo.InvariantCulture)} {GameRules.Hhmm(g.Minute)}",
@@ -196,6 +226,7 @@ namespace AiOn.Story
                 },
             });
             GameRules.RecordEvent(g, "knock", new JObject { ["pick"] = pick });
+            await TownStaging.KnockPick(ctx, self, pick);
             if (pick == "give")
             {
                 ctx.Rules.Consume(g, water, 1, From(g, water));

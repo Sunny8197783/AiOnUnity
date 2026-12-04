@@ -20,6 +20,12 @@ namespace AiOn.UI
         public double ExtraSeconds;
         /// <summary>radio | phone</summary>
         public string Device = "radio";
+        /// <summary>
+        /// 손으로 익히기: the radio bench ran just before and left the radio switched on (option "powered": true) and its
+        /// antenna out ("antenna": true); "start" is then where the bench left the dial. Only passed when the bench ran
+        /// (RadioBenchLogic.Carry); absent, the screen starts switched off with the antenna folded, as it always has.
+        /// </summary>
+        public bool Powered, AntennaUp;
 
         public static RadioOptions Parse(JObject o)
         {
@@ -46,6 +52,8 @@ namespace AiOn.UI
             r.ExtraSeconds = RadioLogic.Number(o["extraSeconds"]) ?? 0;
             if (double.IsNaN(r.ExtraSeconds)) r.ExtraSeconds = 0;
             if (o["device"] is JToken d && d.Type == JTokenType.String) r.Device = (string)d;
+            r.Powered = o["powered"]?.Type == JTokenType.Boolean && (bool)o["powered"];
+            r.AntennaUp = o["antenna"]?.Type == JTokenType.Boolean && (bool)o["antenna"];
             return r;
         }
     }
@@ -224,6 +232,12 @@ namespace AiOn.UI
                 CaptionText = "";
                 _readyIn = -1;
             }
+            else if (Options.Powered)
+            {
+                // the bench left it on: ready at once (the cells went in on the bench), playing where it was tuned
+                Ready(); _readyIn = 0;
+                Power = true; WasPowered = true; Status = "";
+            }
             else if (Options.ExtraSeconds > 0)
             {
                 LoadingSeconds = Math.Min(4, Options.ExtraSeconds / 10);
@@ -231,6 +245,8 @@ namespace AiOn.UI
                 _readyIn = LoadingSeconds;
             }
             else { Ready(); _readyIn = 0; }
+            if (Options.AntennaUp && !Closed) Antenna = true;
+            if (Options.Powered || Options.AntennaUp) Refresh();
             return _readyIn;
         }
 

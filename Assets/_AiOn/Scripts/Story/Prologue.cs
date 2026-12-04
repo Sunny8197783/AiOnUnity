@@ -83,6 +83,7 @@ namespace AiOn.Story
                     ["desk"] = H(async () =>
                     {
                         if (sorted > 0) { ctx.Toast("이미 확인했습니다. 팀장과 이야기해 보세요."); return null; }
+                        using var desk = PrologueStaging.Desk(ctx); // staged: a held shot per signal, label chips beside it (no recorded call)
                         await ctx.Ui.Card(new CardOptions
                         {
                             Kind = "notice", Title = "오늘 들어온 신호 다섯 가지", Meta = "무엇이 확인된 것이고 무엇이 짐작일까?",
@@ -93,6 +94,7 @@ namespace AiOn.Story
                         foreach (var s in Signals)
                         {
                             nth++;
+                            using var beat = await desk.Signal(s.Id);
                             var pick = await ctx.Ui.Talk(new TalkOptions
                             {
                                 Speaker = s.From, Role = s.Meta, Progress = $"신호 {nth}/{Signals.Count}", Lines = { s.Text }, Choices = Labels.Select(l => new TalkChoice(l.id, l.label)).ToList(),
@@ -100,10 +102,11 @@ namespace AiOn.Story
                             bool ok = pick == s.Answer;
                             right += ok ? 1 : 0;
                             ctx.Event("signal_sorted", new JObject { ["id"] = s.Id, ["pick"] = pick, ["ok"] = ok });
-                            if (ok) ctx.Toast($"맞아요 · {LabelOf(s.Answer)}", "self", 2200); // only a miss stops to explain
-                            else await ctx.Ui.Talk(new TalkOptions { Speaker = $"\"{LabelOf(s.Answer)}\"에 가깝습니다", Role = LabelOf(s.Answer), Lines = { s.Why }, Tone = "miss" });
+                            if (ok) { ctx.Toast($"맞아요 · {LabelOf(s.Answer)}", "self", 2200); await beat.React(true); } // only a miss stops to explain
+                            else { await beat.React(false); await ctx.Ui.Talk(new TalkOptions { Speaker = $"\"{LabelOf(s.Answer)}\"에 가깝습니다", Role = LabelOf(s.Answer), Lines = { s.Why }, Tone = "miss" }); }
                             if (s.Answer == "fact") ctx.Note(s.Text, "site");
                         }
+                        desk.Dispose(); // back to 정민's own view before the objective changes
                         sorted = Signals.Count;
                         // The first of the 정보 가려 듣기 encounters (guided): the rumours of D+3 and D+12 build on it.
                         Drills.RecordEncounter(g, "info", right >= Signals.Count - 1 ? "sorted" : "checked");
@@ -116,6 +119,7 @@ namespace AiOn.Story
                     {
                         if (sorted == 0) { ctx.Toast("먼저 대시보드를 확인해 보세요."); return null; }
                         if (talked) { ctx.Toast("\"내일 봐요. 건전지 잊지 말고.\"", "neighbor"); return null; }
+                        using var lead = PrologueStaging.Leader(ctx);
                         await ctx.Ui.Talk(new TalkOptions { Speaker = "윤 팀장", Role = "운영팀장", Lines = { "정민 씨, 서해안 노선은 내일 전부 보류야. 고객 문의 오면 \"지연\"까지만 안내하고, 이유는 짐작해서 말하지 마." } });
                         var pick = await ctx.Ui.Talk(new TalkOptions
                         {
@@ -123,6 +127,8 @@ namespace AiOn.Story
                             Choices = new List<TalkChoice> { new("war", "다들 전쟁 난다고 하던데요?"), new("ok", "확인된 것만 안내할게요.") },
                         });
                         ctx.Event("talk_lead", new JObject { ["pick"] = pick });
+                        await lead.React(pick);
+                        lead.Talk();
                         await ctx.Ui.Talk(new TalkOptions
                         {
                             Speaker = "윤 팀장", Role = "운영팀장",
@@ -132,6 +138,7 @@ namespace AiOn.Story
                                 "그래도 집에 비상용품은 한번 봐 둬. 나는 오늘 라디오 건전지부터 사려고. 있는 줄 알았는데 다 썼더라고.",
                             },
                         });
+                        lead.Dispose();
                         talked = true;
                         World.SetPointEnabled(ctx.Engine, "officeExit", true);
                         ctx.Objective("퇴근하기", "사무실 출입문으로 나갑니다.", Steps(true, true, false));

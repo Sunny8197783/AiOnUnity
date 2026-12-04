@@ -22,6 +22,13 @@ namespace AiOn.Tests
         static Facts Ext => Facts.Load(Fixture(ExtFile));
         static Facts Merged => Facts.Load(Fixture(BaseFile), Fixture(ExtFile));
 
+        /// <summary>
+        /// Sources whose page is only served over http: the 행정안전부 mobile guide (mepv2.safekorea.go.kr answers no https
+        /// request; checked 2026-12-03). Everything else stays https.
+        /// </summary>
+        public static readonly string[] HttpOnlySources = { "ext_ho_mois_extinguisher" };
+        public const string HttpOnlyHost = "http://mepv2.safekorea.go.kr/";
+
         [Test]
         public void Merge_keeps_the_original_first_in_order_and_appends_the_extension()
         {
@@ -95,7 +102,7 @@ namespace AiOn.Tests
             foreach (var s in e.Sources)
             {
                 Assert.IsNull(b.Source(s.Id), s.Id + " must not reuse an original source id");
-                Assert.That(s.Url, Does.StartWith("https://"), s.Id);
+                Assert.That(s.Url, Does.StartWith(HttpOnlySources.Contains(s.Id) ? HttpOnlyHost : "https://"), s.Id);
                 Assert.That(s.CheckedAt, Does.Match(@"^\d{4}-\d{2}-\d{2}$"), s.Id + " needs 확인일 yyyy-MM-dd");
                 Assert.IsFalse(string.IsNullOrWhiteSpace(s.Publisher), s.Id);
                 Assert.IsTrue(e.All.Any(f => f.SourceId == s.Id), s.Id + " is cited by some fact");
@@ -108,7 +115,10 @@ namespace AiOn.Tests
             // The brief's 사실 확인 표: no "2분 교대", no 1337 / 111 / 113, no extinguisher discharge seconds.
             foreach (var f in Ext.All)
             {
-                Assert.That(f.Text, Does.Not.Contain("2분"), f.Id);
+                // "2분" was the unverified "switch every 2 minutes". Its one sourced use is the AED's own 2-minute
+                // re-analysis (대한심폐소생협회), which is about the machine, never about swapping rescuers.
+                if (f.Id == FactsHandsOn.AedRepeat) Assert.That(f.Text, Does.Contain("2분마다").And.Contain("분석").And.Not.Contain("교대"), f.Id);
+                else Assert.That(f.Text, Does.Not.Contain("2분"), f.Id);
                 Assert.IsFalse(Regex.IsMatch(f.Text, @"(?<!\d)(1337|111|113)(?!\d)"), f.Id + ": unverified number");
                 if (f.Id.StartsWith("cpr")) Assert.That(f.Text, Does.Not.Contain("교대하").And.Not.Contain("분마다"), f.Id);
             }

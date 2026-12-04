@@ -1,0 +1,2192 @@
+{
+ "Radio": {
+  "file": "Radio.glb",
+  "glb_bytes": 814316,
+  "tris": 17384,
+  "size_unity_m": [
+   0.2793,
+   0.1094,
+   0.0746
+  ],
+  "materials": [
+   "HO_Chrome",
+   "HO_Glass",
+   "HO_LedAmberOff",
+   "HO_LedGreenOff",
+   "HO_MetalBrushed",
+   "HO_PlasticBlue",
+   "HO_PlasticDark",
+   "HO_PlasticLight",
+   "HO_PlasticRed",
+   "HO_PrintRed",
+   "HO_PrintWhite",
+   "HO_Rubber",
+   "HO_Solar",
+   "HO_TexRadioBack",
+   "HO_TexRadioDoor",
+   "HO_TexRadioFront",
+   "HO_TexRadioScale"
+  ],
+  "palette": {
+   "HO_Chrome": {
+    "srgb": "#E6E7E8",
+    "roughness": 0.12,
+    "metallic": 1,
+    "alpha": 1
+   },
+   "HO_Glass": {
+    "srgb": "#E6F0F2",
+    "roughness": 0.05,
+    "metallic": 0,
+    "alpha": 0.08
+   },
+   "HO_LedAmberOff": {
+    "srgb": "#5C4318",
+    "roughness": 0.22,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_LedGreenOff": {
+    "srgb": "#1E4A2C",
+    "roughness": 0.22,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_MetalBrushed": {
+    "srgb": "#C4C6C8",
+    "roughness": 0.36,
+    "metallic": 1,
+    "alpha": 1
+   },
+   "HO_PlasticBlue": {
+    "srgb": "#1F4E86",
+    "roughness": 0.38,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticDark": {
+    "srgb": "#26282B",
+    "roughness": 0.48,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticLight": {
+    "srgb": "#D9D5C8",
+    "roughness": 0.46,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticRed": {
+    "srgb": "#B4301F",
+    "roughness": 0.42,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PrintRed": {
+    "srgb": "#C02A1C",
+    "roughness": 0.5,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PrintWhite": {
+    "srgb": "#EDEDE8",
+    "roughness": 0.55,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Rubber": {
+    "srgb": "#1E1F21",
+    "roughness": 0.85,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Solar": {
+    "srgb": "#1B2540",
+    "roughness": 0.14,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_TexRadioBack": {
+    "texture_px": [
+     1208,
+     572
+    ],
+    "px_per_mm": 20.0,
+    "ground": "HO_Label",
+    "srgb": "#C9CCCC",
+    "roughness": 0.5,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "비상용 라디오",
+     "FM 88-108 MHz",
+     "AM 526.5-1606.5 kHz",
+     "건전지 AA 2개 · 손잡이 충전"
+    ]
+   },
+   "HO_TexRadioDoor": {
+    "texture_px": [
+     396,
+     88
+    ],
+    "px_per_mm": 24.0,
+    "ground": "HO_PlasticRed",
+    "srgb": "#B4301F",
+    "roughness": 0.42,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "건전지 AA 2개"
+    ]
+   },
+   "HO_TexRadioFront": {
+    "texture_px": [
+     308,
+     228
+    ],
+    "px_per_mm": 24.0,
+    "ground": "HO_PlasticRed",
+    "srgb": "#B4301F",
+    "roughness": 0.42,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "FM",
+     "AM",
+     "전원",
+     "충전",
+     "주파수",
+     "음량"
+    ]
+   },
+   "HO_TexRadioScale": {
+    "texture_px": [
+     1508,
+     588
+    ],
+    "px_per_mm": 20.0,
+    "ground": "HO_PlasticLight",
+    "srgb": "#D9D5C8",
+    "roughness": 0.46,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "88",
+     "92",
+     "96",
+     "100",
+     "104",
+     "108",
+     "600",
+     "800",
+     "1000",
+     "1200",
+     "1400",
+     "1600",
+     "FM",
+     "AM",
+     "MHz",
+     "kHz"
+    ]
+   }
+  },
+  "lamps": {
+   "PowerLed": {
+    "off_material": "HO_LedGreenOff",
+    "on_srgb": "#2FD05A"
+   },
+   "ChargeLed": {
+    "off_material": "HO_LedAmberOff",
+    "on_srgb": "#F0A020"
+   }
+  },
+  "nodes": [
+   {
+    "name": "Radio",
+    "parent": "",
+    "what": "root, bottom centre of the radio (it stands on Unity XZ, front toward +Z)",
+    "motion": "static",
+    "material": "",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Body",
+    "parent": "Radio",
+    "what": "shell with real pockets (grille, scale, bay, wheel slot)",
+    "motion": "static",
+    "material": "HO_PlasticRed",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Grille",
+    "parent": "Body",
+    "what": "speaker slats (GrilleBack behind them)",
+    "motion": "static",
+    "material": "HO_MetalBrushed",
+    "rest_local_position": [
+     0.0405,
+     0.0512,
+     0.025
+    ]
+   },
+   {
+    "name": "ScaleWindow",
+    "parent": "Body",
+    "what": "bezel of the tuning scale; parent of ScalePlate (the printed scale: FM 88..108 MHz above, AM 600..1600 kHz below), ScaleGlass, Needle, NeedleMin, NeedleMax",
+    "motion": "static",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     -0.04,
+     0.0772,
+     0.025
+    ]
+   },
+   {
+    "name": "Needle",
+    "parent": "ScaleWindow",
+    "what": "red pointer, origin at its centre",
+    "motion": "slide: localPosition = Lerp(NeedleMin.localPosition, NeedleMax.localPosition, t); t linear over FM 88..108 MHz and AM 526.5..1606.5 kHz; rest at NeedleMin",
+    "material": "HO_PrintRed",
+    "rest_local_position": [
+     0.028,
+     0.0,
+     -0.0011
+    ]
+   },
+   {
+    "name": "NeedleMin",
+    "parent": "ScaleWindow",
+    "what": "empty: needle at 88 MHz",
+    "motion": "marker",
+    "material": "",
+    "rest_local_position": [
+     0.028,
+     0.0,
+     -0.0011
+    ]
+   },
+   {
+    "name": "NeedleMax",
+    "parent": "ScaleWindow",
+    "what": "empty: needle at 108 MHz (0.056 m from NeedleMin along local X)",
+    "motion": "marker",
+    "material": "",
+    "rest_local_position": [
+     -0.028,
+     0.0,
+     -0.0011
+    ]
+   },
+   {
+    "name": "Dial",
+    "parent": "Body",
+    "what": "tuning knob, origin on its axis at the front face",
+    "motion": "rotate about local Z, free: positive = clockwise seen from the front (white DialMark shows the angle); rest mark up",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     -0.05,
+     0.0332,
+     0.025
+    ]
+   },
+   {
+    "name": "PowerWheel",
+    "parent": "Body",
+    "what": "thumb wheel in the right side, origin on its axle",
+    "motion": "rotate about local Z: 0 = off (white mark level, pointing out), negative = on / louder (mark climbs), use 0..-120",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     -0.0765,
+     0.0412,
+     0.0
+    ]
+   },
+   {
+    "name": "BandSlot",
+    "parent": "Body",
+    "what": "group of the band switch; parent of BandSwitch, BandFM, BandAM",
+    "motion": "static",
+    "material": "",
+    "rest_local_position": [
+     -0.016,
+     0.0482,
+     0.025
+    ]
+   },
+   {
+    "name": "BandSwitch",
+    "parent": "BandSlot",
+    "what": "slider knob",
+    "motion": "slide: localPosition = BandFM.localPosition or BandAM.localPosition (0.0076 m apart on local X); rest at FM",
+    "material": "HO_PlasticLight",
+    "rest_local_position": [
+     0.0038,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "BandFM",
+    "parent": "BandSlot",
+    "what": "empty: knob position for FM (viewer's left)",
+    "motion": "marker",
+    "material": "",
+    "rest_local_position": [
+     0.0038,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "BandAM",
+    "parent": "BandSlot",
+    "what": "empty: knob position for AM",
+    "motion": "marker",
+    "material": "",
+    "rest_local_position": [
+     -0.0038,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "AntennaMount",
+    "parent": "Body",
+    "what": "empty on the hinge pin, carries the tilted frame",
+    "motion": "static (never write its rotation)",
+    "material": "",
+    "rest_local_position": [
+     0.07,
+     0.1057,
+     -0.014
+    ]
+   },
+   {
+    "name": "Antenna",
+    "parent": "AntennaMount",
+    "what": "hinge knuckle and outer sleeve; local +Y runs along the antenna toward the tip",
+    "motion": "rotate about local Z: 0 = folded along the top, -90 = upright, down to -150 leaning outward",
+    "material": "HO_Chrome",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Ant1",
+    "parent": "Antenna",
+    "what": "telescoping section 1 (Ant2 is its child, Ant3 child of Ant2, Ant4 child of Ant3)",
+    "motion": "each slides along its local +Y by 0..0.095 m from its rest localPosition",
+    "material": "HO_Chrome",
+    "rest_local_position": [
+     0.0,
+     0.0037,
+     0.0
+    ]
+   },
+   {
+    "name": "Ant2",
+    "parent": "Ant1",
+    "what": "section 2",
+    "motion": "local +Y 0..0.095",
+    "material": "HO_Chrome",
+    "rest_local_position": [
+     0.0,
+     0.0007,
+     0.0
+    ]
+   },
+   {
+    "name": "Ant3",
+    "parent": "Ant2",
+    "what": "section 3",
+    "motion": "local +Y 0..0.095",
+    "material": "HO_Chrome",
+    "rest_local_position": [
+     0.0,
+     0.0007,
+     0.0
+    ]
+   },
+   {
+    "name": "Ant4",
+    "parent": "Ant3",
+    "what": "section 4 with the tip cap",
+    "motion": "local +Y 0..0.095",
+    "material": "HO_Chrome",
+    "rest_local_position": [
+     0.0,
+     0.0007,
+     0.0
+    ]
+   },
+   {
+    "name": "AntennaTip",
+    "parent": "Ant4",
+    "what": "empty at the very tip",
+    "motion": "marker",
+    "material": "",
+    "rest_local_position": [
+     0.0,
+     0.1197,
+     0.0
+    ]
+   },
+   {
+    "name": "Crank",
+    "parent": "Body",
+    "what": "charging crank arm on the back, origin on the hub axis",
+    "motion": "rotate about local Z, free (seen from the back, positive turns it anticlockwise); rest = arm level",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     0.058,
+     0.0572,
+     -0.025
+    ]
+   },
+   {
+    "name": "CrankHandle",
+    "parent": "Crank",
+    "what": "fold-flat grip, origin on its hinge at the end of the arm",
+    "motion": "rotate about local Y: 0 = folded on the arm, +90 = standing out of the back, ready to turn",
+    "material": "HO_PlasticLight",
+    "rest_local_position": [
+     -0.0505,
+     0.0,
+     -0.0062
+    ]
+   },
+   {
+    "name": "BatteryDoor",
+    "parent": "Body",
+    "what": "battery door on the back, origin on its bottom hinge edge",
+    "motion": "rotate about local X: 0 = shut, -100 = fully open (top swings out and down)",
+    "material": "HO_PlasticRed",
+    "rest_local_position": [
+     -0.04,
+     0.0117,
+     -0.0244
+    ]
+   },
+   {
+    "name": "BatteryBay",
+    "parent": "Body",
+    "what": "liner of the bay; parent of BayContacts, BayMarks, SlotA, SlotB",
+    "motion": "static",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     -0.04,
+     0.0302,
+     -0.0075
+    ]
+   },
+   {
+    "name": "SlotA",
+    "parent": "BatteryBay",
+    "what": "empty: seated pose of the upper cell (+ toward the viewer's right when looking at the back)",
+    "motion": "marker: battery.SetPositionAndRotation(slot.position, slot.rotation)",
+    "material": "",
+    "rest_local_position": [
+     0.0,
+     0.0085,
+     -0.0085
+    ]
+   },
+   {
+    "name": "SlotB",
+    "parent": "BatteryBay",
+    "what": "empty: seated pose of the lower cell (turned end for end: + the other way)",
+    "motion": "marker",
+    "material": "",
+    "rest_local_position": [
+     0.0,
+     -0.0085,
+     -0.0085
+    ]
+   },
+   {
+    "name": "BatteryA",
+    "parent": "Radio",
+    "what": "AA cell lying beside the radio, origin at its middle, + nub toward its local +X",
+    "motion": "free; seat it on a slot marker; the wrong way round is the slot rotation times Euler(0,180,0)",
+    "material": "HO_PlasticBlue",
+    "rest_local_position": [
+     -0.128,
+     0.008,
+     0.01
+    ]
+   },
+   {
+    "name": "BatteryB",
+    "parent": "Radio",
+    "what": "second AA cell",
+    "motion": "free",
+    "material": "HO_PlasticBlue",
+    "rest_local_position": [
+     -0.128,
+     0.008,
+     -0.008
+    ]
+   },
+   {
+    "name": "PowerLed",
+    "parent": "Body",
+    "what": "power lamp, exported OFF (dark green lens, no emission)",
+    "motion": "lamp: on = set the renderer's material to studio.Glow(sRGB #2FD05A (green), about 2.5); off = put the imported material back. Never URP Unlit, never Shader.Find",
+    "material": "HO_LedGreenOff",
+    "rest_local_position": [
+     -0.0115,
+     0.0312,
+     0.025
+    ]
+   },
+   {
+    "name": "ChargeLed",
+    "parent": "Body",
+    "what": "charging lamp, exported OFF (dark amber lens, no emission)",
+    "motion": "lamp: on = set the renderer's material to studio.Glow(sRGB #F0A020 (amber), about 2.5); off = put the imported material back. Never URP Unlit, never Shader.Find",
+    "material": "HO_LedAmberOff",
+    "rest_local_position": [
+     -0.0215,
+     0.0312,
+     0.025
+    ]
+   },
+   {
+    "name": "Strap",
+    "parent": "Body",
+    "what": "wrist strap",
+    "motion": "static",
+    "material": "HO_Rubber",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "other_nodes": [
+   {
+    "name": "BackLabel",
+    "parent": "Body",
+    "material": "HO_TexRadioBack"
+   },
+   {
+    "name": "BatteryAMark",
+    "parent": "BatteryA",
+    "material": "HO_PrintWhite"
+   },
+   {
+    "name": "BatteryAMinus",
+    "parent": "BatteryA",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "BatteryAPlus",
+    "parent": "BatteryA",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "BatteryBMark",
+    "parent": "BatteryB",
+    "material": "HO_PrintWhite"
+   },
+   {
+    "name": "BatteryBMinus",
+    "parent": "BatteryB",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "BatteryBPlus",
+    "parent": "BatteryB",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "BatteryDoorPrint",
+    "parent": "BatteryDoor",
+    "material": "HO_TexRadioDoor"
+   },
+   {
+    "name": "BayContacts",
+    "parent": "BatteryBay",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "BayMarks",
+    "parent": "BatteryBay",
+    "material": "HO_PlasticLight"
+   },
+   {
+    "name": "BodyDark",
+    "parent": "Body",
+    "material": "HO_PlasticDark"
+   },
+   {
+    "name": "BodyMetal",
+    "parent": "Body",
+    "material": "HO_MetalBrushed"
+   },
+   {
+    "name": "BodyPrint",
+    "parent": "Body",
+    "material": "HO_TexRadioFront"
+   },
+   {
+    "name": "CrankPin",
+    "parent": "Crank",
+    "material": "HO_MetalBrushed"
+   },
+   {
+    "name": "DialMark",
+    "parent": "Dial",
+    "material": "HO_PrintWhite"
+   },
+   {
+    "name": "Feet",
+    "parent": "Body",
+    "material": "HO_Rubber"
+   },
+   {
+    "name": "GrilleBack",
+    "parent": "Grille",
+    "material": "HO_PlasticDark"
+   },
+   {
+    "name": "PowerWheelMark",
+    "parent": "PowerWheel",
+    "material": "HO_PrintWhite"
+   },
+   {
+    "name": "ScaleGlass",
+    "parent": "ScaleWindow",
+    "material": "HO_Glass"
+   },
+   {
+    "name": "ScalePlate",
+    "parent": "ScaleWindow",
+    "material": "HO_TexRadioScale"
+   },
+   {
+    "name": "Solar",
+    "parent": "Body",
+    "material": "HO_Solar"
+   },
+   {
+    "name": "VolumeMark",
+    "parent": "Body",
+    "material": "HO_PrintWhite"
+   }
+  ],
+  "poses": [
+   [
+    "Dial",
+    "euler",
+    [
+     0,
+     0,
+     120
+    ]
+   ],
+   [
+    "Needle",
+    "to",
+    "NeedleMax"
+   ],
+   [
+    "PowerWheel",
+    "euler",
+    [
+     0,
+     0,
+     -100
+    ]
+   ],
+   [
+    "BandSwitch",
+    "to",
+    "BandAM"
+   ],
+   [
+    "Antenna",
+    "euler",
+    [
+     0,
+     0,
+     -90
+    ]
+   ],
+   [
+    "Ant1",
+    "move",
+    [
+     0,
+     0.095,
+     0
+    ]
+   ],
+   [
+    "Ant2",
+    "move",
+    [
+     0,
+     0.095,
+     0
+    ]
+   ],
+   [
+    "Ant3",
+    "move",
+    [
+     0,
+     0.095,
+     0
+    ]
+   ],
+   [
+    "Ant4",
+    "move",
+    [
+     0,
+     0.095,
+     0
+    ]
+   ],
+   [
+    "Crank",
+    "euler",
+    [
+     0,
+     0,
+     55
+    ]
+   ],
+   [
+    "CrankHandle",
+    "euler",
+    [
+     0,
+     90,
+     0
+    ]
+   ],
+   [
+    "BatteryDoor",
+    "euler",
+    [
+     -100,
+     0,
+     0
+    ]
+   ],
+   [
+    "BatteryA",
+    "at",
+    "SlotA"
+   ]
+  ],
+  "loose": [
+   "BatteryA",
+   "BatteryB"
+  ],
+  "print_layers": [
+   [
+    "Body<->BodyPrint",
+    "six legend stickers 0.15 mm above the front of the shell"
+   ],
+   [
+    "BatteryDoor<->BatteryDoorPrint",
+    "the sticker 0.15 mm above the battery door"
+   ]
+  ]
+ },
+ "GasValve": {
+  "file": "GasValve.glb",
+  "glb_bytes": 962752,
+  "tris": 23612,
+  "size_unity_m": [
+   1.104,
+   0.92,
+   0.53
+  ],
+  "materials": [
+   "HO_Brass",
+   "HO_Chrome",
+   "HO_Counter",
+   "HO_Enamel",
+   "HO_Glass",
+   "HO_Grout",
+   "HO_Hose",
+   "HO_Iron",
+   "HO_MetalBrushed",
+   "HO_PaintGrey",
+   "HO_PaintYellow",
+   "HO_PlasticDark",
+   "HO_PlasticRed",
+   "HO_PrintRed",
+   "HO_PrintWhite",
+   "HO_Rubber",
+   "HO_TexGasMeter",
+   "HO_TexGasRange",
+   "HO_Tile",
+   "HO_Wall"
+  ],
+  "palette": {
+   "HO_Brass": {
+    "srgb": "#D8B66A",
+    "roughness": 0.32,
+    "metallic": 1,
+    "alpha": 1
+   },
+   "HO_Chrome": {
+    "srgb": "#E6E7E8",
+    "roughness": 0.12,
+    "metallic": 1,
+    "alpha": 1
+   },
+   "HO_Counter": {
+    "srgb": "#8C8478",
+    "roughness": 0.55,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Enamel": {
+    "srgb": "#1C1D1F",
+    "roughness": 0.3,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Glass": {
+    "srgb": "#E6F0F2",
+    "roughness": 0.05,
+    "metallic": 0,
+    "alpha": 0.08
+   },
+   "HO_Grout": {
+    "srgb": "#A6A59E",
+    "roughness": 0.9,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Hose": {
+    "srgb": "#8A8C8A",
+    "roughness": 0.62,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Iron": {
+    "srgb": "#3A3B3D",
+    "roughness": 0.62,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_MetalBrushed": {
+    "srgb": "#C4C6C8",
+    "roughness": 0.36,
+    "metallic": 1,
+    "alpha": 1
+   },
+   "HO_PaintGrey": {
+    "srgb": "#B4B8B6",
+    "roughness": 0.5,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PaintYellow": {
+    "srgb": "#D9A520",
+    "roughness": 0.55,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticDark": {
+    "srgb": "#26282B",
+    "roughness": 0.48,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticRed": {
+    "srgb": "#B4301F",
+    "roughness": 0.42,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PrintRed": {
+    "srgb": "#C02A1C",
+    "roughness": 0.5,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PrintWhite": {
+    "srgb": "#EDEDE8",
+    "roughness": 0.55,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Rubber": {
+    "srgb": "#1E1F21",
+    "roughness": 0.85,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_TexGasMeter": {
+    "texture_px": [
+     1212,
+     688
+    ],
+    "px_per_mm": 10.0,
+    "ground": "HO_Label",
+    "srgb": "#C9CCCC",
+    "roughness": 0.5,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "가스 계량기",
+     "도시가스"
+    ]
+   },
+   "HO_TexGasRange": {
+    "texture_px": [
+     288,
+     216
+    ],
+    "px_per_mm": 12.0,
+    "ground": "HO_Enamel",
+    "srgb": "#1C1D1F",
+    "roughness": 0.3,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "꺼짐",
+     "강",
+     "약",
+     "꺼짐",
+     "강",
+     "약"
+    ]
+   },
+   "HO_Tile": {
+    "srgb": "#ECEAE4",
+    "roughness": 0.22,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Wall": {
+    "srgb": "#DAD8D0",
+    "roughness": 0.75,
+    "metallic": 0,
+    "alpha": 1
+   }
+  },
+  "lamps": {},
+  "nodes": [
+   {
+    "name": "GasValve",
+    "parent": "",
+    "what": "root at the foot of the wall, middle (the wall is Unity XY, the room is toward +Z)",
+    "motion": "static",
+    "material": "",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Wall",
+    "parent": "GasValve",
+    "what": "wall slab; parent of Grout, Tiles, Counter, Pipe, Meter, MainValve, MidValve, FuseCock, Hose, Range",
+    "motion": "static",
+    "material": "HO_Wall",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Pipe",
+    "parent": "Wall",
+    "what": "yellow gas pipe with its elbows; parent of PipeClips",
+    "motion": "static",
+    "material": "HO_PaintYellow",
+    "rest_local_position": [
+     0.11,
+     0.84,
+     0.055
+    ]
+   },
+   {
+    "name": "Meter",
+    "parent": "Wall",
+    "what": "gas meter case; parent of MeterBand, MeterUnions, MeterIndex, MeterLabel (printed: 가스 계량기, 도시가스, a flow arrow)",
+    "motion": "static",
+    "material": "HO_PaintGrey",
+    "rest_local_position": [
+     0.38,
+     0.53,
+     0.065
+    ]
+   },
+   {
+    "name": "MainValve",
+    "parent": "Wall",
+    "what": "body of the meter shut-off on the supply pipe above the meter (계량기 밸브), origin on the pipe axis",
+    "motion": "static",
+    "material": "HO_Brass",
+    "rest_local_position": [
+     0.445,
+     0.78,
+     0.055
+    ]
+   },
+   {
+    "name": "MainValveHandle",
+    "parent": "MainValve",
+    "what": "its red lever, origin on the stem axis at the top of the stem",
+    "motion": "turn: rotate about local Z: 0 = open (in line with the pipe, pointing up), -90 or +90 = closed (across the pipe; -90 swings it to the viewer's left, +90 to the right)",
+    "material": "HO_PlasticRed",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0318
+    ]
+   },
+   {
+    "name": "MidValve",
+    "parent": "Wall",
+    "what": "body of the middle valve (중간밸브) on the drop to the range, origin on the pipe axis",
+    "motion": "static",
+    "material": "HO_Brass",
+    "rest_local_position": [
+     0.11,
+     0.56,
+     0.055
+    ]
+   },
+   {
+    "name": "MidValveHandle",
+    "parent": "MidValve",
+    "what": "its red lever, origin on the stem axis",
+    "motion": "turn: rotate about local Z: 0 = open (in line with the pipe, pointing up), -90 or +90 = closed (across the pipe; -90 swings it to the viewer's left, +90 to the right)",
+    "material": "HO_PlasticRed",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0318
+    ]
+   },
+   {
+    "name": "FuseCock",
+    "parent": "Wall",
+    "what": "fuse cock body with the hose barb, under the middle valve",
+    "motion": "static",
+    "material": "HO_MetalBrushed",
+    "rest_local_position": [
+     0.11,
+     0.432,
+     0.055
+    ]
+   },
+   {
+    "name": "FuseCockHandle",
+    "parent": "FuseCock",
+    "what": "its small wing handle, origin on the stem axis",
+    "motion": "turn: rotate about local Z: 0 = open (in line with the pipe, pointing up), -90 or +90 = closed (across the pipe; -90 swings it to the viewer's left, +90 to the right)",
+    "material": "HO_PlasticRed",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0235
+    ]
+   },
+   {
+    "name": "Hose",
+    "parent": "Wall",
+    "what": "flexible hose from the fuse cock to the range; parent of HoseClamps",
+    "motion": "static",
+    "material": "HO_Hose",
+    "rest_local_position": [
+     0.11,
+     0.402,
+     0.055
+    ]
+   },
+   {
+    "name": "Range",
+    "parent": "Wall",
+    "what": "two-burner gas range on the counter; parent of RangeTop, RangePans, RangeBurners, RangeCaps, RangeGrates, RangeFeet, RangeInlet, RangeTrim, RangePrint, RangeKnob, RangeKnob2",
+    "motion": "static",
+    "material": "HO_Enamel",
+    "rest_local_position": [
+     -0.24,
+     0.04,
+     0.26
+    ]
+   },
+   {
+    "name": "RangeKnob",
+    "parent": "Range",
+    "what": "left burner knob, origin on its axis at the front panel",
+    "motion": "turn: rotate about local Z: 0 = off (white mark up), negative = anticlockwise seen from the front: -90 = full flame (강), -150 = low (약)",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     0.14,
+     0.05,
+     0.2
+    ]
+   },
+   {
+    "name": "RangeKnob2",
+    "parent": "Range",
+    "what": "right burner knob",
+    "motion": "same as RangeKnob",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     -0.14,
+     0.05,
+     0.2
+    ]
+   }
+  ],
+  "other_nodes": [
+   {
+    "name": "Counter",
+    "parent": "Wall",
+    "material": "HO_Counter"
+   },
+   {
+    "name": "Grout",
+    "parent": "Wall",
+    "material": "HO_Grout"
+   },
+   {
+    "name": "HoseClamps",
+    "parent": "Hose",
+    "material": "HO_MetalBrushed"
+   },
+   {
+    "name": "MainValveHandleNut",
+    "parent": "MainValveHandle",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "MeterBand",
+    "parent": "Meter",
+    "material": "HO_MetalBrushed"
+   },
+   {
+    "name": "MeterDigits",
+    "parent": "MeterIndex",
+    "material": "HO_PrintWhite"
+   },
+   {
+    "name": "MeterGlass",
+    "parent": "MeterIndex",
+    "material": "HO_Glass"
+   },
+   {
+    "name": "MeterIndex",
+    "parent": "Meter",
+    "material": "HO_PlasticDark"
+   },
+   {
+    "name": "MeterLabel",
+    "parent": "Meter",
+    "material": "HO_TexGasMeter"
+   },
+   {
+    "name": "MeterRed",
+    "parent": "MeterIndex",
+    "material": "HO_PrintRed"
+   },
+   {
+    "name": "MeterUnions",
+    "parent": "Meter",
+    "material": "HO_Brass"
+   },
+   {
+    "name": "MidValveHandleNut",
+    "parent": "MidValveHandle",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "PipeClips",
+    "parent": "Pipe",
+    "material": "HO_MetalBrushed"
+   },
+   {
+    "name": "RangeBurners",
+    "parent": "Range",
+    "material": "HO_MetalBrushed"
+   },
+   {
+    "name": "RangeCaps",
+    "parent": "Range",
+    "material": "HO_Iron"
+   },
+   {
+    "name": "RangeFeet",
+    "parent": "Range",
+    "material": "HO_Rubber"
+   },
+   {
+    "name": "RangeGrates",
+    "parent": "Range",
+    "material": "HO_Iron"
+   },
+   {
+    "name": "RangeInlet",
+    "parent": "Range",
+    "material": "HO_Brass"
+   },
+   {
+    "name": "RangeKnob2Mark",
+    "parent": "RangeKnob2",
+    "material": "HO_PrintWhite"
+   },
+   {
+    "name": "RangeKnobMark",
+    "parent": "RangeKnob",
+    "material": "HO_PrintWhite"
+   },
+   {
+    "name": "RangePans",
+    "parent": "Range",
+    "material": "HO_Enamel"
+   },
+   {
+    "name": "RangePrint",
+    "parent": "Range",
+    "material": "HO_TexGasRange"
+   },
+   {
+    "name": "RangeTop",
+    "parent": "Range",
+    "material": "HO_MetalBrushed"
+   },
+   {
+    "name": "RangeTrim",
+    "parent": "Range",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "Tiles",
+    "parent": "Wall",
+    "material": "HO_Tile"
+   }
+  ],
+  "poses": [
+   [
+    "MidValveHandle",
+    "euler",
+    [
+     0,
+     0,
+     -90
+    ]
+   ],
+   [
+    "MainValveHandle",
+    "euler",
+    [
+     0,
+     0,
+     90
+    ]
+   ],
+   [
+    "FuseCockHandle",
+    "euler",
+    [
+     0,
+     0,
+     90
+    ]
+   ],
+   [
+    "RangeKnob",
+    "euler",
+    [
+     0,
+     0,
+     -90
+    ]
+   ]
+  ],
+  "loose": [],
+  "print_layers": [
+   [
+    "Range<->RangePrint",
+    "the legends and ticks round the two knobs: stickers 0.2 mm above the enamel front"
+   ]
+  ]
+ },
+ "Breaker": {
+  "file": "Breaker.glb",
+  "glb_bytes": 417024,
+  "tris": 9299,
+  "size_unity_m": [
+   0.3065,
+   0.268,
+   0.0915
+  ],
+  "materials": [
+   "HO_Chrome",
+   "HO_PlasticDark",
+   "HO_PlasticGrey",
+   "HO_PlasticLight",
+   "HO_PlasticWhite",
+   "HO_PlasticYellow",
+   "HO_PrintDark",
+   "HO_Smoke",
+   "HO_TexBreakerFaces",
+   "HO_TexBreakerLabels",
+   "HO_TexBreakerRating"
+  ],
+  "palette": {
+   "HO_Chrome": {
+    "srgb": "#E6E7E8",
+    "roughness": 0.12,
+    "metallic": 1,
+    "alpha": 1
+   },
+   "HO_PlasticDark": {
+    "srgb": "#26282B",
+    "roughness": 0.48,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticGrey": {
+    "srgb": "#6E7276",
+    "roughness": 0.5,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticLight": {
+    "srgb": "#D9D5C8",
+    "roughness": 0.46,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticWhite": {
+    "srgb": "#E8E8E4",
+    "roughness": 0.4,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticYellow": {
+    "srgb": "#E0A814",
+    "roughness": 0.4,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PrintDark": {
+    "srgb": "#222426",
+    "roughness": 0.55,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Smoke": {
+    "srgb": "#3A4046",
+    "roughness": 0.08,
+    "metallic": 0,
+    "alpha": 0.42
+   },
+   "HO_TexBreakerFaces": {
+    "texture_px": [
+     512,
+     340
+    ],
+    "px_per_mm": 24.0,
+    "ground": "HO_PlasticLight",
+    "srgb": "#D9D5C8",
+    "roughness": 0.46,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "켜짐",
+     "꺼짐",
+     "50A",
+     "켜짐",
+     "꺼짐",
+     "30A",
+     "시험",
+     "켜짐",
+     "꺼짐",
+     "켜짐",
+     "꺼짐",
+     "켜짐",
+     "꺼짐",
+     "켜짐",
+     "꺼짐"
+    ]
+   },
+   "HO_TexBreakerLabels": {
+    "texture_px": [
+     2032,
+     224
+    ],
+    "px_per_mm": 9.7,
+    "ground": "HO_Label",
+    "srgb": "#C9CCCC",
+    "roughness": 0.5,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "주차단기",
+     "누전차단기",
+     "전등",
+     "전열",
+     "주방",
+     "에어컨"
+    ]
+   },
+   "HO_TexBreakerRating": {
+    "texture_px": [
+     1496,
+     416
+    ],
+    "px_per_mm": 12.0,
+    "ground": "HO_Label",
+    "srgb": "#C9CCCC",
+    "roughness": 0.5,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "세대 분전반",
+     "단상 220V 60Hz"
+    ]
+   }
+  },
+  "lamps": {},
+  "nodes": [
+   {
+    "name": "Breaker",
+    "parent": "",
+    "what": "root on the wall plane under the middle of the box (the box hangs on Unity XY, front toward +Z)",
+    "motion": "static",
+    "material": "",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Box",
+    "parent": "Breaker",
+    "what": "the enclosure; parent of Conduits, Hinges, DeadFront, the six breaker bodies, BreakerRivets and BreakerPrint (the legends on the breaker faces: 켜짐, 꺼짐, 50A, 30A, 시험)",
+    "motion": "static",
+    "material": "HO_PlasticLight",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "DeadFront",
+    "parent": "Box",
+    "what": "white inner panel with the window for the breaker row; parent of WindowFrame, DeadFrontScrews, Labels (printed strip: 주차단기, 누전차단기, 전등, 전열, 주방, 에어컨) and RatingPlate (printed)",
+    "motion": "static",
+    "material": "HO_PlasticWhite",
+    "rest_local_position": [
+     0.0,
+     0.116,
+     0.053
+    ]
+   },
+   {
+    "name": "Cover",
+    "parent": "Breaker",
+    "what": "door, origin on the hinge pin (left edge, mid height); parent of CoverWindow, CoverPrint, CoverSign, CoverSignBolt, CoverLatch",
+    "motion": "swing: rotate about local Y: 0 = shut, +115 = open toward the viewer (use 0..+120)",
+    "material": "HO_PlasticLight",
+    "rest_local_position": [
+     0.152,
+     0.116,
+     0.0835
+    ]
+   },
+   {
+    "name": "MainBreaker",
+    "parent": "Box",
+    "what": "body of the main breaker (주차단기); parent of MainLever",
+    "motion": "static",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     0.0775,
+     0.138,
+     0.06
+    ]
+   },
+   {
+    "name": "MainLever",
+    "parent": "MainBreaker",
+    "what": "lever of the main breaker, origin on its axis",
+    "motion": "flip: rotate about local X: 0 = on (up), +28 = tripped (level, the middle), +56 = off (down)",
+    "material": "HO_PlasticLight",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     -0.006
+    ]
+   },
+   {
+    "name": "RcdBreaker",
+    "parent": "Box",
+    "what": "body of the earth-leakage breaker (누전차단기); parent of RcdLever, TestButton",
+    "motion": "static",
+    "material": "HO_PlasticLight",
+    "rest_local_position": [
+     0.0265,
+     0.138,
+     0.06
+    ]
+   },
+   {
+    "name": "RcdLever",
+    "parent": "RcdBreaker",
+    "what": "lever of the earth-leakage breaker",
+    "motion": "flip: rotate about local X: 0 = on (up), +28 = tripped (level, the middle), +56 = off (down)",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     0.006,
+     0.0,
+     -0.006
+    ]
+   },
+   {
+    "name": "TestButton",
+    "parent": "RcdBreaker",
+    "what": "yellow test button (시험), origin on the face",
+    "motion": "press: localPosition.z -0.0015 m from rest, then back",
+    "material": "HO_PlasticYellow",
+    "rest_local_position": [
+     -0.015,
+     0.005,
+     0.0
+    ]
+   },
+   {
+    "name": "BranchBreaker1",
+    "parent": "Box",
+    "what": "branch breaker body 1 (label 전등); 2 = 전열, 3 = 주방, 4 = 에어컨; each is the parent of its lever",
+    "motion": "static",
+    "material": "HO_PlasticLight",
+    "rest_local_position": [
+     -0.012,
+     0.138,
+     0.06
+    ]
+   },
+   {
+    "name": "Branch1",
+    "parent": "BranchBreaker1",
+    "what": "lever of branch 1",
+    "motion": "flip: rotate about local X: 0 = on (up), +28 = tripped (level, the middle), +56 = off (down)",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     -0.006
+    ]
+   },
+   {
+    "name": "Branch2",
+    "parent": "BranchBreaker2",
+    "what": "lever of branch 2",
+    "motion": "flip: rotate about local X: 0 = on (up), +28 = tripped (level, the middle), +56 = off (down)",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     -0.006
+    ]
+   },
+   {
+    "name": "Branch3",
+    "parent": "BranchBreaker3",
+    "what": "lever of branch 3",
+    "motion": "flip: rotate about local X: 0 = on (up), +28 = tripped (level, the middle), +56 = off (down)",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     -0.006
+    ]
+   },
+   {
+    "name": "Branch4",
+    "parent": "BranchBreaker4",
+    "what": "lever of branch 4",
+    "motion": "flip: rotate about local X: 0 = on (up), +28 = tripped (level, the middle), +56 = off (down)",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     -0.006
+    ]
+   }
+  ],
+  "other_nodes": [
+   {
+    "name": "BranchBreaker2",
+    "parent": "Box",
+    "material": "HO_PlasticLight"
+   },
+   {
+    "name": "BranchBreaker3",
+    "parent": "Box",
+    "material": "HO_PlasticLight"
+   },
+   {
+    "name": "BranchBreaker4",
+    "parent": "Box",
+    "material": "HO_PlasticLight"
+   },
+   {
+    "name": "BreakerPrint",
+    "parent": "Box",
+    "material": "HO_TexBreakerFaces"
+   },
+   {
+    "name": "BreakerRivets",
+    "parent": "Box",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "Conduits",
+    "parent": "Box",
+    "material": "HO_PlasticGrey"
+   },
+   {
+    "name": "CoverLatch",
+    "parent": "Cover",
+    "material": "HO_PlasticGrey"
+   },
+   {
+    "name": "CoverPrint",
+    "parent": "Cover",
+    "material": "HO_PrintDark"
+   },
+   {
+    "name": "CoverSign",
+    "parent": "Cover",
+    "material": "HO_PlasticYellow"
+   },
+   {
+    "name": "CoverSignBolt",
+    "parent": "CoverSign",
+    "material": "HO_PrintDark"
+   },
+   {
+    "name": "CoverWindow",
+    "parent": "Cover",
+    "material": "HO_Smoke"
+   },
+   {
+    "name": "DeadFrontScrews",
+    "parent": "DeadFront",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "Hinges",
+    "parent": "Box",
+    "material": "HO_PlasticGrey"
+   },
+   {
+    "name": "Labels",
+    "parent": "DeadFront",
+    "material": "HO_TexBreakerLabels"
+   },
+   {
+    "name": "RatingPlate",
+    "parent": "DeadFront",
+    "material": "HO_TexBreakerRating"
+   },
+   {
+    "name": "WindowFrame",
+    "parent": "DeadFront",
+    "material": "HO_PlasticWhite"
+   }
+  ],
+  "poses": [
+   [
+    "Cover",
+    "euler",
+    [
+     0,
+     115,
+     0
+    ]
+   ],
+   [
+    "MainLever",
+    "euler",
+    [
+     56,
+     0,
+     0
+    ]
+   ],
+   [
+    "RcdLever",
+    "euler",
+    [
+     28,
+     0,
+     0
+    ]
+   ],
+   [
+    "Branch2",
+    "euler",
+    [
+     56,
+     0,
+     0
+    ]
+   ],
+   [
+    "Branch4",
+    "euler",
+    [
+     56,
+     0,
+     0
+    ]
+   ],
+   [
+    "TestButton",
+    "move",
+    [
+     0,
+     0,
+     -0.0015
+    ]
+   ]
+  ],
+  "loose": [],
+  "print_layers": [
+   [
+    "MainBreaker<->BreakerPrint",
+    "legend stickers 0.15 mm above the face of the breaker"
+   ],
+   [
+    "RcdBreaker<->BreakerPrint",
+    "legend stickers 0.15 mm above the face of the breaker"
+   ],
+   [
+    "BranchBreaker1<->BreakerPrint",
+    "legend stickers 0.15 mm above the face of the breaker"
+   ],
+   [
+    "BranchBreaker2<->BreakerPrint",
+    "legend stickers 0.15 mm above the face of the breaker"
+   ],
+   [
+    "BranchBreaker3<->BreakerPrint",
+    "legend stickers 0.15 mm above the face of the breaker"
+   ],
+   [
+    "BranchBreaker4<->BreakerPrint",
+    "legend stickers 0.15 mm above the face of the breaker"
+   ]
+  ]
+ },
+ "Flashlight": {
+  "file": "Flashlight.glb",
+  "glb_bytes": 415036,
+  "tris": 9744,
+  "size_unity_m": [
+   0.1648,
+   0.038,
+   0.085
+  ],
+  "materials": [
+   "HO_Brass",
+   "HO_BulbOff",
+   "HO_Chrome",
+   "HO_Glass",
+   "HO_PlasticBlue",
+   "HO_PlasticDark",
+   "HO_PlasticRed",
+   "HO_PlasticYellow",
+   "HO_PrintWhite",
+   "HO_Rubber",
+   "HO_TexTorchBody"
+  ],
+  "palette": {
+   "HO_Brass": {
+    "srgb": "#D8B66A",
+    "roughness": 0.32,
+    "metallic": 1,
+    "alpha": 1
+   },
+   "HO_BulbOff": {
+    "srgb": "#C9C5B4",
+    "roughness": 0.15,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Chrome": {
+    "srgb": "#E6E7E8",
+    "roughness": 0.12,
+    "metallic": 1,
+    "alpha": 1
+   },
+   "HO_Glass": {
+    "srgb": "#E6F0F2",
+    "roughness": 0.05,
+    "metallic": 0,
+    "alpha": 0.08
+   },
+   "HO_PlasticBlue": {
+    "srgb": "#1F4E86",
+    "roughness": 0.38,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticDark": {
+    "srgb": "#26282B",
+    "roughness": 0.48,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticRed": {
+    "srgb": "#B4301F",
+    "roughness": 0.42,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PlasticYellow": {
+    "srgb": "#E0A814",
+    "roughness": 0.4,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_PrintWhite": {
+    "srgb": "#EDEDE8",
+    "roughness": 0.55,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_Rubber": {
+    "srgb": "#1E1F21",
+    "roughness": 0.85,
+    "metallic": 0,
+    "alpha": 1
+   },
+   "HO_TexTorchBody": {
+    "texture_px": [
+     780,
+     284
+    ],
+    "px_per_mm": 24.0,
+    "ground": "HO_PlasticYellow",
+    "srgb": "#E0A814",
+    "roughness": 0.4,
+    "metallic": 0,
+    "alpha": 1,
+    "prints": [
+     "켜짐",
+     "꺼짐"
+    ]
+   }
+  },
+  "lamps": {
+   "Bulb": {
+    "off_material": "HO_BulbOff",
+    "on_srgb": "#FFF2C8"
+   }
+  },
+  "nodes": [
+   {
+    "name": "Flashlight",
+    "parent": "",
+    "what": "root on the table under the middle of the torch; the torch lies along Unity X, head toward +X",
+    "motion": "static",
+    "material": "",
+    "rest_local_position": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Body",
+    "parent": "Flashlight",
+    "what": "hollow tube (yellow), origin on the body axis; parent of Grip, BodyPrint (printed: 켜짐 / 꺼짐 beside the switch, a cell diagram with + toward the head on the front side), SwitchBezel, Switch, SwitchOff, SwitchOn, Head, SlotA, SlotB",
+    "motion": "static",
+    "material": "HO_PlasticYellow",
+    "rest_local_position": [
+     0.0,
+     0.019,
+     0.0
+    ]
+   },
+   {
+    "name": "Head",
+    "parent": "Body",
+    "what": "head shell with the knurled ring, origin on the axis; parent of Reflector, BulbBase, Bulb, Lens",
+    "motion": "static",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     0.0402,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Lens",
+    "parent": "Head",
+    "what": "front glass",
+    "motion": "static",
+    "material": "HO_Glass",
+    "rest_local_position": [
+     0.0494,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Bulb",
+    "parent": "Head",
+    "what": "the lamp, exported OFF (pale frosted glass, no emission)",
+    "motion": "lamp: on = set the renderer's material to studio.Glow(sRGB #FFF2C8 (warm white), about 3); off = put the imported material back. Never URP Unlit, never Shader.Find",
+    "material": "HO_BulbOff",
+    "rest_local_position": [
+     0.0248,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "Switch",
+    "parent": "Body",
+    "what": "slide switch on top, origin at its centre",
+    "motion": "slide: localPosition = SwitchOff.localPosition (rest) or SwitchOn.localPosition (0.007 m toward the head, local +X)",
+    "material": "HO_PlasticRed",
+    "rest_local_position": [
+     0.015,
+     0.014,
+     0.0
+    ]
+   },
+   {
+    "name": "SwitchOff",
+    "parent": "Body",
+    "what": "empty: slider position, off",
+    "motion": "marker",
+    "material": "",
+    "rest_local_position": [
+     0.015,
+     0.014,
+     0.0
+    ]
+   },
+   {
+    "name": "SwitchOn",
+    "parent": "Body",
+    "what": "empty: slider position, on",
+    "motion": "marker",
+    "material": "",
+    "rest_local_position": [
+     0.022,
+     0.014,
+     0.0
+    ]
+   },
+   {
+    "name": "TailCap",
+    "parent": "Flashlight",
+    "what": "screw cap, origin on the axis at its open rim; parent of Spring",
+    "motion": "unscrew: rotate about local X (any number of turns), then slide along local -X: free of the thread after 0.016 m; TailCapOff marks a pose clear of the tube",
+    "material": "HO_PlasticDark",
+    "rest_local_position": [
+     -0.044,
+     0.019,
+     0.0
+    ]
+   },
+   {
+    "name": "TailCapOff",
+    "parent": "Flashlight",
+    "what": "empty: the cap held 0.055 m behind the tube, same rotation",
+    "motion": "marker",
+    "material": "",
+    "rest_local_position": [
+     -0.099,
+     0.019,
+     0.0
+    ]
+   },
+   {
+    "name": "Spring",
+    "parent": "TailCap",
+    "what": "contact spring and its seat inside the cap",
+    "motion": "static",
+    "material": "HO_Chrome",
+    "rest_local_position": [
+     -0.016,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "SlotA",
+    "parent": "Body",
+    "what": "empty: seated pose of the cell next to the head (+ toward the head)",
+    "motion": "marker: battery.SetPositionAndRotation(slot.position, slot.rotation)",
+    "material": "",
+    "rest_local_position": [
+     0.0247,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "SlotB",
+    "parent": "Body",
+    "what": "empty: seated pose of the cell next to the tail (+ toward the head)",
+    "motion": "marker; seat SlotA first: both cells enter from the tail end",
+    "material": "",
+    "rest_local_position": [
+     -0.0258,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "name": "BatteryA",
+    "parent": "Flashlight",
+    "what": "AA cell lying in front of the torch, origin at its middle, + nub toward its local +X",
+    "motion": "free; the wrong way round is the slot rotation times Euler(0,180,0)",
+    "material": "HO_PlasticBlue",
+    "rest_local_position": [
+     0.004,
+     0.008,
+     0.04
+    ]
+   },
+   {
+    "name": "BatteryB",
+    "parent": "Flashlight",
+    "what": "second AA cell",
+    "motion": "free",
+    "material": "HO_PlasticBlue",
+    "rest_local_position": [
+     -0.008,
+     0.008,
+     0.058
+    ]
+   }
+  ],
+  "other_nodes": [
+   {
+    "name": "BatteryAMark",
+    "parent": "BatteryA",
+    "material": "HO_PrintWhite"
+   },
+   {
+    "name": "BatteryAMinus",
+    "parent": "BatteryA",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "BatteryAPlus",
+    "parent": "BatteryA",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "BatteryBMark",
+    "parent": "BatteryB",
+    "material": "HO_PrintWhite"
+   },
+   {
+    "name": "BatteryBMinus",
+    "parent": "BatteryB",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "BatteryBPlus",
+    "parent": "BatteryB",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "BodyPrint",
+    "parent": "Body",
+    "material": "HO_TexTorchBody"
+   },
+   {
+    "name": "BulbBase",
+    "parent": "Head",
+    "material": "HO_Brass"
+   },
+   {
+    "name": "Grip",
+    "parent": "Body",
+    "material": "HO_Rubber"
+   },
+   {
+    "name": "Reflector",
+    "parent": "Head",
+    "material": "HO_Chrome"
+   },
+   {
+    "name": "SwitchBezel",
+    "parent": "Body",
+    "material": "HO_PlasticDark"
+   }
+  ],
+  "poses": [
+   [
+    "TailCap",
+    "euler",
+    [
+     720,
+     0,
+     0
+    ]
+   ],
+   [
+    "TailCap",
+    "move",
+    [
+     -0.055,
+     0,
+     0
+    ]
+   ],
+   [
+    "Switch",
+    "to",
+    "SwitchOn"
+   ],
+   [
+    "BatteryA",
+    "at",
+    "SlotA"
+   ]
+  ],
+  "loose": [
+   "BatteryA",
+   "BatteryB"
+  ],
+  "print_layers": [
+   [
+    "Body<->BodyPrint",
+    "two stickers that follow the tube 0.15 mm above it: the on / off legend and the cell diagram"
+   ]
+  ]
+ }
+}

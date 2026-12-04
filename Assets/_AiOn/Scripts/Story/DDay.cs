@@ -5,6 +5,9 @@
 // ui.phone / ui.bag / ui.chapterCard -> Ui.Open("phone" | "bag" | "chapterCard", the original's options).
 // The bag screen's tidy callback ({ cost: '1분', run: () => ctx.pass(1) }) becomes { tidy: { cost: '1분' } } in the
 // options and a number "tidied" in the result: the minutes the screen's tidy button was used (one each).
+//
+// Staged moments (the blackout menu, the shelter's two texts) take their shots, places and reactions from
+// DDay.Staging.cs; every staging call is a no-op under FakeStoryHost.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,7 +17,7 @@ using Newtonsoft.Json.Linq;
 
 namespace AiOn.Story
 {
-    public static class DDay
+    public static partial class DDay
     {
         public const int Alert = 20 * 60 + 5, Late = 20 * 60 + 30;
         /// <summary>The quiet evening before the lights go (the original's 7 s felt like a cut; port pacing).</summary>
@@ -221,76 +224,85 @@ namespace AiOn.Story
                     new("hall", "복도에 나가 본다", done.Contains("hall")),
                 };
                 if (StoryCommon.Has(g, "candles") && !g.Knows("candleLit")) choices.Add(new TalkChoice("candle", "양초를 켠다"));
-                var pick = await ctx.Say("정전", new[] { "무엇부터 할까?" }, choices, "19:41");
-                bool wasFirst = first; first = false;
-                if (pick != null) done.Add(pick);
-                if (pick == "radio")
+                // the menu over the dark living room; the pick cuts to its place with a light change (BlackoutReactions)
+                var moment = Stage.Moment(ctx, BlackoutRoom, new StagePresent("night", BlackoutSpot.Up(1.3), "right"));
+                try
                 {
-                    var heard = await ctx.Modal(() => StoryCommon.RadioScene(ctx, "blackout"));
-                    if (heard != null && g.Knows("radioChecked")) ctx.Payoff("radio", "맞춰 둔 주파수로 정전 안내를 바로 들었다");
-                    if (heard != null && wasFirst) ctx.Remember("blackout_radio");
-                    if (heard == null) done.Remove("radio");
-                }
-                else if (pick == "phone")
-                {
-                    StoryCommon.DrainBattery(g, 3);
-                    g.Minute = Math.Max(g.Minute, 19 * 60 + 46); // the text came in at 19:46
-                    ctx.Refresh();
-                    await ctx.Modal(() => ctx.Ui.Open("phone", new JObject
+                    var jmDark = DarkFlat(ctx, src, g.Knows("candleLit"));
+                    var pick = await ctx.Say("정전", new[] { "무엇부터 할까?" }, choices, "19:41");
+                    bool wasFirst = first; first = false;
+                    if (pick != null) done.Add(pick);
+                    await Stage.React(ctx, pick, BlackoutReactions(jmDark));
+                    if (!BlackoutStaysStaged(pick)) moment.Dispose(); // the radio's screen and the corridor's camera take over
+                    if (pick == "radio")
                     {
-                        ["battery"] = g.Phone.Battery, ["signal"] = "weak", ["mapApp"] = "fail",
-                        ["messages"] = new JArray(new JObject
-                        {
-                            ["from"] = "안전안내문자", ["time"] = "19:46", ["kind"] = "safety",
-                            ["text"] = $"[안전안내문자] 19:46 연무동 일대 정전 발생. 복구 시간 미정. 추가 안내 예정 {StoryCommon.Area}",
-                        }),
-                        ["actions"] = new JArray(new JObject { ["id"] = "close", ["label"] = "닫기" }),
-                    }));
-                    ctx.Note("19:46 연무동 일대 정전, 복구 시간 미정 (안전안내문자)", "official");
-                    ctx.Toast("지도앱이 열리지 않는다. 데이터가 거의 잡히지 않는다.", "site");
-                }
-                else if (pick == "window")
-                {
-                    await ctx.Say("창밖", new[] { "연무동 전체가 어둡다. 건너편 동 창문에 휴대폰 불빛이 몇 개 흔들린다." }, null, "정전");
-                }
-                else if (pick == "hall")
-                {
-                    ctx.Remember("hall_checked");
-                    // A look out of the door while the lines play: 304호 어르신 at her door, lit only by the exit sign.
-                    var hallCam = HallLook(ctx);
-                    if (hallCam != null)
-                    {
-                        ctx.SetLevelState("apartment", "elder304", "on");
-                        ctx.Hud.SetCinematic(true); // a cut, not a broken camera: no HUD panels or the living room's prompt over it
-                        ctx.Engine.SetCameraOverride(hallCam);
-                        // the exit sign's green and her candle: just enough to see her at the door
-                        ctx.Cine?.FillAt(Elder.HomeX - 1.2, Cutscenes.F3 + 2.2, Elder.HomeZ - 0.9, 3, "#b8f0c4", 5);
+                        var heard = await ctx.Modal(() => StoryCommon.RadioScene(ctx, "blackout"));
+                        if (heard != null && g.Knows("radioChecked")) ctx.Payoff("radio", "맞춰 둔 주파수로 정전 안내를 바로 들었다");
+                        if (heard != null && wasFirst) ctx.Remember("blackout_radio");
+                        if (heard == null) done.Remove("radio");
                     }
-                    string tip = null;
-                    try
+                    else if (pick == "phone")
                     {
-                        tip = await ctx.Say("3층 복도", new[] { "비상구 표시등만 초록색으로 켜져 있다. 304호 어르신이 문을 열고 내다본다.", "\"정전인가 봐요. 나는 초 하나 켜 놨어요.\"" },
-                        new List<TalkChoice> { new("tip", "\"어르신, 자리 비우실 땐 촛불 꼭 꺼 주세요\""), new("in", "그냥 들어간다") }, "정전");
-                        if (tip == "tip")
+                        StoryCommon.DrainBattery(g, 3);
+                        g.Minute = Math.Max(g.Minute, 19 * 60 + 46); // the text came in at 19:46
+                        ctx.Refresh();
+                        await ctx.Modal(() => ctx.Ui.Open("phone", new JObject
                         {
-                            await ctx.Say("304호 어르신", new[] { "그래요, 그래요. 깜빡 잊을 수도 있으니 말해 주니 좋네." }, null, "3층 복도");
-                            ctx.Remember("elder_candle_tip");
+                            ["battery"] = g.Phone.Battery, ["signal"] = "weak", ["mapApp"] = "fail",
+                            ["messages"] = new JArray(new JObject
+                            {
+                                ["from"] = "안전안내문자", ["time"] = "19:46", ["kind"] = "safety",
+                                ["text"] = $"[안전안내문자] 19:46 연무동 일대 정전 발생. 복구 시간 미정. 추가 안내 예정 {StoryCommon.Area}",
+                            }),
+                            ["actions"] = new JArray(new JObject { ["id"] = "close", ["label"] = "닫기" }),
+                        }));
+                        ctx.Note("19:46 연무동 일대 정전, 복구 시간 미정 (안전안내문자)", "official");
+                        ctx.Toast("지도앱이 열리지 않는다. 데이터가 거의 잡히지 않는다.", "site");
+                    }
+                    else if (pick == "window")
+                    {
+                        await ctx.Say("창밖", new[] { "연무동 전체가 어둡다. 건너편 동 창문에 휴대폰 불빛이 몇 개 흔들린다." }, null, "정전");
+                    }
+                    else if (pick == "hall")
+                    {
+                        ctx.Remember("hall_checked");
+                        // A look out of the door while the lines play: 304호 어르신 at her door, lit only by the exit sign.
+                        var hallCam = HallLook(ctx);
+                        if (hallCam != null)
+                        {
+                            ctx.SetLevelState("apartment", "elder304", "on");
+                            ctx.Hud.SetCinematic(true); // a cut, not a broken camera: no HUD panels or the living room's prompt over it
+                            ctx.Engine.SetCameraOverride(hallCam);
+                            // the exit sign's green and her candle: just enough to see her at the door
+                            ctx.Cine?.FillAt(Elder.HomeX - 1.2, Cutscenes.F3 + 2.2, Elder.HomeZ - 0.9, 3, "#b8f0c4", 5);
                         }
+                        string tip = null;
+                        try
+                        {
+                            tip = await ctx.Say("3층 복도", new[] { "비상구 표시등만 초록색으로 켜져 있다. 304호 어르신이 문을 열고 내다본다.", "\"정전인가 봐요. 나는 초 하나 켜 놨어요.\"" },
+                            new List<TalkChoice> { new("tip", "\"어르신, 자리 비우실 땐 촛불 꼭 꺼 주세요\""), new("in", "그냥 들어간다") }, "정전");
+                            if (tip == "tip")
+                            {
+                                await ctx.Say("304호 어르신", new[] { "그래요, 그래요. 깜빡 잊을 수도 있으니 말해 주니 좋네." }, null, "3층 복도");
+                                ctx.Remember("elder_candle_tip");
+                            }
+                        }
+                        finally
+                        {
+                            if (hallCam != null) { ctx.Engine.SetCameraOverride(null); ctx.Hud.SetCinematic(false); ctx.Cine?.FillAt(0, -500, 0, 0); ctx.SetLevelState("apartment", "elder304", "off"); }
+                        }
+                        if (tip == "tip") ctx.Toast(ctx.Facts.Text("candle_rules"), "official", 6000); // after the cut: the cinematic view hides toasts
                     }
-                    finally
+                    else if (pick == "candle")
                     {
-                        if (hallCam != null) { ctx.Engine.SetCameraOverride(null); ctx.Hud.SetCinematic(false); ctx.Cine?.FillAt(0, -500, 0, 0); ctx.SetLevelState("apartment", "elder304", "off"); }
+                        g.SetKnow("candleLit", true); ctx.Rules.Use(g, "candles");
+                        ctx.SetLevelState("apartment", "candles", "lit");
+                        GameRules.RecordEvent(g, "candle_lit", new JObject());
+                        // The original passes a 4th argument ('판단이 필요한 정보') that factCard does not take.
+                        await StoryCommon.FactCard(ctx, "양초에 대한 안내는 공식 자료끼리 다릅니다", new[] { "candle_prep", "candle_no", "candle_rules" });
                     }
-                    if (tip == "tip") ctx.Toast(ctx.Facts.Text("candle_rules"), "official", 6000); // after the cut: the cinematic view hides toasts
                 }
-                else if (pick == "candle")
-                {
-                    g.SetKnow("candleLit", true); ctx.Rules.Use(g, "candles");
-                    ctx.SetLevelState("apartment", "candles", "lit");
-                    GameRules.RecordEvent(g, "candle_lit", new JObject());
-                    // The original passes a 4th argument ('판단이 필요한 정보') that factCard does not take.
-                    await StoryCommon.FactCard(ctx, "양초에 대한 안내는 공식 자료끼리 다릅니다", new[] { "candle_prep", "candle_no", "candle_rules" });
-                }
+                finally { moment.Dispose(); }
             }
             ctx.Pass(Alert - g.Minute > 0 ? Alert - g.Minute : 0);
         }
@@ -753,12 +765,26 @@ namespace AiOn.Story
             g.Rel["seoyeon"].Trust += 1;
 
             void Later(int m) { g.Minute = Math.Max(g.Minute, m); ctx.Refresh(); } // 서연's walk may already be past these
-            // Stamped with the clock as it is: after a late arrival and 서연's walk it can already be past 20:35.
-            Later(20 * 60 + 35);
-            await StoryCommon.EmergencyText(ctx, $"[위급재난문자] {Hhmm(g)} 연무동지역 경계경보로 변경, 대피소에서 나와 경계 태세를 유지하며 이동 가능 {StoryCommon.Area}", Hhmm(g), "위급재난문자");
-            await StoryCommon.FactCard(ctx, "경계경보로 바뀌었습니다", new[] { "alert_downgrade", "alert_caution" });
-            Later(Math.Max(20 * 60 + 50, g.Minute + 10));
-            await StoryCommon.EmergencyText(ctx, $"[안전안내문자] {Hhmm(g)} 연무동지역 경보해제. 정부 안내방송을 계속 들어 주십시오 {StoryCommon.Area}", Hhmm(g), "안전안내문자");
+            // The two texts over 서연 and 정민 by their mats (staged; plain without a stage host; DDay.Staging.cs): she looks
+            // up at the first, and at the all-clear the hall seems lighter and she turns toward her way out (C, the ramp).
+            // The texts keep their own alert screen; the fact toasts stay visible in the hold (the stage keeps toasts on).
+            using (Stage.Moment(ctx, ShelterMat))
+            {
+                var seo = Stage.Npc(ctx, "seoyeon");
+                var me = Stage.Double(ctx, "phone");
+                // Stamped with the clock as it is: after a late arrival and 서연's walk it can already be past 20:35.
+                Later(20 * 60 + 35);
+                await StoryCommon.EmergencyText(ctx, $"[위급재난문자] {Hhmm(g)} 연무동지역 경계경보로 변경, 대피소에서 나와 경계 태세를 유지하며 이동 가능 {StoryCommon.Area}", Hhmm(g), "위급재난문자");
+                await Stage.React(ctx, b => ShelterFirstReaction(b, seo));
+                await StoryCommon.FactCard(ctx, "경계경보로 바뀌었습니다", new[] { "alert_downgrade", "alert_caution" });
+                // time to read the downgrade guidance over the shot before the all-clear's screen covers it (unrecorded;
+                // nothing when not staged)
+                Stage.Nudge(ctx, 0.2, 2.8);
+                await Stage.Beat(ctx, 3.0);
+                Later(Math.Max(20 * 60 + 50, g.Minute + 10));
+                await StoryCommon.EmergencyText(ctx, $"[안전안내문자] {Hhmm(g)} 연무동지역 경보해제. 정부 안내방송을 계속 들어 주십시오 {StoryCommon.Area}", Hhmm(g), "안전안내문자");
+                await Stage.React(ctx, b => ShelterAllClearReaction(b, seo, me));
+            }
 
             // Home together. The building is still dark; 서연 lives on the same floor.
             ctx.OutdoorEnv = "blackout";

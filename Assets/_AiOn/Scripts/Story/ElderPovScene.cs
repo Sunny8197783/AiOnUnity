@@ -34,7 +34,7 @@ namespace AiOn.Story
         /// <summary>Where she stands: a step out of 304's door, facing west down the corridor toward the stairs.</summary>
         public static readonly (double X, double Y, double Z, double Yaw) Door = (15.0, Cutscenes.F3, -0.95, Math.PI / 2);
         /// <summary>Her candle, just inside 304's door (the glow the cine fill light draws until she puts it out).</summary>
-        static readonly (double X, double Y, double Z) CandleAt = (15.9, Cutscenes.F3 + 1.0, -0.45);
+        public static readonly (double X, double Y, double Z) CandleAt = (15.9, Cutscenes.F3 + 1.0, -0.45); // also ElderPovStaging's
         /// <summary>Seconds of the fade to black before the point-of-view card (the shelter goes, her side comes).</summary>
         public const double PovFade = 0.45;
 
@@ -190,6 +190,7 @@ namespace AiOn.Story
             ctx.Refresh(); // the HUD drops 정민's bag and phone (StoryDirector.Pov)
             ctx.Audio.Loop("siren", true);
             walk.ShowGoal();
+            using var staged = ElderPovStaging.Begin(ctx); // staged: her doorway, her hands, who speaks (no recorded call)
 
             await Say(ctx, Inner, deaf
                 ? new[] { "창밖이 길게 웅웅 울려요. 휴대폰에 빨간 글씨가 번쩍여요. 사이렌이에요.", "정전에 사이렌까지… 계단이 캄캄하겠지요." }
@@ -197,19 +198,24 @@ namespace AiOn.Story
             if (s.Met) await Say(ctx, Inner, "302호 정민 씨가 이사 와서 인사하러 왔을 때, 초인종 말고 문을 두드려 달라고 했지요.", null, "304호 현관");
 
             // the candle on the shoe cabinet
+            ElderPovStaging.To(ctx, ElderPovStaging.Hands);
             if (s.CandleTip)
             {
                 await Say(ctx, Inner, "신발장 위 촛불부터 껐어요. 아까 정민 씨가 자리 비울 땐 꼭 끄라고 했지요.", null, "304호 현관");
                 r.Candle = "tip";
                 walk.CandleOut();
+                ElderPovStaging.CandleOut(ctx);
             }
             else
             {
-                var c = await Say(ctx, Inner, "신발장 위에 켜 둔 초가 흔들려요.", new List<TalkChoice>
-                {
-                    new("out", "촛불을 끄고 나선다"), new("leave", "금방 올 텐데, 그대로 둔다"),
-                }, "304호 현관");
+                string c;
+                using (ElderPovStaging.Beside(ctx, "candle")) // staged: the choice beside the candle (no recorded call)
+                    c = await Say(ctx, Inner, "신발장 위에 켜 둔 초가 흔들려요.", new List<TalkChoice>
+                    {
+                        new("out", "촛불을 끄고 나선다"), new("leave", "금방 올 텐데, 그대로 둔다"),
+                    }, "304호 현관");
                 r.Candle = c == "leave" ? "left" : "out";
+                await ElderPovStaging.CandlePick(ctx, c);
                 if (r.Candle == "out") { walk.CandleOut(); await Say(ctx, Inner, "후 — 불은 꺼 두는 게 마음이 편해요.", null, "304호 현관"); }
             }
 
@@ -225,11 +231,14 @@ namespace AiOn.Story
             }
             else
             {
-                var b = await Say(ctx, Inner, "무얼 챙길까요?", new List<TalkChoice>
-                {
-                    new("light", "약봉지·신분증·휴대폰만 챙긴다"), new("bundle", "장롱 속 사진첩과 보따리까지 챙긴다 (시간이 든다)"),
-                }, "304호 현관");
+                string b;
+                using (ElderPovStaging.Beside(ctx, "bag")) // staged: the choice beside the shoe cabinet (no recorded call)
+                    b = await Say(ctx, Inner, "무얼 챙길까요?", new List<TalkChoice>
+                    {
+                        new("light", "약봉지·신분증·휴대폰만 챙긴다"), new("bundle", "장롱 속 사진첩과 보따리까지 챙긴다 (시간이 든다)"),
+                    }, "304호 현관");
                 r.Bundle = b == "bundle";
+                await ElderPovStaging.TakePick(ctx, b);
                 await Say(ctx, Inner, r.Bundle ? "약봉지랑 신분증에, 장롱 속 사진첩과 보따리까지 꺼내느라 한참 걸렸어요. 손이 무거워요." : "약봉지랑 신분증, 휴대폰만 주머니에 넣었어요. 손전등은… 어디 뒀더라. 찾을 새가 없어요.", null, "304호 현관");
             }
             walk.SetPace(false);
@@ -238,17 +247,21 @@ namespace AiOn.Story
             var jm = walk.Spawn("jeongmin", Door.X - 2.3, Door.Z - 0.1, -Math.PI / 2);
             if (jm != null && g.Knows("bagOn")) jm.SetProp("backpack", true);
             jm?.LookAt(Door.X, Door.Z);
+            ElderPovStaging.To(ctx, ElderPovStaging.Her);
             await Say(ctx, Speaker, "\"302호 정민 씨예요? 사이렌이 울리는데 계단이 캄캄해서… 혼자 내려가기가 겁나네요.\"", null, "경보 중 · 3층 복도");
             string said = s.Pick == "help" ? "\"어르신, 부축해 드릴게요. 같이 천천히 내려가요.\""
                         : s.Pick == "manager" ? "\"1층 관리사무소에 알리고 먼저 갈게요. 소장님이 올라오실 거예요.\""
                         : "\"저 먼저 내려갈게요.\"";
+            ElderPovStaging.To(ctx, ElderPovStaging.AtJeongmin);
             await Say(ctx, "정민", said, null, "3층 복도");
+            ElderPovStaging.To(ctx, ElderPovStaging.Her);
             await Say(ctx, Speaker, s.Pick == "help" ? "\"고마워요. 신발만 신을게요. 천천히 가요. 손잡이 쪽에 서 줘요.\""
                                   : s.Pick == "manager" ? "\"그래요, 소장님한테 말 좀 해 줘요. 나는 여기 손잡이 잡고 있을게요.\""
                                   : "\"그래요, 어서 가요. 나는 소장님 올라오면 같이 갈게요.\"", null, "304호 앞");
 
             if (s.Pick == "help")
             {
+                ElderPovStaging.To(ctx, ElderPovStaging.Corridor);
                 await Say(ctx, Inner, "손잡이 쪽에 서 달라고 했어요. 한 손은 난간, 한 손은 정민 씨 팔. 그러면 무섭지 않아요.", null, "304호 앞");
                 await Reminder(ctx, r, walk, "정민", "\"어르신, 현관 촛불은 끄고 가요. 제가 기다릴게요.\"");
                 walk.Join(jm, "door");
@@ -256,19 +269,25 @@ namespace AiOn.Story
             else
             {
                 walk.Leave(jm); // 정민 goes on to the stairs
+                ElderPovStaging.To(ctx, ElderPovStaging.Corridor); // he goes down the corridor; the stairs are far for her
                 if (s.Way == "manager")
                 {
-                    var w = await Say(ctx, Inner, "소장님이 곧 오시겠지요. 그래도 가만히 서 있으니 마음이 더 급해요.", new List<TalkChoice>
-                    {
-                        new("wait", "손잡이를 잡고 소장님을 기다린다"), new("go", "난간을 잡고 한 층이라도 먼저 내려간다"),
-                    }, "304호 앞");
+                    string w;
+                    using (ElderPovStaging.Beside(ctx, "stairs")) // staged: the choice beside the corridor to the stairs (no recorded call)
+                        w = await Say(ctx, Inner, "소장님이 곧 오시겠지요. 그래도 가만히 서 있으니 마음이 더 급해요.", new List<TalkChoice>
+                        {
+                            new("wait", "손잡이를 잡고 소장님을 기다린다"), new("go", "난간을 잡고 한 층이라도 먼저 내려간다"),
+                        }, "304호 앞");
                     r.Waited = w == "wait";
+                    await ElderPovStaging.WaitPick(ctx, w);
                     if (r.Waited)
                     {
                         await ctx.Modal(() => ctx.Caption("손잡이를 잡고 기다려요. 계단 쪽에서 손전등 불빛이 올라와요.", Inner, 2800));
                         var mg = walk.Spawn("manager", Door.X - 2.2, Door.Z - 0.1, -Math.PI / 2);
                         mg?.SetProp("flashlight", true);
+                        ElderPovStaging.To(ctx, ElderPovStaging.AtManager);
                         await Say(ctx, Manager, "\"어르신! 정민 씨한테 들었어요. 같이 내려가요. 제가 손잡이 쪽에 설게요.\"", null, "304호 앞");
+                        ElderPovStaging.To(ctx, ElderPovStaging.Her);
                         await Say(ctx, Speaker, "\"아이고, 소장님. 바쁘실 텐데 고마워요.\"", null, "304호 앞");
                         await Reminder(ctx, r, walk, Manager, "\"어르신, 현관 촛불은 끄고 나가요. 천천히 하세요.\"");
                         walk.Join(mg, "door");
@@ -294,6 +313,7 @@ namespace AiOn.Story
                     }, null, "304호 앞");
                 }
             }
+            staged.Dispose(); // the stairs are hers to walk, in her own view
             r.MeetAt = ElderPovLogic.MeetAt(s.Way, r.Waited);
             r.Light = walk.Light;
             g.Minute = DDay.Alert + (s.Prepared ? 1 : r.Bundle ? 4 : 2) + (r.Waited ? 3 : s.Way == "untold" ? ElderPovLogic.UntoldWait : 0);
@@ -347,9 +367,12 @@ namespace AiOn.Story
         static async Task Reminder(StoryContext ctx, ElderPovResult r, Walk walk, string who, string line)
         {
             if (r.Candle != "left") return;
+            ElderPovStaging.ToSpeaker(ctx, who);
             await Say(ctx, who, line, null, "304호 앞");
+            ElderPovStaging.To(ctx, ElderPovStaging.Hands);
             await Say(ctx, Speaker, "\"아이고, 그렇지요. 금방 끄고 올게요.\"", null, "304호 현관");
             walk.CandleOut();
+            ElderPovStaging.CandleOut(ctx);
             r.Candle = "reminded";
         }
 
