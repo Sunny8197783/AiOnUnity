@@ -39,8 +39,11 @@ namespace AiOn.UI
             float step = r.width / (float)_dur;
             foreach (var s in _curve)
             {
-                if (s.Who == "swap" || s.Who == "gap") HudDraw.Quad(vh, X(s.T), r.yMin, X(s.T) + step, r.yMax, SwapColor);
-                else if (s.Who == "aed") HudDraw.Quad(vh, X(s.T), r.yMin, X(s.T) + step, r.yMax, AedColor);
+                // the last second's band ends at the chart's right edge, not one second past it
+                float x0 = X(s.T), x1 = Mathf.Min(x0 + step, r.xMax);
+                if (x1 <= x0) continue;
+                if (s.Who == "swap" || s.Who == "gap") HudDraw.Quad(vh, x0, r.yMin, x1, r.yMax, SwapColor);
+                else if (s.Who == "aed") HudDraw.Quad(vh, x0, r.yMin, x1, r.yMax, AedColor);
             }
             if (_shallow >= 0) HudDraw.Quad(vh, X(_shallow) - 1.5f, r.yMin, X(_shallow) + 1.5f, r.yMax, Mark);
             Line(vh, true, X, Y, GaugeColor);

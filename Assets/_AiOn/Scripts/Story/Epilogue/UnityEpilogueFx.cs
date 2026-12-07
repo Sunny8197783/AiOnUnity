@@ -242,7 +242,7 @@ namespace AiOn.Story.Epilogue
                 int w = Mathf.Max(16, Screen.width / 2), h = Mathf.Max(16, Screen.height / 2); // half size: it is fading out anyway
                 if (!_dissolveRt || _dissolveRt.width != w || _dissolveRt.height != h)
                 {
-                    if (_dissolveRt) _dissolveRt.Release();
+                    if (_dissolveRt) { _dissolveRt.Release(); Destroy(_dissolveRt); }
                     // sRGB: the camera's linear output is stored encoded and decoded again when the RawImage samples it, so
                     // the held frame matches the live one (a linear ARGB32 target showed it darker in linear colour space)
                     _dissolveRt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "EpilogueDissolve" };

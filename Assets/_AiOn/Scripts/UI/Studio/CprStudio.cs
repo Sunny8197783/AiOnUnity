@@ -387,8 +387,10 @@ namespace AiOn.UI.Studio
             rt.sizeDelta = new Vector2(560, 400);
             rt.localScale = Vector3.one * 0.00025f;
             var title = UiKit.Label("Name", rt, "자동심장충격기", 84, new Color(0.08f, 0.09f, 0.1f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            title.fontSize = 84; // a print on the unit keeps its size (글자 크기 is for the HUD, as in LookStudio)
             UiKit.At(title.rectTransform, 0, 90, 560, 120);
             var aed = UiKit.Label("Aed", rt, "AED", 120, new Color(0.75f, 0.1f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            aed.fontSize = 120;
             UiKit.At(aed.rectTransform, 0, 210, 560, 140);
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = MiniStudio.Layer;
         }
@@ -421,8 +423,10 @@ namespace AiOn.UI.Studio
             var rt = (RectTransform)cg.transform;
             rt.sizeDelta = new Vector2(440, 200);
             rt.localScale = Vector3.one * 0.00025f;
-            UiKit.At(UiKit.Label("Name", rt, "자동심장충격기", 54, new Color(0.08f, 0.09f, 0.1f), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform, 0, 0, 440, 90);
-            UiKit.At(UiKit.Label("Aed", rt, "AED", 78, new Color(0.75f, 0.1f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform, 0, 96, 440, 100);
+            var inName = UiKit.Label("Name", rt, "자동심장충격기", 54, new Color(0.08f, 0.09f, 0.1f), TextAnchor.MiddleCenter, FontStyle.Bold); inName.fontSize = 54;
+            UiKit.At(inName.rectTransform, 0, 0, 440, 90);
+            var inAed = UiKit.Label("Aed", rt, "AED", 78, new Color(0.75f, 0.1f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold); inAed.fontSize = 78;
+            UiKit.At(inAed.rectTransform, 0, 96, 440, 100);
             foreach (var t in g.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = MiniStudio.Layer;
         }
 
@@ -456,7 +460,8 @@ namespace AiOn.UI.Studio
             var rt = (RectTransform)go.transform;
             rt.sizeDelta = new Vector2(200, 80);
             rt.localScale = Vector3.one * 0.00012f;
-            UiKit.At(UiKit.Label("T", rt, text, 60, new Color(0.1f, 0.11f, 0.12f), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform, 0, 0, 200, 80);
+            var print = UiKit.Label("T", rt, text, 60, new Color(0.1f, 0.11f, 0.12f), TextAnchor.MiddleCenter, FontStyle.Bold); print.fontSize = 60;
+            UiKit.At(print.rectTransform, 0, 0, 200, 80);
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = MiniStudio.Layer;
         }
 

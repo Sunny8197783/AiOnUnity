@@ -415,7 +415,7 @@ namespace AiOn.UI.HandsOn
         void Sound(string clip, float volume)
         {
             if (_deaf) return;
-            TactileAudio.Play(clip, volume * AiOn.Settings.AudioBus.Ui);
+            TactileAudio.Play(clip, volume); // TactileAudio applies the effects bus once
         }
 
         public void Dispose() { if (_rig != null) _rig.Dispose(); }

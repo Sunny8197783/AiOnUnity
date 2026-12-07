@@ -75,7 +75,7 @@ namespace AiOn.UI
             close.onClick.AddListener(() => Finish(null));
             UiKit.At(UiKit.Label("Day", board, _p.Day, 40, PInk, style: FontStyle.Bold).rectTransform, 40, 70, 1400, 54);
             UiKit.At(UiKit.Label("Sub", board,
-                $"남은 칸 <color=#b8312b><b><size=27>{PlannerLogic.JsNum(_p.Left)}</size></b></color> / {PlannerLogic.JsNum(_p.Total)} · 모든 일을 다 할 수는 없습니다.",
+                $"남은 칸 <color=#b8312b><b><size={Sz(27)}>{PlannerLogic.JsNum(_p.Left)}</size></b></color> / {PlannerLogic.JsNum(_p.Total)} · 모든 일을 다 할 수는 없습니다.",
                 22, PDim).rectTransform, 40, 126, 1400, 34);
 
             _tiles = UiKit.Rect("Slots", board);
@@ -138,6 +138,9 @@ namespace AiOn.UI
             return (bg, line, text);
         }
 
+        /// <summary>A rich-text size tag at the 글자 크기 setting (tags are absolute; the scaler only rescales fontSize).</summary>
+        static int Sz(int px) => AiOn.Settings.SettingsMath.Scaled(px, TextScaler.Scale);
+
         // ---------- render ----------
 
         void Render()
@@ -170,8 +173,8 @@ namespace AiOn.UI
                 line.effectDistance = sel || focus ? new Vector2(3, -3) : new Vector2(1, -1);
                 var status = PlannerLogic.CardStatus(a);
                 string ink = a.Blocked ? "#6a7276" : "#1c2326";
-                text.text = $"<color={ink}><b>{a.Label}</b></color>\n<size=16><color={DimHex}>{a.Desc}</color></size>" +
-                    (status == null ? "" : $"\n<size=16><b><color={(status.Value.ok ? OkHex : NoHex)}>{(status.Value.ok ? "✓" : "✕")} {status.Value.text}</color></b></size>");
+                text.text = $"<color={ink}><b>{a.Label}</b></color>\n<size={Sz(16)}><color={DimHex}>{a.Desc}</color></size>" +
+                    (status == null ? "" : $"\n<size={Sz(16)}><b><color={(status.Value.ok ? OkHex : NoHex)}>{(status.Value.ok ? "✓" : "✕")} {status.Value.text}</color></b></size>");
             }
 
             if (_p.DetailIndex != _shownDetail || _p.Confirming != _shownConfirming) Detail();

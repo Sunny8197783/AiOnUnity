@@ -58,7 +58,11 @@ namespace AiOn.UI
                 MenuBits.Label(rt, "When", (string)m["when"] ?? "", 17, Fade(UiKit.Dim), 28, 33, 190, 22);
                 // middle: title and line
                 MenuBits.Label(rt, "Title", (string)m["title"], 26, Fade(UiKit.Ink), 230, 1, 900, 32, style: FontStyle.Bold);
-                MenuBits.Label(rt, "Line", (string)m["line"], 19, Fade(UiKit.Dim), 230, 32, 1000, 24);
+                var line = MenuBits.Label(rt, "Line", (string)m["line"], 19, Fade(UiKit.Dim), 230, 32, 1000, 24);
+                // one line in the 58 px row: at 글자 크기 크게/아주 크게 the long 3장 lines wrapped and lost their tail under
+                // the next row, so the text shrinks to fit instead
+                line.resizeTextForBestFit = true; line.resizeTextMinSize = 13; line.resizeTextMaxSize = line.fontSize;
+                line.verticalOverflow = VerticalWrapMode.Truncate;
                 // right: start, or the slot's "준비 중"
                 var chipBg = ready ? UiKit.Teal : new Color(1, 1, 1, 0.06f);
                 var chip = UiKit.Box("Chip", rt, chipBg).rectTransform;

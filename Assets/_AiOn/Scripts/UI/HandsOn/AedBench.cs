@@ -43,9 +43,10 @@ namespace AiOn.UI.HandsOn
         AedRig _rig;
         Transform _unit, _hand, _lid;
         Material _led, _shockMat;
-        HandsOnPart _pPower, _pShock;
+        HandsOnPart _pPower, _pShock, _pPlug, _pPad1, _pPad2, _pChest, _pLed, _pPack, _pSocket, _pHandle, _pHand;
         string _grab;
-        float _handOff, _t, _dwellPower, _dwellShock, _lidAngle, _lidSign = -1f;
+        // the partner's hand starts away and hidden (1 = lifted off): it comes in only when the logic puts it on the chest
+        float _handOff = 1f, _t, _dwellPower, _dwellShock, _lidAngle, _lidSign = -1f;
         RawImage _shown;
         Vector2 _lastVp;
         float _dragged; // screen pixels the held part has been carried (a tap is not a drop)
@@ -128,6 +129,9 @@ namespace AiOn.UI.HandsOn
                 {
                     var mf = _lid.GetComponent<MeshFilter>();
                     _lidSign = CprStudio.OpenSign(mf && mf.sharedMesh ? mf.sharedMesh.bounds.center : new Vector3(0, 0, 0.08f));
+                    // posed open at once: the gallery's pictures never run Tick, so a lid left to Unit() would show shut there
+                    _lidAngle = CprStudio.LidOpen;
+                    _lid.localRotation = Quaternion.AngleAxis(_lidSign * _lidAngle, Vector3.right);
                 }
                 Decal(st, PropKit.Find(go.transform, "ShockButton"), Pictograms.Bolt, 0.017f);
                 Decal(st, PropKit.Find(go.transform, "PowerButton"), Pictograms.Power, 0.013f);
@@ -170,21 +174,58 @@ namespace AiOn.UI.HandsOn
             if (_rig == null) return;
             _pPower = s.AddPart(AedDrill.Power, "전원 버튼", _rig.PowerT, HandsOnStudio.LocalBounds(_rig.PowerT, _rig.PowerT), Vector3.up, 3, 0.01f);
             _pShock = s.AddPart(AedText.Shock, "충격 버튼", _rig.ShockT, HandsOnStudio.LocalBounds(_rig.ShockT, _rig.ShockT), Vector3.up, 3, 0.01f);
-            if (_rig.PlugT) s.AddPart(AedDrill.Connect, "패드 커넥터", _rig.PlugT, HandsOnStudio.LocalBounds(_rig.PlugT, _rig.PlugT), default, 3, 0.014f);
+            if (_rig.PlugT) _pPlug = s.AddPart(AedDrill.Connect, "패드 커넥터", _rig.PlugT, HandsOnStudio.LocalBounds(_rig.PlugT, _rig.PlugT), default, 3, 0.014f);
             for (int i = 1; i <= 2; i++)
-                s.AddPart(i == 1 ? AedDrill.PadOne : AedDrill.PadTwo, AedText.Label(i == 1 ? AedDrill.PadOne : AedDrill.PadTwo), _rig.PadT(i), new Bounds(new Vector3(0, 0.002f, 0), new Vector3(0.13f, 0.012f, 0.09f)), Vector3.up, 4, 0.006f);
+            {
+                var p = s.AddPart(i == 1 ? AedDrill.PadOne : AedDrill.PadTwo, AedText.Label(i == 1 ? AedDrill.PadOne : AedDrill.PadTwo), _rig.PadT(i), new Bounds(new Vector3(0, 0.002f, 0), new Vector3(0.13f, 0.012f, 0.09f)), Vector3.up, 4, 0.006f);
+                if (i == 1) _pPad1 = p; else _pPad2 = p;
+            }
             var chestT = s.Table.Find("Chest");
-            if (chestT) s.AddPart(PartChest, "훈련용 가슴", chestT, new Bounds(Vector3.zero, new Vector3(1f, 2f, 1f)), default, 0, 0f);
-            void Label(string id, string label, string node)
+            if (chestT) _pChest = s.AddPart(PartChest, "훈련용 가슴", chestT, new Bounds(Vector3.zero, new Vector3(1f, 2f, 1f)), default, 0, 0f);
+            HandsOnPart Label(string id, string label, string node)
             {
                 var t = PropKit.Find(_unit, node);
-                if (t) s.AddPart(id, label, t, HandsOnStudio.LocalBounds(t, t), default, -1, 0f);
+                return t ? s.AddPart(id, label, t, HandsOnStudio.LocalBounds(t, t), default, -1, 0f) : null;
             }
-            Label("led", "상태 표시등", "StatusLed");
-            Label("pack", "패드 보관함", "PadPack");
-            Label("socket", "커넥터 자리", "Socket");
-            Label("handle", "손잡이", "Handle");
-            if (_hand) s.AddPart("hand", "짝의 손", _hand, new Bounds(new Vector3(0, 0.014f, 0), new Vector3(0.085f, 0.03f, 0.1f)), default, -1, 0f);
+            _pLed = Label("led", "상태 표시등", "StatusLed");
+            _pPack = Label("pack", "패드 보관함", "PadPack");
+            _pSocket = Label("socket", "커넥터 자리", "Socket");
+            _pHandle = Label("handle", "손잡이", "Handle");
+            if (_hand) _pHand = s.AddPart("hand", "짝의 손", _hand, new Bounds(new Vector3(0, 0.014f, 0), new Vector3(0.085f, 0.03f, 0.1f)), default, -1, 0f);
+            Parts();
+        }
+
+        static void Mark(HandsOnPart p, bool labelled, bool lit, bool attention)
+        {
+            if (p == null) return;
+            p.Labelled = labelled; p.Lit = lit; p.Attention = attention;
+        }
+
+        /// <summary>Which names are on screen, which are ticked, which one the step points at (every frame, like the other benches).</summary>
+        void Parts()
+        {
+            if (_l == null) return;
+            var d = _l.Drill;
+            bool look = _l.IsCurrent(L.StepLook), pads = _l.IsCurrent(L.StepPad1) || _l.IsCurrent(L.StepPad2);
+            bool connect = _l.IsCurrent(L.StepConnect), wipe = _l.IsCurrent(L.StepWipe);
+            bool end = _l.IsCurrent(L.StepClear) || _l.IsCurrent(L.StepShock);
+            string step = StepControl();
+            Mark(_pPower, look || _l.IsCurrent(L.StepPower), look ? _l.HasSeen(L.PartPower) : d.Powered, step == AedDrill.Power);
+            Mark(_pShock, look || _l.IsCurrent(L.StepShock), look ? _l.HasSeen(L.PartShock) : _l.IsDone(L.StepShock), step == AedText.Shock);
+            Mark(_pPad1, pads, d.Pad1, step == AedDrill.PadOne);
+            Mark(_pPad2, pads, d.Pad2, step == AedDrill.PadTwo);
+            Mark(_pChest, wipe, false, wipe);
+            Mark(_pPlug, connect, d.Plugged, connect);
+            Mark(_pSocket, look || connect, d.Plugged, false);
+            Mark(_pLed, look || end, false, false);
+            Mark(_pPack, look, false, false);
+            Mark(_pHandle, look, false, false);
+            // the partner's hand is a part only while it is there: a hidden hand has no callout and cannot be picked
+            if (_pHand != null)
+            {
+                _pHand.Enabled = _hand && _hand.gameObject.activeSelf;
+                Mark(_pHand, _l.HelperHands, false, _l.HelperHands && end);
+            }
         }
 
         // ------------------------------------------------------------------ what can be handled
@@ -366,6 +407,7 @@ namespace AiOn.UI.HandsOn
             }
             Unit(dt);
             Hand(dt);
+            Parts();
         }
 
         /// <summary>The look step: a button facing the camera for a moment counts as found.</summary>

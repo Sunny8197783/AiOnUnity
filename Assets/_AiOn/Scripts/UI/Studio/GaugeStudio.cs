@@ -169,7 +169,9 @@ namespace AiOn.UI.Studio
             if (_streak && _s.Cam)
             {
                 var off = _s.Set.InverseTransformPoint(_s.Cam.transform.position) - (FaceCentre + Eye);
-                _streak.localPosition = _streakBase - new Vector3(off.x, off.y, 0) * 0.35f;
+                // held on the glass: during the 1.7 s dolly in from arm's length the raw offset slid it off the dial
+                var shift = Vector2.ClampMagnitude(new Vector2(off.x, off.y) * 0.35f, FaceRadius * 0.4f);
+                _streak.localPosition = _streakBase - new Vector3(shift.x, shift.y, 0);
             }
         }
 

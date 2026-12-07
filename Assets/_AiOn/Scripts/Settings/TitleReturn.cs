@@ -35,7 +35,11 @@ namespace AiOn.Settings
             AiOn.UI.UiScreen.ResetModals(); // a card or time skip torn down mid-await never pops its count
             AiOn.UI.GameHud.Cinematic = false;
             AiOn.UI.DemoKeyHint.On = false; // F10 in the key strip is a prepared run's only
-            if (EnvironmentController.Instance) EnvironmentController.Instance.SetSmoke(0); // its statics outlive the scene
+            // Its statics outlive the scene. A smoke escape left mid-way never runs its finally SetGrade(null), so the
+            // grade is cleared here: that drops SmokeActive too (SetSmoke(0) alone left the crouch hint up in the next run).
+            if (EnvironmentController.Instance) EnvironmentController.Instance.SetGradeOverride(null);
+            else typeof(EnvironmentController).GetMethod("ResetStatics",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.Invoke(null, null);
             AiOn.UI.Studio.StudioShared.Release(); // the minigame pictures' code-made maps
             // The persistent scene's roots (story host, player, camera, overlay, systems, cutscene canvases): found
             // through a probe moved there, then destroyed (deferred to the end of the frame, before the load runs).

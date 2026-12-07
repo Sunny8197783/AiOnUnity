@@ -368,6 +368,9 @@ namespace AiOn.UI.Studio
             UiKit.At(title.rectTransform, 0, 10, 580, 110);
             var line = UiKit.Label("Line", rt, "비상시 파괴 후 옆 세대로 대피", 46, new Color(0.72f, 0.1f, 0.1f), TextAnchor.UpperCenter, FontStyle.Bold);
             UiKit.At(line.rectTransform, 0, 140, 580, 70);
+            // a print in the scene keeps its authored size: UiKit.Label scaled it by 글자 크기, and at 1.5 the words
+            // wrapped off the plate onto the board (TextScaler.Apply leaves world texts alone after this)
+            title.fontSize = 92; line.fontSize = 46;
             foreach (var tr in go.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = MiniStudio.Layer;
         }
 

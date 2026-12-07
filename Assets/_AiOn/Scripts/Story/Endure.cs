@@ -643,7 +643,7 @@ namespace AiOn.Story
             ctx.SetLevelState("apartment", "smoke", 0);
             ctx.SetLevelState("apartment", "seoyeonDoor", "open");
             ctx.Objective(null);
-            await ctx.Skip("D+2 밤", "D+3 일 10:00", new[] { "소방대가 돌아간 뒤에도 복도의 탄내는 밤새 빠지지 않았다. 아침이 되자 이웃들이 하나둘 문을 열었다.", "똑똑— 현관문을 두드리는 소리." });
+            await ctx.Skip("D+2 밤", "D+3 월 10:00", new[] { "소방대가 돌아간 뒤에도 복도의 탄내는 밤새 빠지지 않았다. 아침이 되자 이웃들이 하나둘 문을 열었다.", "똑똑— 현관문을 두드리는 소리." });
             g = ctx.G;
             g.Day = 3; g.Minute = 10 * 60;
             ctx.OutdoorEnv = "day";

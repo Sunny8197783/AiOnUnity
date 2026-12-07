@@ -44,7 +44,9 @@ namespace AiOn.UI
             }
             if (s_count++ == 0)
             {
-                s_inst._normal = Time.timeScale > 0.01f ? Time.timeScale : 1f;
+                // a moment begun while the last one is still easing back keeps that one's base: the scale now is mid-ease
+                // (between the slowed and the normal), and taking it as normal would leave the game slowed afterwards
+                if (s_inst._k <= 0f) s_inst._normal = Time.timeScale > 0.01f ? Time.timeScale : 1f;
                 AiOn.Rendering.AtmosphereDirector.Focus(true);
                 UiSound.Play("radio");
                 try { Began?.Invoke(topic); } catch (Exception e) { Debug.LogException(e); }
@@ -68,10 +70,13 @@ namespace AiOn.UI
         void Update()
         {
             float want = s_count > 0 ? 1f : 0f;
-            if (Mathf.Approximately(_k, want)) return;
+            // back to normal and written: nothing to do (while a moment is on, keep writing: a pause someone took and gave
+            // back meanwhile, e.g. 도우미 모드's card, restores the scale from before the slow-down)
+            if (want <= 0f && _k <= 0f) return;
             _k = Mathf.MoveTowards(_k, want, Time.unscaledDeltaTime / EaseSeconds);
+            float target = _k <= 0f ? _normal : ScaleAt(_normal, _k);
             // a pause (scale 0) set by someone else in the meantime is theirs: leave it
-            if (Time.timeScale > 0.001f) Time.timeScale = _k <= 0f ? _normal : ScaleAt(_normal, _k);
+            if (Time.timeScale > 0.001f && !Mathf.Approximately(Time.timeScale, target)) Time.timeScale = target;
         }
 
         void OnDestroy()

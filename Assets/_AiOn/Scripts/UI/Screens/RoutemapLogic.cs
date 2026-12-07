@@ -225,11 +225,11 @@ namespace AiOn.UI
         public static string RouteSpec(int i) => $" ({RouteStyle[Math.Min(i, RouteStyle.Count - 1)].name})";
         public static string RouteExplain(RouteOption o) => Routes.Explain(o);
 
-        /// <summary>'A 계단로 들어감', or null when the route does not end at a known entrance.</summary>
+        /// <summary>'A 계단으로 들어감' (the particle follows the noun), or null when the route does not end at a known entrance.</summary>
         public static string EntranceBadge(RouteOption o)
         {
             var e = o?.Entrance != null ? TownMap.ShelterEntrances[o.Entrance] : null;
-            return e == null ? null : $"{e.Short ?? e.Label}로 들어감";
+            return e == null ? null : AiOn.Story.Neighbors.Ro(e.Short ?? e.Label) + " 들어감";
         }
 
         /// <summary>One line per shelter entrance: (state, icon, '동쪽 출입구 · 열림').</summary>

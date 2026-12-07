@@ -686,12 +686,15 @@ namespace AiOn.UI
             return s.Trim();
         }
 
-        /// <summary>"생수 2L을", "라디오를": the name without its bracket, with 을/를 by its last syllable.</summary>
-        static string Obj(string name)
+        /// <summary>"생수 2L를", "라디오를", "손전등을": the name without its bracket, with 을/를 by its last syllable as read
+        /// aloud (L / mL are 리터 / 밀리리터; digits 영 일 이 삼 사 오 육 칠 팔 구; M / N are 엠 / 엔).</summary>
+        public static string Obj(string name)
         {
             var s = ShortName(null, name);
             char c = s.Length > 0 ? s[s.Length - 1] : ' ';
-            bool batchim = c >= 0xAC00 && c <= 0xD7A3 ? (c - 0xAC00) % 28 != 0 : char.IsDigit(c) || "LlMmNn".IndexOf(c) >= 0;
+            bool batchim = c >= 0xAC00 && c <= 0xD7A3 ? (c - 0xAC00) % 28 != 0
+                : char.IsDigit(c) ? "013678".IndexOf(c) >= 0
+                : "MmNn".IndexOf(c) >= 0;
             return s + (batchim ? "을" : "를");
         }
 
@@ -738,15 +741,22 @@ namespace AiOn.UI
             var basePos = rt.anchoredPosition;
             float delay = Mathf.Min(order, 12) * 0.03f; // a tidy settles them one after another
             float lift = known ? 10f : 26f;
+            // the land squash is the piece's one scale driver while it runs: the hover lift (the pointer resting on the
+            // piece just put down) is multiplied in, not raced, and stays on once it lands
+            _landing.Add(rt);
             Tween.Run(rt.gameObject, 0.36f + delay, k =>
             {
                 float local = Mathf.Clamp01((k * (0.36f + delay) - delay) / 0.36f);
                 float h = Ease.Drop(local, 0.1f) * lift;
                 float sq = local >= 0.62f ? Ease.Squash((local - 0.62f) / 0.38f, 0.07f) : 0f;
                 rt.anchoredPosition = basePos + new Vector2(0, h);
-                rt.localScale = new Vector3(1 + sq, 1 - sq, 1) * (1 + 0.06f * Ease.Drop(local, 0f));
-            }, () => { if (rt) { rt.anchoredPosition = basePos; rt.localScale = Vector3.one; } }, "land");
+                rt.localScale = new Vector3(1 + sq, 1 - sq, 1) * (1 + 0.06f * Ease.Drop(local, 0f)) * HoverLift(rt);
+            }, () => { _landing.Remove(rt); if (rt) { rt.anchoredPosition = basePos; rt.localScale = Vector3.one * HoverLift(rt); } }, "land");
         }
+
+        readonly HashSet<RectTransform> _landing = new();
+        float _hoverLift = 1f;
+        float HoverLift(RectTransform rt) => rt == _hoverRt ? _hoverLift : 1f;
 
         /// <summary>
         /// The rule's ring round a photographed piece (wet papers, the radio touching its batteries): four thin edges, so
@@ -771,6 +781,8 @@ namespace AiOn.UI
             Clear(_pieces);
             _pieceRects.Clear();
             _hoverRt = null;
+            _hoverLift = 1f;
+            _landing.Clear();
             int landing = 0;
             var seen = new HashSet<int>();
             var waters = _model.Grid.Pieces.Where(p => BagRules.Water.Contains(p.Id)).ToList();
@@ -1209,9 +1221,30 @@ namespace AiOn.UI
 
         // ---------- input ----------
 
+        /// <summary>The 1840x1000 window scaled down to the canvas when it does not fit (4:3, 5:4, ultrawide), as HandsOnScreen does.</summary>
+        void Fit()
+        {
+            var root = (RectTransform)transform;
+            if (!_win) return;
+            float cw = root.rect.width, ch = root.rect.height;
+            if (cw <= 0 || ch <= 0 || (Mathf.Approximately(cw, _fitW) && Mathf.Approximately(ch, _fitH))) return;
+            _fitW = cw; _fitH = ch;
+            float k = WinFitScale(cw, ch);
+            _win.localScale = new Vector3(k, k, 1f);
+        }
+        float _fitW, _fitH;
+
+        /// <summary>The window's scale on a canvas of this size: 1 when it fits, smaller when it does not (pure).</summary>
+        public static float WinFitScale(float canvasWidth, float canvasHeight)
+        {
+            if (canvasWidth <= 0 || canvasHeight <= 0) return 1f;
+            return Mathf.Clamp(Mathf.Min(canvasWidth / 1840f, canvasHeight / 1000f), 0.5f, 1f);
+        }
+
         void Update()
         {
             if (_model == null) return;
+            Fit();
             if (EventSystem.current && EventSystem.current.currentSelectedGameObject) EventSystem.current.SetSelectedGameObject(null); // Enter / Space never press a focused button
             float dt = Time.unscaledDeltaTime;
             // the zipper running shut is the player's hands done: it adds nothing to the packing time the re-pack is charged for
@@ -1329,12 +1362,24 @@ namespace AiOn.UI
         void Hover(RectTransform rt)
         {
             if (rt == _hoverRt) return;
-            if (_hoverRt) { var was = _hoverRt; if (!Still) Tween.Run(was.gameObject, 0.12f, k => { if (was) was.localScale = Vector3.one * Mathf.Lerp(1.05f, 1f, k); }, null, "hover"); else was.localScale = Vector3.one; }
+            // a piece still landing takes its scale from the land tween (HoverLift); the hover only sets the factor then
+            if (_hoverRt)
+            {
+                var was = _hoverRt;
+                if (!Still) Tween.Run(was.gameObject, 0.12f, k => { if (was && !_landing.Contains(was)) was.localScale = Vector3.one * Mathf.Lerp(1.05f, 1f, k); }, null, "hover");
+                else if (!_landing.Contains(was)) was.localScale = Vector3.one;
+            }
             _hoverRt = rt;
+            _hoverLift = 1f;
             if (rt && !Still)
             {
                 UiSound.Play("tick");
-                Tween.Run(rt.gameObject, 0.14f, k => { if (rt) rt.localScale = Vector3.one * Mathf.Lerp(1f, 1.05f, Ease.OutBack(k)); }, null, "hover");
+                Tween.Run(rt.gameObject, 0.14f, k =>
+                {
+                    if (!rt || rt != _hoverRt) return;
+                    _hoverLift = Mathf.Lerp(1f, 1.05f, Ease.OutBack(k));
+                    if (!_landing.Contains(rt)) rt.localScale = Vector3.one * _hoverLift;
+                }, null, "hover");
             }
         }
         BagPiece _hoverPiece;

@@ -281,6 +281,9 @@ namespace AiOn.UI
 
             _count = UiKit.Label("Count", _stage, "", 64, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
             UiKit.At(_count.rectTransform, 28, 18, 300, 80);
+            // the beat punch grows from the left-middle, where the MiddleLeft number sits (not down from the top-left corner)
+            _count.rectTransform.pivot = new Vector2(0f, 0.5f);
+            _count.rectTransform.anchoredPosition = new Vector2(28f, -18f - 40f);
             _beatDot = Disc("BeatDot", _stage, UiKit.Teal);
             UiKit.At(_beatDot.rectTransform, 744, 40, 30, 30);
             _compressOnly.Add(_count.gameObject); _compressOnly.Add(_beatDot.gameObject);
@@ -317,9 +320,9 @@ namespace AiOn.UI
             return t;
         }
 
-        Button SideButton(string label, bool primary, System.Action onClick, float y, float h = 64, float x = 0, float w = 780)
+        Button SideButton(string label, bool primary, System.Action onClick, float y, float h = 64, float x = 0, float w = 780, int size = 22)
         {
-            var b = UiKit.Button(label, _side, label, 22, primary ? UiKit.Teal : Ghost, primary ? Dark : UiKit.Ink);
+            var b = UiKit.Button(label, _side, label, size, primary ? UiKit.Teal : Ghost, primary ? Dark : UiKit.Ink);
             UiKit.At((RectTransform)b.transform, x, y, w, h);
             var t = b.GetComponentInChildren<Text>(); t.alignment = TextAnchor.MiddleLeft;
             UiKit.Fill(t.rectTransform, 22, 4);
@@ -359,10 +362,19 @@ namespace AiOn.UI
             var src = FactSource(id);
             var box = Rounded("Fact_" + id, _side, new Color(UiKit.Teal.r, UiKit.Teal.g, UiKit.Teal.b, 0.1f)).rectTransform;
             UiKit.At(box, 0, y, 780, FactH);
+            // fixed box, so the text fits itself into its band: at 글자 크기 150% or in easy Korean a long fact would otherwise
+            // run over the 출처 line and into the next box
             var t = UiKit.Label("Text", box, text, 19, UiKit.Ink);
-            UiKit.At(t.rectTransform, 18, 10, 744, 50);
-            if (src != null) { var s = UiKit.Label("Source", box, "출처: " + src, 14, UiKit.Dim); UiKit.At(s.rectTransform, 18, 62, 744, 40); }
+            UiKit.At(t.rectTransform, 18, 8, 744, src != null ? 62 : 92);
+            Fit(t, 12);
+            if (src != null) { var s = UiKit.Label("Source", box, "출처: " + src, 14, UiKit.Dim); UiKit.At(s.rectTransform, 18, 72, 744, 32); Fit(s, 10); }
             return box;
+        }
+
+        static void Fit(Text t, int min)
+        {
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.resizeTextForBestFit = true; t.resizeTextMinSize = Mathf.Min(min, t.fontSize); t.resizeTextMaxSize = t.fontSize;
         }
 
         readonly List<GameObject> _factBoxes = new();
@@ -434,8 +446,7 @@ namespace AiOn.UI
             {
                 var (id, label) = choices[i];
                 System.Action act = () => Choose(id);
-                var b = SideButton($"{i + 1}  {label}", false, act, y, 74);
-                b.GetComponentInChildren<Text>().fontSize = 21;
+                SideButton($"{i + 1}  {label}", false, act, y, 74, size: 21); // sized through the 글자 크기 setting, not over it
                 _choiceKeys.Add(act);
                 y += 84;
             }

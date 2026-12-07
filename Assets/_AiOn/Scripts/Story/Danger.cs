@@ -281,7 +281,14 @@ namespace AiOn.Story
                 if (Math.Abs(Engine.PlayerX - cx) < W / 2 + 0.4 && Math.Abs(Engine.PlayerZ - cz) < D / 2 + 0.4)
                 {
                     _hurt(Engine.Crouching ? 30 : 55, "debris");
-                    Engine.TeleportTo(Engine.PlayerX, Engine.PlayerY, cz + (Engine.PlayerZ > cz ? 1 : -1) * (D / 2 + 0.6), Engine.PlayerYaw);
+                    // out along the face's outward normal: the heap is flush with the wall, so picking a side from
+                    // the player's position could push them into the building
+                    double ox = Engine.PlayerX, oz = Engine.PlayerZ;
+                    if (f == "n") oz = cz - (D / 2 + 0.6);
+                    else if (f == "s") oz = cz + (D / 2 + 0.6);
+                    else if (f == "w") ox = cx - (W / 2 + 0.6);
+                    else ox = cx + (W / 2 + 0.6);
+                    Engine.TeleportTo(ox, Engine.PlayerY, oz, Engine.PlayerYaw);
                     _ctx.Toast("쏟아진 잔해를 겨우 피했다. 먼지에 숨이 막힌다.", "self", 4200);
                 }
                 _ctx.Event("collapse", new JObject { ["x"] = Num.JsRound(cx), ["z"] = Num.JsRound(cz) });

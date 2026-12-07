@@ -45,6 +45,7 @@ namespace AiOn.UI
         LookFirstLogic L;
         bool _reduce, _toggleHold, _autoPush, _lowVision;
         RectTransform _stage, _side, _list;
+        ScrollRect _sideScroll;
         Text _title, _kicker, _keys;
         IDisposable _moment;
         LookPhase _shown = (LookPhase)(-1);
@@ -88,12 +89,15 @@ namespace AiOn.UI
                 _art = UiKit.Rect("Art", _stage);
                 UiKit.Fill(_art);
             }
-            _side = UiKit.Rect("Side", Window);
-            UiKit.At(_side, 840, 124, 840, 740);
-            var col = _side.gameObject.AddComponent<VerticalLayoutGroup>();
-            col.spacing = 12; col.childAlignment = TextAnchor.UpperLeft;
-            col.childControlWidth = true; col.childForceExpandWidth = true;
-            col.childControlHeight = true; col.childForceExpandHeight = false;
+            // the side column scrolls: with every clue seen (notes and facts) or at a large 글자 크기 it can be taller than
+            // its 740 px, and the last button must never sit under the key line or past the window's edge
+            var sideView = UiKit.Rect("SideView", Window);
+            UiKit.At(sideView, 840, 124, 840, 740);
+            _side = UiKit.ScrollList("Side", sideView, 12);
+            _sideScroll = _side.parent.GetComponent<ScrollRect>();
+            var sideBg = _side.parent.GetComponent<Image>();
+            if (sideBg) sideBg.color = new Color(0, 0, 0, 0);
+            _side.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
             _keys = UiKit.Label("Keys", Window, "", 18, UiKit.Dim);
             UiKit.At(_keys.rectTransform, 40, 884, 1640, 40);
             L.Changed += Render;
@@ -124,8 +128,10 @@ namespace AiOn.UI
             bool deciding = !_review && (p == LookPhase.Where || p == LookPhase.Act);
             if (deciding && _moment == null) _moment = DecisionMoment.Begin("fire");
             else if (!deciding && _moment != null) { _moment.Dispose(); _moment = null; }
-            int keep = p == _shown && _review == _shownReview ? _cursor : -1; // the same page redrawn keeps its highlight
+            bool samePage = p == _shown && _review == _shownReview;
+            int keep = samePage ? _cursor : -1; // the same page redrawn keeps its highlight
             Clear(_side);
+            if (!samePage && _sideScroll) { _sideScroll.StopMovement(); _side.anchoredPosition = new Vector2(_side.anchoredPosition.x, 0); } // a new page starts at its top
             _nav.Clear(); _cursor = -1; _primary = -1;
             _pushLabel = null; _pointerHeld = false;
             if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
@@ -644,7 +650,26 @@ namespace AiOn.UI
         {
             if (_cursor >= 0 && _cursor < _nav.Count && _nav[_cursor].img) _nav[_cursor].img.color = _nav[_cursor].c;
             _cursor = i;
-            if (_nav[i].img) _nav[i].img.color = Color.Lerp(_nav[i].c, UiKit.Amber, 0.5f);
+            if (_nav[i].img) { _nav[i].img.color = Color.Lerp(_nav[i].c, UiKit.Amber, 0.5f); ScrollIntoView(_nav[i].img.rectTransform); }
+        }
+
+        /// <summary>Scrolls the side column so the highlighted item is fully in view (keys and the pad move the highlight).</summary>
+        void ScrollIntoView(RectTransform item)
+        {
+            if (!_sideScroll || !item || !_sideScroll.viewport) return;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_side);
+            float viewH = _sideScroll.viewport.rect.height, contentH = _side.rect.height;
+            if (contentH <= viewH + 0.5f) return;
+            var corners = new Vector3[4];
+            item.GetWorldCorners(corners);
+            float top = -_side.InverseTransformPoint(corners[1]).y, bottom = -_side.InverseTransformPoint(corners[0]).y;
+            if (float.IsNaN(top) || float.IsNaN(bottom)) return;
+            float offset = _side.anchoredPosition.y;
+            if (top < offset) offset = top - 8;
+            else if (bottom > offset + viewH) offset = bottom - viewH + 8;
+            offset = Mathf.Clamp(offset, 0, contentH - viewH);
+            _sideScroll.StopMovement();
+            _side.anchoredPosition = new Vector2(_side.anchoredPosition.x, offset);
         }
 
         // ---------------------------------------------------------------- speech (low vision)

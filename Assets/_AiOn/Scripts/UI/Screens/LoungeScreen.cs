@@ -66,6 +66,15 @@ namespace AiOn.UI
                 var key = phrases[i].Key;
                 var b = UiKit.Button("Phrase", Window, phrases[i].Value, 19, DebriefUi.Ghost, UiKit.Ink);
                 UiKit.At((RectTransform)b.transform, 48 + (i % 5) * (bw + 12), 636 + (i / 5) * 76, bw, 66);
+                // at a large 글자 크기 a long phrase would wrap past its fixed box onto the next row: it shrinks to fit instead
+                var pt = b.GetComponentInChildren<Text>();
+                if (pt)
+                {
+                    pt.resizeTextMaxSize = Mathf.Max(14, pt.fontSize);
+                    pt.resizeTextMinSize = Mathf.Min(14, pt.resizeTextMaxSize);
+                    pt.resizeTextForBestFit = true;
+                    pt.verticalOverflow = VerticalWrapMode.Truncate;
+                }
                 b.onClick.AddListener(() => Send(Lounge.PhraseBody(_a.Name, key)));
                 _sendButtons.Add(b);
                 Keys.Add(b);
@@ -86,6 +95,9 @@ namespace AiOn.UI
 
         void AddRow(LoungeMessage m)
         {
+            // the view follows new rows only when it was already at the bottom (or the row is the player's own): someone
+            // reading older messages is not snapped down by every poll
+            bool atBottom = _feedScroll.verticalNormalizedPosition <= 0.01f || _feedList.rect.height <= _feedScroll.viewport.rect.height + 0.5f;
             if (!_feed.Add(m)) return;
             var r = _feed.Rows[_feed.Rows.Count - 1];
             bool mine = r.Class.Contains("mine"), run = r.Class.Contains("run");
@@ -98,7 +110,7 @@ namespace AiOn.UI
                 Destroy(first.gameObject);
             }
             Canvas.ForceUpdateCanvases();
-            _feedScroll.verticalNormalizedPosition = 0;
+            if (atBottom || mine) _feedScroll.verticalNormalizedPosition = 0;
         }
 
         /// <summary>History of the last 12 hours, then the messages after the newest one every few seconds.</summary>

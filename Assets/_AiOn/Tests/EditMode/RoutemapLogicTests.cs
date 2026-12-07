@@ -95,7 +95,7 @@ namespace AiOn.Tests
             Assert.AreEqual("경로 2 · 계단 없는 길", RoutemapLogic.RouteTitle(1, o));
             Assert.AreEqual("경로 1 · 다른 길", RoutemapLogic.RouteTitle(0, new RouteOption { Kind = "weird" }));
             Assert.AreEqual(" (짧은 점선)", RoutemapLogic.RouteSpec(2));
-            Assert.AreEqual("A 계단로 들어감", RoutemapLogic.EntranceBadge(o));
+            Assert.AreEqual("A 계단으로 들어감", RoutemapLogic.EntranceBadge(o));
             Assert.AreEqual("동쪽 출입구로 들어감", RoutemapLogic.EntranceBadge(new RouteOption { Entrance = "east" }));
             Assert.IsNull(RoutemapLogic.EntranceBadge(new RouteOption()));
             CollectionAssert.AreEqual(new[] { "단지길 통제" }, RoutemapLogic.ClosureLines(new[] { "danji" }));

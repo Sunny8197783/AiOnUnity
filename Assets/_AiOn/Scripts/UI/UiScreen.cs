@@ -128,9 +128,27 @@ namespace AiOn.UI
             s._pointer = true;
             setup?.Invoke(s);
             s.Build();
+            // a window bigger than the canvas (Build may have resized it) is scaled down as a whole, never clipped
+            if (win)
+            {
+                var cs = UiKit.CanvasSize(Screen.width, Screen.height);
+                float k = WindowFit(cs.x, cs.y, win.sizeDelta.x, win.sizeDelta.y);
+                if (k < 1f) win.localScale = new Vector3(k, k, 1f);
+            }
             UiAppear.On(win.gameObject, 0f, slide: true, duration: 0.22f); // the window fades and slides up into place
             s.OpenedAt = Time.unscaledTime;
             return await s._done.Task;
+        }
+
+        /// <summary>Margin kept free around a window that had to be scaled down to fit the canvas.</summary>
+        public const float WindowMargin = 16f;
+
+        /// <summary>A window's scale on a canvas of this size: 1 when it fits, smaller when it does not (pure; tested).</summary>
+        public static float WindowFit(float canvasWidth, float canvasHeight, float windowWidth, float windowHeight)
+        {
+            if (!(canvasWidth > 0) || !(canvasHeight > 0) || !(windowWidth > 0) || !(windowHeight > 0)) return 1f;
+            float k = Mathf.Min(1f, (canvasWidth - 2 * WindowMargin) / windowWidth, (canvasHeight - 2 * WindowMargin) / windowHeight);
+            return float.IsNaN(k) || float.IsInfinity(k) ? 1f : Mathf.Clamp(k, 0.5f, 1f);
         }
 
         /// <summary>Lays the screen out (Window is ready).</summary>

@@ -50,6 +50,9 @@ namespace AiOn.UI
         public static async Task<JToken> Open(JObject options)
         {
             var logic = ExtinguisherLogic.FromOptions(options);
+            // 움직임 줄이기: a wrong step must not shake the stage (nothing set Reduced, so every mistake shook)
+            logic.Reduced = AiOn.Rendering.AtmosphereDirector.ReduceMotion
+                || (options?["reduceMotion"]?.Type == JTokenType.Boolean && (bool)options["reduceMotion"]);
             var r = await Show<ExtinguisherScreen>(s => s.L = logic);
             return r as JToken ?? logic.Result();
         }
@@ -482,6 +485,7 @@ namespace AiOn.UI
             readonly List<(Image img, float x, float y, float vx, float vy, float life, float max, float r)> parts = new();
             readonly Stack<Image> pool = new();
             readonly System.Random rng = new();
+            float spawnDebt; // powder puffs owed: 6 per 60 Hz frame, whatever the refresh rate
 
             static Sprite _radial, _disc, _ring, _vgrad, _flameOuter, _flameInner;
 
@@ -625,8 +629,14 @@ namespace AiOn.UI
                 Rot(nozzle, tipX - 12 * Mathf.Cos(ang), tipY - 12 * Mathf.Sin(ang), 24, 14, ang);
 
                 // Powder.
+                // spawn and damping are per second, not per frame: at 144 Hz a fixed per-frame 0.965 left the powder dying a
+                // third of the way to the fire (and 6 a frame hit the particle cap early); at 30 Hz it overshot
+                int spawn = 0;
+                if (L.Spraying) { spawnDebt = Mathf.Min(spawnDebt + 6f * 60f * dt, 24f); spawn = (int)spawnDebt; spawnDebt -= spawn; }
+                else spawnDebt = 0;
+                float damp = Mathf.Pow(0.965f, dt * 60f);
                 if (L.Spraying)
-                    for (int i = 0; i < 6; i++)
+                    for (int i = 0; i < spawn; i++)
                     {
                         float a = ang + ((float)rng.NextDouble() - 0.5f) * 0.35f, v = 260 + (float)rng.NextDouble() * 150;
                         parts.Add((Take(), tipX, tipY, Mathf.Cos(a) * v, Mathf.Sin(a) * v, 0, 0.55f + (float)rng.NextDouble() * 0.5f, 3));
@@ -635,7 +645,7 @@ namespace AiOn.UI
                 for (int i = parts.Count - 1; i >= 0; i--)
                 {
                     var p = parts[i];
-                    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.965f; p.vy = p.vy * 0.965f + 25 * dt; p.life += dt; p.r += 46 * dt;
+                    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= damp; p.vy = p.vy * damp + 25 * dt; p.life += dt; p.r += 46 * dt;
                     if (p.life >= p.max) { Give(p.img); parts.RemoveAt(i); continue; }
                     parts[i] = p;
                     Rot(p.img, p.x, p.y, p.r * 2, p.r * 2, 0);

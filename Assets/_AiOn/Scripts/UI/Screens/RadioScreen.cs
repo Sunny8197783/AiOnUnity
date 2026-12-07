@@ -273,6 +273,7 @@ namespace AiOn.UI
                 UiKit.At((RectTransform)b.transform, 0, 0, 150, 40);
                 b.navigation = new Navigation { mode = Navigation.Mode.None };
                 b.onClick.AddListener(() => { _helpOpen = !_helpOpen; Help(); });
+                PressFeel.On(b); // rebuilt on every toggle: the new button keeps the radio's press feel
                 y = 46;
             }
             if (!_helpOpen) return;
@@ -315,7 +316,7 @@ namespace AiOn.UI
 
             // status + caption
             _status.text = _t.Status;
-            _loadTrack.gameObject.SetActive(_t.LoadingSeconds > 0);
+            PlaceLoadTrack();
             var who = _t.CaptionName == "" ? "" : $"<b>{_t.CaptionName}</b>";
             if (_t.CaptionPill != null)
             {
@@ -350,6 +351,20 @@ namespace AiOn.UI
             }
         }
 
+        /// <summary>
+        /// The battery-loading bar sits just after the status sentence, so a larger 글자 크기 pushes it along instead of
+        /// drawing it over the end of the words.
+        /// </summary>
+        void PlaceLoadTrack()
+        {
+            bool loading = _t.LoadingSeconds > 0;
+            _loadTrack.gameObject.SetActive(loading);
+            if (!loading) return;
+            float x = Mathf.Min(40f + Mathf.Ceil(_status.preferredWidth) + 12f, W - 40f - 180f);
+            var rt = _loadTrack.rectTransform;
+            if (!Mathf.Approximately(rt.anchoredPosition.x, x)) rt.anchoredPosition = new Vector2(x, rt.anchoredPosition.y);
+        }
+
         void NotifySignal()
         {
             try { _onSignal?.Invoke(_t.SignalValue); } catch (Exception e) { Debug.LogWarning($"[Radio] onSignal: {e.Message}"); } // audio is optional
@@ -362,9 +377,10 @@ namespace AiOn.UI
             fit.padding = new RectOffset(12, 150, 8, 8);
             fit.childControlWidth = true; fit.childForceExpandWidth = true;
             fit.childControlHeight = true; fit.childForceExpandHeight = false;
-            UiKit.Label("Text", row.transform, $"<size=17><color=#ffc861>{RadioLogic.FreqText(h.Station.Freq)}MHz</color></size>   {h.Text}", 21, UiKit.Ink);
+            UiKit.Label("Text", row.transform, $"<size={AiOn.Settings.SettingsMath.Scaled(17, TextScaler.Scale)}><color=#ffc861>{RadioLogic.FreqText(h.Station.Freq)}MHz</color></size>   {h.Text}", 21, UiKit.Ink);
             var memo = UiKit.Button("Memo", row.transform, "✎ 메모", 18, Ghost, UiKit.Ink);
             memo.navigation = new Navigation { mode = Navigation.Mode.None };
+            PressFeel.On(memo);
             var mrt = (RectTransform)memo.transform;
             memo.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             mrt.anchorMin = mrt.anchorMax = mrt.pivot = new Vector2(1, 0.5f);
@@ -411,7 +427,7 @@ namespace AiOn.UI
             if (_t.LoadingSeconds > 0)
                 _loadFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((Time.unscaledTime - _loadStart) / (float)_t.LoadingSeconds), 1);
             _status.text = _t.Status;
-            _loadTrack.gameObject.SetActive(_t.LoadingSeconds > 0);
+            PlaceLoadTrack();
             _capText.text = _t.CaptionText;
             DrawWave();
             if (_t.Power)

@@ -226,7 +226,16 @@ namespace AiOn.UI.HandsOn
             if (Toggle) { StartAuto(id); return; }
             // a tap only shows the handle is firm: it wants turning by its end (or E)
             if (_l.IsCurrent(L.StepOf(id))) { _shown[id] += 0.04f; UtilityHandles.Play(this, TactileAudio.Press, 0.35f, 0.85f); }
-            else { _l.Turn(id, L.Wiggle); _l.Release(id); }
+            else Budge(id);
+        }
+
+        /// <summary>A handle out of order: the rules hear a budge and let go at once, so the picture shows the budge itself
+        /// (the shown angle nudged by Wiggle, easing back) instead of a handle that never moves.</summary>
+        void Budge(string id)
+        {
+            _l.Turn(id, L.Wiggle);
+            _l.Release(id);
+            _shown[id] = Mathf.Max(_shown[id], (float)L.Wiggle);
         }
 
         void Press(string id)
@@ -240,7 +249,7 @@ namespace AiOn.UI.HandsOn
         void StartAuto(string id)
         {
             if (!IsHandle(id) || _l.IsShut(id)) return;
-            if (!_l.IsCurrent(L.StepOf(id))) { _l.Turn(id, L.Wiggle); _l.Release(id); return; }
+            if (!_l.IsCurrent(L.StepOf(id))) { Budge(id); return; }
             _auto = id;
         }
 

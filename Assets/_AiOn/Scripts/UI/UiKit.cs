@@ -35,7 +35,9 @@ namespace AiOn.UI
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
+            // Expand: the canvas is never narrower nor shorter than 1920 x 1080 (a 0.5 width/height match made it ~1662
+            // wide on 4:3 and ~935 tall on 21:9, so fixed-size windows and plates went off the edges)
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             go.AddComponent<GraphicRaycaster>();
             if (!Object.FindFirstObjectByType<EventSystem>())
             {
@@ -43,6 +45,18 @@ namespace AiOn.UI
                 Object.DontDestroyOnLoad(es);
             }
             return canvas;
+        }
+
+        /// <summary>
+        /// The size of a ScreenCanvas on a screen of this many pixels (CanvasScaler Expand on 1920 x 1080): the same as
+        /// the canvas rect, but known right away, before the scaler has run (pure; tested).
+        /// </summary>
+        public static Vector2 CanvasSize(float screenWidth, float screenHeight)
+        {
+            if (!(screenWidth > 0) || !(screenHeight > 0) || float.IsInfinity(screenWidth) || float.IsInfinity(screenHeight))
+                return new Vector2(1920, 1080);
+            float s = Mathf.Min(screenWidth / 1920f, screenHeight / 1080f);
+            return new Vector2(screenWidth / s, screenHeight / s);
         }
 
         public static RectTransform Rect(string name, Transform parent)

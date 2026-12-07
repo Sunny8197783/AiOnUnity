@@ -326,15 +326,17 @@ namespace AiOn.UI
                 if (!right)
                 {
                     spoken.Append("맞는 답, ").Append(ask.Right?.Text).Append(". ");
-                    var first = item.Facts.Select(id => facts.Fact(id)).FirstOrDefault(f => f != null);
-                    if (first != null) spoken.Append("근거, ").Append(first.Text).Append(' ');
+                    var first = item.Facts.FirstOrDefault(id => facts.Fact(id) != null);
+                    if (first != null) spoken.Append("근거, ").Append(EasyKorean.FactText(facts, first) ?? facts.Fact(first).Text).Append(' ');
                 }
                 foreach (var id in item.Facts)
                 {
                     var f = facts.Fact(id);
                     if (f == null) continue;
                     string pub = facts.Source(f.SourceId)?.Publisher;
-                    UiKit.Label("Fact", card, $"<color={Terminal.Rgb(Terminal.Amber)}>▸</color> {f.Text}" + (string.IsNullOrEmpty(pub) ? "" : $"   <size=14><color={Terminal.Rgb(Terminal.Muted)}>출처 · {pub}</color></size>"), 17, Terminal.Ink);
+                    // the mode-aware wording: the ▸ prefix would keep UiKit.Label's whole-string 쉬운 한국어 lookup from matching
+                    string shown = EasyKorean.FactText(facts, id) ?? f.Text;
+                    UiKit.Label("Fact", card, $"<color={Terminal.Rgb(Terminal.Amber)}>▸</color> {shown}" + (string.IsNullOrEmpty(pub) ? "" : $"   <size={AiOn.Settings.SettingsMath.Scaled(14, TextScaler.Scale)}><color={Terminal.Rgb(Terminal.Muted)}>출처 · {pub}</color></size>"), 17, Terminal.Ink);
                 }
             }
 

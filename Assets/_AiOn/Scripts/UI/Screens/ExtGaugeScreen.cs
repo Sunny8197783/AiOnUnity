@@ -145,6 +145,14 @@ namespace AiOn.UI
             return t;
         }
 
+        /// <summary>The y under a paragraph placed at y with nominal height h: its wrapped height if taller, plus gap.</summary>
+        static float Below(Text t, float y, float h, float gap)
+        {
+            float need = t ? t.preferredHeight : 0;
+            if (t && need > h) t.rectTransform.sizeDelta = new Vector2(t.rectTransform.sizeDelta.x, need);
+            return y + Mathf.Max(h, need) + gap;
+        }
+
         Button Choice(string label, float y, System.Action onClick)
         {
             var b = UiKit.Button("Choice", _right, $"{_choices.Count + 1}. {label}", 24, ScreenDecor.Over(UiKit.Panel, Color.white, 0.08f), UiKit.Ink);
@@ -183,19 +191,19 @@ namespace AiOn.UI
             Clear(_right); _choices.Clear();
             bool ok = id == ExtinguisherCheck.Zone(_needle);
             var fb = ExtinguisherCheck.ReadingFeedback(id, _needle);
-            Para((ok ? "<color=#4CC38A>✓</color> " : "<color=#F2B33D>△</color> ") + fb, 24, UiKit.Ink, 0, 64, FontStyle.Bold);
-            float y = 72;
+            // each block moves the next one down by its real height: at a large 글자 크기 (or a longer fact) a paragraph
+            // runs past its nominal box (labels overflow downward) and drew over the next one and the heading
+            float y = Below(Para((ok ? "<color=#4CC38A>✓</color> " : "<color=#F2B33D>△</color> ") + fb, 24, UiKit.Ink, 0, 64, FontStyle.Bold), 0, 64, 8);
             foreach (var f in new[] { "ext_gauge", "ext_gauge_bad" })
             {
                 var text = Fact(f);
                 if (string.IsNullOrEmpty(text)) continue;
-                Para($"{text}\n<size=17><color=#9aa6ad>— {Source(f)}</color></size>", 20, UiKit.Ink, y, 96);
-                y += 104;
+                y = Below(Para($"{text}\n<size=17><color=#9aa6ad>— {Source(f)}</color></size>", 20, UiKit.Ink, y, 96), y, 96, 8);
             }
-            Para("어떻게 할까?", 26, UiKit.Ink, y + 4, 36, FontStyle.Bold);
+            y = Below(Para("어떻게 할까?", 26, UiKit.Ink, y + 4, 36, FontStyle.Bold), y + 4, 36, 2);
             var manage = Fact("ext_manage");
-            if (!string.IsNullOrEmpty(manage)) Para($"<size=18><color=#9aa6ad>{manage}\n— {Source("ext_manage")}</color></size>", 18, UiKit.Dim, y + 42, 76);
-            y += 128;
+            if (!string.IsNullOrEmpty(manage)) y = Below(Para($"<size=18><color=#9aa6ad>{manage}\n— {Source("ext_manage")}</color></size>", 18, UiKit.Dim, y, 76), y, 76, 10);
+            else y += 86;
             foreach (var (aid, label) in ExtinguisherCheck.Actions)
             {
                 var pick = aid;

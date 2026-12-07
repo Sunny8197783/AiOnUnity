@@ -95,7 +95,9 @@ namespace AiOn.UI
             return sb.ToString();
         }
 
-        public static float ButtonWidth(string label) => Mathf.Max(200, 56 + label.Length * 25);
+        // the per-character room grows with the 글자 크기 setting (labels draw at size x TextScaler.Scale): at 1.5 a long
+        // label at the unscaled width wrapped to two lines and spilled out of its 60 px button
+        public static float ButtonWidth(string label) => Mathf.Max(200, 56 + (label ?? "").Length * 25 * TextScaler.Scale);
     }
 
     /// <summary>
@@ -179,6 +181,14 @@ namespace AiOn.UI
             {
                 var (label, primary, focus, click) = buttons[i];
                 var b = Action(Window, label, primary, click, x, y, widths[i], 60);
+                // a button the row narrowed shrinks its label instead of wrapping it out of the box
+                var t = b ? b.GetComponentInChildren<Text>() : null;
+                if (t)
+                {
+                    t.resizeTextForBestFit = true;
+                    t.resizeTextMinSize = Mathf.Min(14, t.fontSize);
+                    t.resizeTextMaxSize = t.fontSize;
+                }
                 made.Add(b);
                 x += widths[i] + 12;
             }
@@ -383,12 +393,15 @@ namespace AiOn.UI
             Button copy = null;
             if (!string.IsNullOrEmpty(_v.Share)) buttons.Add(("결과 복사", false, false, () => Copy(copy)));
             buttons.Add(("학습 리포트", false, false, () => { if (_postQuiz) Go("report"); else if (Ready && Time.unscaledTime - OpenedAt >= HoldFor) ReportOver(); }));
-            buttons.Add(("인쇄하기", false, false, Print));
+            Button printBtn = null;
+            int printAt = buttons.Count;
+            buttons.Add(("인쇄하기", false, false, () => Print(printBtn)));
             buttons.Add(("메인 메뉴", false, false, () => Go("menu")));
             buttons.Add(("처음부터 다시", !_postQuiz, !_postQuiz, () => Go("restart")));
             if (_postQuiz) buttons.Add(("사후 퀴즈 · 1분", true, true, () => Go("quiz")));
             var made = Footer(buttons.ToArray());
             if (!string.IsNullOrEmpty(_v.Share)) copy = made[0];
+            printBtn = made[printAt];
             // a silent hold on the record before anything can be pressed: the climax lands, then the buttons fade in
             _buttons = made;
             foreach (var b in made)
@@ -461,15 +474,29 @@ namespace AiOn.UI
             if (label) label.text = "복사했습니다";
         }
 
-        void Print()
+        void Print(Button b)
         {
+            var label = b ? b.GetComponentInChildren<Text>() : null;
+            string path = null;
             try
             {
-                var path = Path.Combine(Application.persistentDataPath, "survival-record.txt");
+                path = Path.Combine(Application.persistentDataPath, "survival-record.txt");
                 File.WriteAllText(path, DebriefLogic.PlainText(_v), new UTF8Encoding(true));
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+                // the shell opens the file as is: a file:// URL with a Korean account name, percent-escaped, may not
+                // open (HomePrepFiles.OpenFolder), and Application.OpenURL fails silently
+                string full = Path.GetFullPath(path).Replace('/', '\\');
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(full) { UseShellExecute = true });
+#else
                 Application.OpenURL("file:///" + path.Replace('\\', '/'));
+#endif
             }
-            catch (Exception e) { Debug.LogWarning("[ending] print: " + e.Message); }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[ending] print: " + e.Message);
+                // the file may be written even when no app opens it: say where it is, so the press is not silent
+                if (label && path != null && File.Exists(path)) label.text = "저장함: " + Path.GetFileName(path);
+            }
         }
     }
 }

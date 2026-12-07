@@ -244,6 +244,7 @@ namespace AiOn.UI.HandsOn
             _grab = id;
             _ptr = (id == L.PartDial || id == L.PartCrank) && PointerOnStage(out var at) ? at : Vector2.Scale(_vp, StageUnits);
             int cell = CellOf(id);
+            if (cell >= 0 && _l.Held >= 0 && _l.Held != cell) { _carryGoal[_l.Held] = 0f; _l.PutBack(_l.Held); }
             if (cell >= 0) { _l.TakeCell(cell); _aimSlot[cell] = Mathf.Max(0, _l.NextSlot); _carryGoal[cell] = _carry[cell]; }
             else if (id == L.PartDial) _l.GrabDial();
         }

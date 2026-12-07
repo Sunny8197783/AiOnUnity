@@ -95,6 +95,18 @@ namespace AiOn.UI.HandsOn
             UiKit.Fill(_hintText.rectTransform, 12, 4);
         }
 
+        /// <summary>
+        /// Lifts the cursor hint over everything on the stage (the "지금" plate, the action row, the view pad) while the
+        /// callouts and brackets stay under them. Call once the stage's chrome is built. The overlay layer fills the
+        /// stage, so the hint keeps the same coordinates.
+        /// </summary>
+        public void RaiseHint()
+        {
+            if (!_hint || !_stage) return;
+            _hint.SetParent(_stage, false);
+            _hint.SetAsLastSibling();
+        }
+
         /// <summary>A viewport point (0..1 from the lower left) in the stage's own units from its lower left corner.</summary>
         public Vector2 ToStage(Vector2 viewport) => Vector2.Scale(viewport, _stage.rect.size);
 
@@ -253,7 +265,10 @@ namespace AiOn.UI.HandsOn
                 {
                     _hintShown = hint;
                     _hintText.text = AiOn.Game.EasyKorean.Of(hint);
-                    _hint.sizeDelta = new Vector2(_hintText.preferredWidth + 28f, Mathf.Max(34f, _hintText.preferredHeight + 12f));
+                    // the width first: the wrapped height is measured at the label's current width (the old hint's)
+                    float hw = _hintText.preferredWidth + 28f;
+                    _hint.sizeDelta = new Vector2(hw, _hint.sizeDelta.y);
+                    _hint.sizeDelta = new Vector2(hw, Mathf.Max(34f, _hintText.preferredHeight + 12f));
                 }
                 var at = pointer + new Vector2(20, -24);
                 at.x = Mathf.Clamp(at.x, 6f, size.x - _hint.sizeDelta.x - 6f);

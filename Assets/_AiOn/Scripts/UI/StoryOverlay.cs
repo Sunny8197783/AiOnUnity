@@ -218,13 +218,15 @@ namespace AiOn.UI
         {
             public RectTransform Root;
             public Image Fill, Trail;
-            public Text Word;
+            public Text Word, Label;
+            public RectTransform Track;
             public float Shown = 1, TrailK = 1, LossAt = -10;
         }
         MeterRow _healthRow, _staminaRow, _exposureRow;
         readonly Dictionary<string, Text> _miniStats = new();
         RectTransform _statsRt, _statsRule;
         bool _exposureOn;
+        int _vitalsFont, _objFont; // the label sizes the vitals and objective were laid out at (글자 크기 can change under them)
         float _health = 100, _danger, _sinceBeat = 10, _beatEvery;
         AudioSource _heart;
         RectTransform _toasts;
@@ -480,7 +482,8 @@ namespace AiOn.UI
         {
             var row = UiKit.Rect(name, parent);
             float w = VitalsW - VitalsPad * 2;
-            UiKit.At(HudTheme.Shadowed(UiKit.Label("Label", row, label, HudTheme.Label, HudTheme.Muted, TextAnchor.MiddleLeft)).rectTransform, 0, 0, 84, MeterH);
+            var lab = HudTheme.Shadowed(UiKit.Label("Label", row, label, HudTheme.Label, HudTheme.Muted, TextAnchor.MiddleLeft));
+            UiKit.At(lab.rectTransform, 0, 0, 84, MeterH);
             var track = UiKit.Box("Track", row, HudTheme.Track).rectTransform; UiKit.At(track, 88, 10, w - 88 - 62, 6);
             var trail = UiKit.Box("Trail", track, new Color(1, 1, 1, 0.6f));
             var fill = UiKit.Box("Fill", track, HudTheme.Accent);
@@ -492,15 +495,24 @@ namespace AiOn.UI
             }
             var word = UiKit.Label("Word", row, "", HudTheme.Label, HudTheme.Text, TextAnchor.MiddleRight, FontStyle.Bold); // no shadow: it smears small bold text
             UiKit.At(word.rectTransform, w - 58, 0, 58, MeterH);
-            return new MeterRow { Root = row, Fill = fill, Trail = trail, Word = word };
+            return new MeterRow { Root = row, Fill = fill, Trail = trail, Word = word, Label = lab, Track = track };
         }
 
         /// <summary>Stacks the vitals rows; the exposure meter takes a row only while there is smoke.</summary>
         void LayoutVitals(bool exposure)
         {
             float w = VitalsW - VitalsPad * 2, y = 12;
+            // The label column fits the widest label (연기 노출 at 글자 크기 150% is wider than 84 px and wrapped onto the
+            // rows around it); the track gives up the difference.
+            float labelW = 84;
+            foreach (var row in new[] { _healthRow, _staminaRow, _exposureRow })
+                if (row.Label) labelW = Mathf.Max(labelW, Mathf.Ceil(row.Label.preferredWidth) + 2);
+            labelW = Mathf.Min(labelW, w - 62 - 40);
+            _vitalsFont = _healthRow.Label ? _healthRow.Label.fontSize : 0;
             foreach (var row in new[] { _healthRow, _staminaRow, _exposureRow })
             {
+                if (row.Label) UiKit.At(row.Label.rectTransform, 0, 0, labelW, MeterH);
+                if (row.Track) UiKit.At(row.Track, labelW + 4, 10, w - labelW - 4 - 62, 6);
                 bool on = row != _exposureRow || exposure;
                 SetActive(row.Root.gameObject, on);
                 if (!on) continue;
@@ -511,8 +523,14 @@ namespace AiOn.UI
             UiKit.At(_statsRule, VitalsPad, y, w, 1);
             y += 7;
             int i = 0;
-            foreach (var t in _miniStats.Values) UiKit.At(t.rectTransform, VitalsPad + i++ * (w / 3f), y, w / 3f, 24);
-            _statsRt.sizeDelta = new Vector2(VitalsW, y + 24 + 10);
+            float cellH = 24; // a word that wraps in its third (마음  조금 불안, or any of them at 글자 크기 150%) grows the row, not past the plate
+            foreach (var t in _miniStats.Values)
+            {
+                UiKit.At(t.rectTransform, VitalsPad + i++ * (w / 3f), y, w / 3f, 24);
+                if (!string.IsNullOrEmpty(t.text)) cellH = Mathf.Max(cellH, Mathf.Ceil(t.preferredHeight));
+            }
+            foreach (var t in _miniStats.Values) t.rectTransform.sizeDelta = new Vector2(w / 3f, cellH);
+            _statsRt.sizeDelta = new Vector2(VitalsW, y + cellH + 10);
         }
 
         static void SetMeter(MeterRow row, float k, Color color, string word)
@@ -632,6 +650,7 @@ namespace AiOn.UI
             _health = (float)s.Health;
             string hw = GameRules.StatWord("health", s.Health); // the one word table, shared with the cards and the debrief
             SetMeter(_healthRow, _health / 100f, HudTheme.StatColor(hw), hw);
+            bool relayout = false;
             foreach (var (key, label, _) in StatRows)
             {
                 if (!_miniStats.TryGetValue(key, out var t)) continue;
@@ -639,8 +658,9 @@ namespace AiOn.UI
                 string w = GameRules.StatWord(key, v);
                 bool mind = _mind && key == "tension";
                 string text = $"{(mind ? "마음" : label)}  <b><color=#{ColorUtility.ToHtmlStringRGB(HudTheme.StatColor(w))}>{(mind ? ShelterLifeLogic.MindWord(v) : w)}</color></b>";
-                if (t.text != text) t.text = text;
+                if (t.text != text) { t.text = text; relayout = true; }
             }
+            if (relayout) LayoutVitals(_exposureOn); // the word cells fit their new text
         }
 
         public void SetBattery(double percent)
@@ -786,6 +806,12 @@ namespace AiOn.UI
             _captionSpeaker.text = speaker ?? "";
             text = EasyKorean.Of(text);
             _captionText.text = text ?? "";
+            // The plate fits its lines: a long caption (or any at 글자 크기 150%) wraps inside it, not onto the scene.
+            float sh = Mathf.Max(26, Mathf.Ceil(_captionSpeaker.preferredHeight));
+            float th = Mathf.Max(44, Mathf.Ceil(_captionText.preferredHeight));
+            UiKit.At(_captionSpeaker.rectTransform, 24, 10, 1052, sh);
+            UiKit.At(_captionText.rectTransform, 24, 10 + sh + 2, 1052, th);
+            ((RectTransform)_caption.transform).sizeDelta = new Vector2(1100, 10 + sh + 2 + th + 4);
             int wait = ms ?? Math.Min(7000, 1500 + (text?.Length ?? 0) * 60);
             await Wait(wait / 1000f);
             if (token == _captionToken) _caption.SetActive(false);
@@ -802,17 +828,30 @@ namespace AiOn.UI
             _objTitle.text = title ?? "";
             _objBody.text = body ?? "";
             _objSteps.text = StepsText(steps);
-            // The panel fits its text: no empty box under a one-line goal, no steps spilling out under a long one.
-            float bodyH = string.IsNullOrEmpty(_objBody.text) ? 0 : Mathf.Ceil(_objBody.preferredHeight);
-            float stepsH = string.IsNullOrEmpty(_objSteps.text) ? 0 : Mathf.Ceil(_objSteps.preferredHeight);
-            float y = 74 + bodyH + (bodyH > 0 ? 8 : 0);
-            UiKit.At(_objBody.rectTransform, ObjX, 74, ObjW, Mathf.Max(1, bodyH));
-            UiKit.At(_objSteps.rectTransform, ObjX, y, ObjW, Mathf.Max(1, stepsH));
-            UiKit.At((RectTransform)_objective.transform, 0, 124, 460, y + stepsH + 16);
+            LayoutObjective();
             // A new goal or a step ticked: the plate's border flashes amber twice (hud.js .flash).
             var key = string.IsNullOrEmpty(title) ? null : title + "\n" + _objSteps.text;
             if (key != null && key != _lastObjective) { _flashPending = true; _flashAt = -100; } // Update starts it where it can be seen
             _lastObjective = key;
+        }
+
+        /// <summary>
+        /// The panel fits its text: no empty box under a one-line goal, no steps spilling out under a long one, and a
+        /// title that wraps (a long goal, or 글자 크기 150%) pushes the body down instead of drawing over it.
+        /// </summary>
+        void LayoutObjective()
+        {
+            _objFont = _objTitle.fontSize;
+            UiKit.At(_objTitle.rectTransform, ObjX, 34, ObjW, 38); // measure at the full width
+            float titleH = Mathf.Max(38, Mathf.Ceil(_objTitle.preferredHeight));
+            UiKit.At(_objTitle.rectTransform, ObjX, 34, ObjW, titleH);
+            float bodyY = 34 + titleH + 2;
+            float bodyH = string.IsNullOrEmpty(_objBody.text) ? 0 : Mathf.Ceil(_objBody.preferredHeight);
+            float stepsH = string.IsNullOrEmpty(_objSteps.text) ? 0 : Mathf.Ceil(_objSteps.preferredHeight);
+            float y = bodyY + bodyH + (bodyH > 0 ? 8 : 0);
+            UiKit.At(_objBody.rectTransform, ObjX, bodyY, ObjW, Mathf.Max(1, bodyH));
+            UiKit.At(_objSteps.rectTransform, ObjX, y, ObjW, Mathf.Max(1, stepsH));
+            UiKit.At((RectTransform)_objective.transform, 0, 124, 460, y + stepsH + 16);
         }
 
         /// <summary>
@@ -998,6 +1037,8 @@ namespace AiOn.UI
 
             // Vitals: the exposure meter while there is smoke, the health trail draining after a loss.
             if (smoke != _exposureOn) { _exposureOn = smoke; LayoutVitals(smoke); }
+            else if (_healthRow.Label && _healthRow.Label.fontSize != _vitalsFont) LayoutVitals(_exposureOn); // 글자 크기 changed
+            if (_objTitle.fontSize != _objFont) LayoutObjective();
             if (smoke)
             {
                 float lv = AiOn.Levels.EnvironmentController.SmokeLevel;

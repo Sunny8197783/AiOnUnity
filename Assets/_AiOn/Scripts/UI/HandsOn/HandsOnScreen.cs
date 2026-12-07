@@ -65,6 +65,8 @@ namespace AiOn.UI.HandsOn
         readonly List<RectTransform> _blockers = new();
         readonly List<(BenchAction action, Button button)> _actionButtons = new();
         readonly HashSet<string> _held = new();
+        /// <summary>The held actions that came from pressing an on-screen button (not a key or the pad).</summary>
+        readonly HashSet<string> _buttonHeld = new();
         string _actionsKey, _railKey, _nowShown, _viewShown, _statusShown;
         BenchNote _note;
         float _noteAt = -100f, _noteHold = NoteSeconds, _escAt = -100f, _doneAt = -1f, _closeAt = -1f, _autoAt = -1f, _fitFor = -1f;
@@ -122,6 +124,7 @@ namespace AiOn.UI.HandsOn
                 BuildRail();
                 BuildStageChrome();
                 BuildFooter();
+                _overlay.RaiseHint(); // the cursor hint over the chrome, never hidden under the "지금" plate or the view pad
                 PressFeelAuto.On(this);
                 RefreshRail(true);
                 RefreshNow(true);
@@ -212,8 +215,11 @@ namespace AiOn.UI.HandsOn
             float x = 1420 - 14;
             void ViewButton(string label, float w, Action onClick)
             {
-                x -= w;
                 var b = UiKit.Button("View_" + label, _stage, label, 17, new Color(0.08f, 0.1f, 0.12f, 0.9f), HudTheme.Text);
+                // wide enough for its label at a larger text size (the label has 12 units of padding each side)
+                var cap = b.GetComponentInChildren<Text>();
+                if (cap) w = Mathf.Max(w, cap.preferredWidth + 28f);
+                x -= w;
                 HudTheme.Round(b.GetComponent<Image>());
                 UiKit.At((RectTransform)b.transform, x, 12, w, 34);
                 b.onClick.AddListener(() => { if (Ready) onClick(); });
@@ -347,7 +353,9 @@ namespace AiOn.UI.HandsOn
             }
             _nowPlate.sizeDelta = new Vector2(w, y + 14);
             _actionRow.anchoredPosition = new Vector2(0, 16 + y + 14 + 10);
-            if (stepChanged && !force) Say(now);
+            // a new step is spoken even when a note forced the relayout in the same frame (the note and the step are
+            // usually taken together); before the opening line the opening itself names the step
+            if (stepChanged && _spokeOpen) Say(now);
         }
 
         void Note(BenchNote n)
@@ -363,6 +371,27 @@ namespace AiOn.UI.HandsOn
                 Tween.Run(_nowPlate.gameObject, 0.3f, k => rt.localScale = Vector3.one * Mathf.LerpUnclamped(1.04f, 1f, Ease.OutBack(k)), null, "warn");
             }
             RefreshNow(true);
+        }
+
+        /// <summary>
+        /// The notes of one frame as one (pure; tested): their lines joined with a space so none replaces another, the
+        /// first fact any of them carries, amber when any of them is a slip.
+        /// </summary>
+        public static BenchNote Merge(IReadOnlyList<BenchNote> notes)
+        {
+            if (notes == null || notes.Count == 0) return null;
+            if (notes.Count == 1) return notes[0];
+            var text = new List<string>();
+            string fact = null;
+            bool warn = false;
+            foreach (var n in notes)
+            {
+                if (n == null) continue;
+                if (!string.IsNullOrEmpty(n.Text) && !text.Contains(n.Text)) text.Add(n.Text);
+                if (string.IsNullOrEmpty(fact) && !string.IsNullOrEmpty(n.FactId)) fact = n.FactId;
+                warn |= n.Warn;
+            }
+            return new BenchNote { Text = string.Join(" ", text), FactId = fact, Warn = warn };
         }
 
         /// <summary>A feedback line stays this long (seconds); a slip and a long fact sentence under it stay longer.</summary>
@@ -399,9 +428,20 @@ namespace AiOn.UI.HandsOn
             string key = sb.ToString();
             if (key == _actionsKey) return;
             _actionsKey = key;
-            // a key held for an action that is gone is let go for it
-            foreach (var id in _held) _bench.OnAction(id, false);
-            _held.Clear();
+            // a key held for an action that is gone is let go for it; one still in the list on the same key stays held
+            // (its release still arrives through Keys). A hold from an on-screen button is always let go: the button is
+            // rebuilt below and its PointerUp never arrives.
+            var keep = new HashSet<string>();
+            if (acts != null)
+                foreach (var a in acts)
+                {
+                    if (a == null || !a.Hold || !_held.Contains(a.Id) || _buttonHeld.Contains(a.Id)) continue;
+                    foreach (var (old, _) in _actionButtons)
+                        if (old != null && old.Id == a.Id && old.Key == a.Key) { keep.Add(a.Id); break; }
+                }
+            foreach (var id in _held) if (!keep.Contains(id)) _bench.OnAction(id, false);
+            _held.IntersectWith(keep);
+            _buttonHeld.Clear();
             foreach (var (_, b) in _actionButtons) if (b) { _blockers.Remove((RectTransform)b.transform); Destroy(b.gameObject); }
             _actionButtons.Clear();
             if (acts == null || acts.Count == 0) return;
@@ -425,9 +465,9 @@ namespace AiOn.UI.HandsOn
                 {
                     var et = b.gameObject.AddComponent<EventTrigger>();
                     var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-                    down.callback.AddListener(_ => { if (Ready) { _held.Add(act.Id); _bench.OnAction(act.Id, true); } });
+                    down.callback.AddListener(_ => { if (Ready) { _held.Add(act.Id); _buttonHeld.Add(act.Id); _bench.OnAction(act.Id, true); } });
                     var up = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
-                    up.callback.AddListener(_ => { if (_held.Remove(act.Id)) _bench.OnAction(act.Id, false); });
+                    up.callback.AddListener(_ => { _buttonHeld.Remove(act.Id); if (_held.Remove(act.Id)) _bench.OnAction(act.Id, false); });
                     et.triggers.Add(down); et.triggers.Add(up);
                 }
                 else b.onClick.AddListener(() => { if (Ready) _bench.OnAction(act.Id, true); });
@@ -492,7 +532,7 @@ namespace AiOn.UI.HandsOn
             _studio.Tick(dt);
 
             var notes = _bench.Logic.TakeNotes();
-            if (notes != null) foreach (var n in notes) Note(n);
+            if (notes != null && notes.Count > 0) Note(Merge(notes));
             RefreshRail();
             RefreshNow();
             RefreshActions();

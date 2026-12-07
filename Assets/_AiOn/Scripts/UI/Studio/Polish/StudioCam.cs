@@ -88,9 +88,15 @@ namespace AiOn.UI.Studio.Polish
             // the jolt: a stiff spring back to rest
             if (_kick.sqrMagnitude > 1e-10f || _kickVel.sqrMagnitude > 1e-8f)
             {
-                var a = -_kick * 260f - _kickVel * 18f;
-                _kickVel += a * dt;
-                _kick += _kickVel * dt;
+                // stepped at 1/240 s: a single explicit step of a long frame made the spring diverge (the camera flew off)
+                for (float left = dt; left > 0f; left -= 1f / 240f)
+                {
+                    float h = Mathf.Min(left, 1f / 240f);
+                    var a = -_kick * 260f - _kickVel * 18f;
+                    _kickVel += a * h;
+                    _kick += _kickVel * h;
+                }
+                if (float.IsNaN(_kick.x + _kick.y + _kick.z) || _kick.sqrMagnitude > 1f) { _kick = Vector3.zero; _kickVel = Vector3.zero; }
                 moving = true;
             }
             Apply();

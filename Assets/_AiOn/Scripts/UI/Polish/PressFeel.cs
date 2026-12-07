@@ -65,11 +65,20 @@ namespace AiOn.UI.Polish
             else if (Mathf.Abs(target - _scale) < 1e-4f && Mathf.Abs(_vel) < 1e-3f) { _scale = target; _vel = 0; } // at rest
             else
             {
-                // a stiff spring: the press lands fast, the release overshoots a touch
-                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-                float a = 900f * (target - _scale) - 38f * _vel;
-                _vel += a * dt;
-                _scale += _vel * dt;
+                // a stiff spring: the press lands fast, the release overshoots a touch. Stepped at 1/240 s: one long frame
+                // (a hitch, a level load) taken as a single explicit step made this spring blow up, and a card grew to fill
+                // the screen or its scale went NaN (the "IsFinite(distanceForSort)" assertion)
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+                while (dt > 0f)
+                {
+                    float h = Mathf.Min(dt, 1f / 240f);
+                    float a = 900f * (target - _scale) - 38f * _vel;
+                    _vel += a * h;
+                    _scale += _vel * h;
+                    dt -= h;
+                }
+                if (float.IsNaN(_scale) || float.IsInfinity(_scale) || float.IsNaN(_vel)) { _scale = target; _vel = 0; }
+                _scale = Mathf.Clamp(_scale, 0.85f, 1.12f);
             }
             // only a change is written: a still button must not dirty its canvas every frame (a screen holds dozens)
             if (_scale != was) _rt.localScale = _base * _scale;

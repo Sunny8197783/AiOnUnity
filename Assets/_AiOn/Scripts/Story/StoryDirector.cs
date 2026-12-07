@@ -384,8 +384,9 @@ namespace AiOn.Story
             Ctx.MindMeter = on => { if (_rawHud is AiOn.UI.StoryOverlay so) so.SetMindMode(on); };
             // settings.view after 서연's re-read: the original read ctx.settings.view; StorySettings has none, so SeoyeonRelay
             // asks through its hook, and this director answers for its own context (another context gets SeoyeonRelay's default).
-            var prevView = SeoyeonRelay.ViewSetting;
-            SeoyeonRelay.ViewSetting = c => ReferenceEquals(c, Ctx) ? View : prevView?.Invoke(c);
+            // The newest director owns the hook: chaining the previous one kept every old director (one per title return)
+            // alive forever, since domain reload is off.
+            SeoyeonRelay.ViewSetting = c => ReferenceEquals(c, Ctx) ? View : null;
 
             Engine.Frame += dt => _frameMs += dt * 1000;
             Engine.Frame += LightFrame;
@@ -854,6 +855,8 @@ namespace AiOn.Story
             double yaw = Engine.PlayerYaw, s = Math.Sin(yaw), c = Math.Cos(yaw), py = Engine.PlayerY;
             double tx = Engine.PlayerX + s * 1.3 + c * 0.6, tz = Engine.PlayerZ + c * 1.3 - s * 0.6; // behind (+sin, +cos) and right (cos, -sin)
             bool place = false;
+            // a same-level reload (fail-card retry, Goto("town") while in town) destroys the body but keeps the level id
+            if (_buddy is AiOn.People.UnityPerson bu && !bu.Root) _buddy = null;
             if (_buddy == null || _buddyLevel != Engine.LevelId)
             {
                 // The host's people belong to a level, so a new level gets its own guardian, put next to you (the original teleports its one model).

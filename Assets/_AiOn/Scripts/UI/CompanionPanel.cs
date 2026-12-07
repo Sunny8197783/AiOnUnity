@@ -172,7 +172,8 @@ namespace AiOn.UI
             _hint.anchorMin = _hint.anchorMax = _hint.pivot = anchor;
             _hint.anchoredPosition = pos;
             _hint.sizeDelta = new Vector2(width, _hint.sizeDelta.y);
-            _hintText.fontSize = width < 450 ? 18 : 21;
+            // at the 글자 크기 setting like every other text (Register keeps the base, so a later Apply rescales it too)
+            _hintText.fontSize = TextScaler.Register(_hintText, width < 450 ? 18 : 21);
         }
 
         const float MarginMin = 300; // the narrowest free margin beside a screen's window the plate goes into
@@ -196,7 +197,8 @@ namespace AiOn.UI
                 if (src != null) sb.Append("\n<size=16><color=#94a3b8>출처: ").Append(src.Publisher).Append("</color></size>");
             }
             sb.Append("\n<size=16><color=#94a3b8>F1 다시 누르면 닫힘</color></size>");
-            _hintText.text = sb.ToString();
+            // the size tags (the source, the close line) at the 글자 크기 setting too: a tag is absolute
+            _hintText.text = AiOn.UI.Readable.ReadableText.ScaleSizes(sb.ToString(), TextScaler.Scale);
             PlaceHint();
             _hint.gameObject.SetActive(true);
             _hint.SetAsLastSibling();
@@ -292,7 +294,8 @@ namespace AiOn.UI
                 sb.Append("</color></size>");
             }
             sb.Append("\n<size=17><color=#94a3b8>").Append(t.Note).Append("</color></size>");
-            return sb.ToString();
+            // the size tags at the 글자 크기 setting, as the label's own size is: at 150 % the heading stays above the lines
+            return AiOn.UI.Readable.ReadableText.ScaleSizes(sb.ToString(), TextScaler.Scale);
         }
 
         // a screen's own judgement (the look-first and sighting screens): the talking points beside it, the game not stopped

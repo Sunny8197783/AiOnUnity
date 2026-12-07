@@ -663,7 +663,13 @@ namespace AiOn.Story
                 if (hint.Length > 0)
                 {
                     var root = (RectTransform)_canvas.transform;
-                    _hintPlate.rectTransform.sizeDelta = new Vector2(Mathf.Min(root.rect.width - 2 * HudTheme.Edge, Mathf.Min(1100, _hint.preferredWidth + 48)), 48);
+                    float w = Mathf.Min(root.rect.width - 2 * HudTheme.Edge, Mathf.Min(1100, _hint.preferredWidth + 48));
+                    // a hint that wraps at a large 글자 크기 grows the plate (bottom pivot: upward) instead of spilling out of it
+                    var gen = _hint.GetGenerationSettings(new Vector2(Mathf.Max(1, w - 48), 0));
+                    float ppu = _hint.pixelsPerUnit > 0 ? _hint.pixelsPerUnit : 1;
+                    float th = _hint.cachedTextGeneratorForLayout.GetPreferredHeight(hint, gen) / ppu;
+                    float h = float.IsFinite(th) ? Mathf.Max(48, th + 12) : 48;
+                    _hintPlate.rectTransform.sizeDelta = new Vector2(w, h);
                 }
             }
         }

@@ -89,8 +89,10 @@ namespace AiOn.Story
             get
             {
                 if (_data != null) return _data;
-                try { _data = File.Exists(_path) ? JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(_path)) : null; }
-                catch (Exception e) { Debug.LogWarning($"[Store] unreadable {_path}: {e.Message}"); }
+                // a crash between writing the .tmp and swapping it in leaves only the .tmp: read that rather than start empty
+                var src = File.Exists(_path) ? _path : File.Exists(_path + ".tmp") ? _path + ".tmp" : null;
+                try { _data = src != null ? JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(src)) : null; }
+                catch (Exception e) { Debug.LogWarning($"[Store] unreadable {src}: {e.Message}"); }
                 return _data ??= new Dictionary<string, string>();
             }
         }
@@ -101,9 +103,26 @@ namespace AiOn.Story
         {
             if (value == null) Data.Remove(key); else Data[key] = value;
             var tmp = _path + ".tmp";
-            File.WriteAllText(tmp, JsonConvert.SerializeObject(Data)); // write then swap: a crash never leaves half a file
-            if (File.Exists(_path)) File.Delete(_path);
-            File.Move(tmp, _path);
+            try
+            {
+                File.WriteAllText(tmp, JsonConvert.SerializeObject(Data)); // write then swap: a crash never leaves half a file
+                if (!File.Exists(_path)) File.Move(tmp, _path);
+                else
+                {
+                    try { File.Replace(tmp, _path, null); } // one atomic swap, no moment without a store
+                    catch (Exception e) when (e is PlatformNotSupportedException || e is IOException)
+                    {
+                        // a file system without Replace: the old swap (the loader reads the .tmp if a crash falls between)
+                        File.Delete(_path);
+                        File.Move(tmp, _path);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                // IStoryStore: may lose data, never throws (a full disk, a read-only folder, a file held by antivirus or sync)
+                Debug.LogWarning($"[Store] could not write {_path}: {e.Message}");
+            }
         }
     }
 }

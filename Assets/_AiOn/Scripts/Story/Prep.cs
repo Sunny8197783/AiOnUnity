@@ -157,7 +157,7 @@ namespace AiOn.Story
         {
             var g = ctx.G;
             var hint = slot == 0 ? "오늘 저녁은 한 칸뿐입니다. 마트는 두 칸이 드는 데다 곧 문을 닫습니다."
-                : !ctx.Rules.Usable(g, "flashlight") && !(g.Items.TryGetValue("batteries_aa", out var b) && b.Home > 0) ? "손전등은 있지만 건전지가 없습니다. 있다는 것과 쓸 수 있다는 것은 다릅니다." : "";
+                : !ctx.Rules.Usable(g, "flashlight") && !GameRules.BatteryPacks.Any(p => g.Items.TryGetValue(p, out var b) && b.Home + b.Bag > 0) ? "손전등은 있지만 건전지가 없습니다. 있다는 것과 쓸 수 있다는 것은 다릅니다." : "";
             var res = await ctx.Ui.Open("planner", new JObject
             {
                 ["day"] = SlotLabel[slot], ["slots"] = new JObject { ["total"] = g.Slots.Total, ["used"] = g.Slots.Used }, ["actions"] = PlannerActions(g, slot), ["hint"] = hint,

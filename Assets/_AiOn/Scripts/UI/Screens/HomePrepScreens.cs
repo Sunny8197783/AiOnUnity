@@ -550,10 +550,10 @@ namespace AiOn.UI
             HudTheme.Round(plate);
             float plateH = BH - 92 - 52 - y;
             UiKit.At(plate.rectTransform, Pad, y, lw, plateH);
-            var col = UiKit.Rect("Col", plate.transform);
-            UiKit.Fill(col, 18, 12);
-            var v = col.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.spacing = 6; v.childControlWidth = true; v.childForceExpandWidth = true; v.childControlHeight = true; v.childForceExpandHeight = false;
+            // a scrolling column: the head, six facts and the two-line note already ran past the fixed plate at 글자 크기
+            // 1.0 and, larger, over the saved line and the buttons below it
+            var col = DebriefUi.Scroll(plate.rectTransform, 12, 6, lw - 24, plateH - 12, out var whyScroll, 6);
+            ScrollCue.Attach(whyScroll, Terminal.Plate);
             UiKit.Label("Head", col, "이 카드에 적는 것 · 국민안전24 「비상사태 행동요령」", 16, Terminal.Amber, style: FontStyle.Bold);
             foreach (var id in FamilyCard.Facts)
             {
@@ -843,7 +843,7 @@ namespace AiOn.UI
                 var b = card.gameObject.AddComponent<Button>();
                 b.targetGraphic = img;
                 b.navigation = new Navigation { mode = Navigation.Mode.None };
-                b.onClick.AddListener(() => { SetCursor(idx); Toggle(idx); });
+                b.onClick.AddListener(() => { SetCursor(idx, false); Toggle(idx); });
                 _rows.Add((img, head));
             }
             UiKit.At(UiKit.Label("Keys", body, "↑↓ 고르기 · Space/Enter 표시 · 1~9 바로 표시 · 클릭   Esc 닫기", 16, Terminal.Muted, TextAnchor.MiddleLeft).rectTransform, Pad, BH - 44, listW, 30);
@@ -891,11 +891,38 @@ namespace AiOn.UI
             if (_summaryRest) _summaryRest.text = HomeChecklist.SummaryRest(_marks);
         }
 
-        void SetCursor(int i)
+        /// <summary>
+        /// Selects a row. reveal scrolls only as far as needed to show it (keys, pad); a click passes false: the list
+        /// used to jump to idx/(n-1) under the mouse, so the next click landed on another card.
+        /// </summary>
+        void SetCursor(int i, bool reveal = true)
         {
             _cursor = Mathf.Clamp(i, 0, _rows.Count - 1);
             Render();
-            if (_scroll && _rows.Count > 1) _scroll.verticalNormalizedPosition = 1f - _cursor / (float)(_rows.Count - 1);
+            if (reveal) Reveal(_cursor);
+        }
+
+        /// <summary>Scrolls the list the least amount that brings row i fully into view (cards differ in height).</summary>
+        void Reveal(int i)
+        {
+            if (!_scroll || i < 0 || i >= _rows.Count) return;
+            var content = _scroll.content;
+            var view = _scroll.viewport;
+            var row = _rows[i].img ? _rows[i].img.rectTransform : null;
+            if (!content || !view || !row) return;
+            Canvas.ForceUpdateCanvases();
+            var corners = new Vector3[4];
+            row.GetWorldCorners(corners);
+            // content's pivot is its top edge: local y runs 0 at the top to negative going down
+            float top = -content.InverseTransformPoint(corners[1]).y, bottom = -content.InverseTransformPoint(corners[0]).y;
+            float viewH = view.rect.height, off = content.anchoredPosition.y;
+            float max = Mathf.Max(0, content.rect.height - viewH);
+            if (top < off) off = top;
+            else if (bottom > off + viewH) off = bottom - viewH;
+            off = Mathf.Clamp(off, 0, max);
+            if (!float.IsFinite(off) || Mathf.Approximately(off, content.anchoredPosition.y)) return;
+            _scroll.StopMovement();
+            content.anchoredPosition = new Vector2(content.anchoredPosition.x, off);
         }
 
         void Toggle(int i)

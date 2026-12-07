@@ -246,6 +246,8 @@ namespace AiOn.UI
         int _tab;
         bool MidRun => _chapter != null;
         int _sel;
+        /// <summary>Plates slide in only when the page first shows (open, tab, reveal), not on every highlight move.</summary>
+        bool _animate = true;
         RectTransform _body, _page;
         Text _status;
         Button _tabEvents, _tabCards, _tabTricks, _revealBtn;
@@ -306,7 +308,7 @@ namespace AiOn.UI
         {
             tab = ((tab % 3) + 3) % 3;
             if (_tab == tab) return;
-            _tab = tab; Render();
+            _tab = tab; _animate = true; Render();
             _voice.Say(tab == 1 ? "신고 번호 카드. " + CardSpeech() : tab == 2 ? "루머 수법. " + TrickSpeech() : "사건과 제도. " + EntrySpeech());
         }
 
@@ -315,6 +317,7 @@ namespace AiOn.UI
             if (MidRun) return;
             _reveal = !_reveal;
             _p = _reveal ? Archive.RevealAll(_mine) : _mine;
+            _animate = true;
             Render();
             _voice.Say(_reveal ? "모든 기록과 카드를 펼쳤습니다. 내 기록에는 남지 않습니다." : "내가 연 기록만 봅니다.");
         }
@@ -328,7 +331,9 @@ namespace AiOn.UI
             if (_page) Destroy(_page.gameObject);
             _page = UiKit.Rect("Page", _body);
             UiKit.At(_page, 0, TopY, BW, BH - TopY - Foot);
-            if (_tab == 1) CardsPage(); else if (_tab == 2) TricksPage(); else EventsPage();
+            bool animate = _animate;
+            _animate = false;
+            if (_tab == 1) CardsPage(animate); else if (_tab == 2) TricksPage(animate); else EventsPage();
         }
 
         // ---------- 사건과 제도 ----------
@@ -424,7 +429,7 @@ namespace AiOn.UI
 
         // ---------- 신고 번호 카드 ----------
 
-        void CardsPage()
+        void CardsPage(bool animate)
         {
             float ph = BH - TopY - Foot;
             int n = Archive.Cards.Count;
@@ -482,7 +487,7 @@ namespace AiOn.UI
                 var b = plate.gameObject.AddComponent<Button>(); b.targetGraphic = plate; b.navigation = new Navigation { mode = Navigation.Mode.None };
                 int k = i;
                 b.onClick.AddListener(() => { if (_sel % n != k) { _sel = k; UiSound.Play("tick"); Render(); SpeakCard(); } });
-                UiAppear.On(rt.gameObject, 0.04f + i * 0.04f);
+                if (animate) UiAppear.On(rt.gameObject, 0.04f + i * 0.04f);
             }
         }
 
@@ -531,7 +536,7 @@ namespace AiOn.UI
 
         // ---------- 루머 수법 (루머 해부) ----------
 
-        void TricksPage()
+        void TricksPage(bool animate)
         {
             float ph = BH - TopY - Foot;
             var list = RumorAnatomy.Techniques;
@@ -588,7 +593,7 @@ namespace AiOn.UI
                 var b = plate.gameObject.AddComponent<Button>(); b.targetGraphic = plate; b.navigation = new Navigation { mode = Navigation.Mode.None };
                 int k = i;
                 b.onClick.AddListener(() => { if (_sel % n != k) { _sel = k; UiSound.Play("tick"); Render(); SpeakTrick(); } });
-                UiAppear.On(rt.gameObject, 0.04f + i * 0.04f);
+                if (animate) UiAppear.On(rt.gameObject, 0.04f + i * 0.04f);
             }
         }
 
@@ -739,14 +744,14 @@ namespace AiOn.UI
             UiAppear.On(card.gameObject, 0.05f + i * 0.03f, slide: false);
         }
 
-        void Select(int i, bool speak = true)
+        void Select(int i, bool speak = true, bool reveal = false)
         {
             _sel = Mathf.Clamp(i, 0, Archive.Residents.Count - 1);
             for (int k = 0; k < _rows.Count; k++) _rows[k].img.color = k == _sel ? Terminal.PlateHi : _rows[k].c;
             var r = Archive.Residents[_sel];
             var pin = Hidden(r) ? null : Archive.Pin(r.Pin);
-            // keyboard and pad: keep the chosen row in view (rows 7 and 8 sit below the fold)
-            if (_scroll && _rows.Count > 1) _scroll.verticalNormalizedPosition = 1f - _sel / (float)(_rows.Count - 1);
+            // keyboard and pad: keep the chosen row in view (rows 7 and 8 sit below the fold); a click leaves the list where it is
+            if (reveal) Reveal(_sel);
             if (pin != null)
             {
                 var (x, y) = PinXY(pin);
@@ -775,7 +780,29 @@ namespace AiOn.UI
                 if (gp.buttonEast.wasPressedThisFrame) { Finish("close"); return; }
                 move += (gp.dpad.down.wasPressedThisFrame ? 1 : 0) - (gp.dpad.up.wasPressedThisFrame ? 1 : 0);
             }
-            if (move != 0) Select(_sel + move);
+            if (move != 0) Select(_sel + move, reveal: true);
+        }
+
+        /// <summary>Scrolls the list just enough to show the row whole (rows differ in height).</summary>
+        void Reveal(int i)
+        {
+            if (!_scroll || i < 0 || i >= _rows.Count) return;
+            var content = _scroll.content;
+            var view = _scroll.viewport ? _scroll.viewport : (RectTransform)_scroll.transform;
+            if (!content) return;
+            Canvas.ForceUpdateCanvases();
+            float viewH = view.rect.height, span = content.rect.height - viewH;
+            if (span <= 0.5f) return;
+            var corners = new Vector3[4];
+            _rows[i].img.rectTransform.GetWorldCorners(corners);
+            float top = content.rect.yMax - content.InverseTransformPoint(corners[1]).y;
+            float bottom = content.rect.yMax - content.InverseTransformPoint(corners[0]).y;
+            float off = (1f - _scroll.verticalNormalizedPosition) * span;
+            if (top < off) off = top - 6;
+            else if (bottom > off + viewH) off = bottom - viewH + 6;
+            else return;
+            _scroll.velocity = Vector2.zero;
+            _scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01(off / span);
         }
     }
 

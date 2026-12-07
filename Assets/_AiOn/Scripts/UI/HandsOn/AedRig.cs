@@ -338,7 +338,14 @@ namespace AiOn.UI.HandsOn
             if (Mathf.Abs(d.y) > 1e-4f)
             {
                 float k = (h - o.y) / d.y;
-                if (k > 0) Pose(p, o + d * k, p.T.localRotation);
+                // a near-level ray meets the plane far away (or right at the lens): keep the pad near the chest
+                if (k > 0.05f && k < 3f)
+                {
+                    var at = o + d * k;
+                    var off = at - _chest.Notch; off.y = 0f;
+                    if (off.sqrMagnitude > 0.64f) at = new Vector3(_chest.Notch.x, at.y, _chest.Notch.z) + off.normalized * 0.8f;
+                    Pose(p, at, p.T.localRotation);
+                }
             }
             return false;
         }
@@ -504,12 +511,15 @@ namespace AiOn.UI.HandsOn
         void Ring(float dt)
         {
             bool on = !string.IsNullOrEmpty(_focus) && _focus != AedText.Clear && !(_focus == AedDrill.Wipe && _wiping);
-            if (_ring.activeSelf != on) _ring.SetActive(on);
+            bool wasOn = _ring.activeSelf;
+            if (wasOn != on) _ring.SetActive(on);
             if (!on) return;
             var w = WorldOf(_focus);
             float size = _focus == AedText.Shock ? 0.06f : _focus == AedDrill.Power ? 0.045f : _focus == AedDrill.Wipe ? 0.2f : 0.15f;
             float pulse = _reduce ? 1f : 1f + 0.12f * Mathf.Sin(_t * 6f);
-            _ringScale = Mathf.MoveTowards(_ringScale, size * pulse, dt * 0.6f);
+            // a ring that just turned on starts at its size (not grown from the last or the initial 1 m)
+            if (!wasOn) _ringScale = size * pulse;
+            else _ringScale = Mathf.MoveTowards(_ringScale, size * pulse, dt * 0.6f);
             var cam = _s.Cam.transform;
             _ring.transform.position = w + (cam.position - w).normalized * 0.01f;
             _ring.transform.rotation = Quaternion.LookRotation(w - cam.position, cam.up);

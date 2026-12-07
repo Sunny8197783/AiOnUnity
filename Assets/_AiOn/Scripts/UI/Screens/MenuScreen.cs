@@ -132,7 +132,8 @@ namespace AiOn.UI
                 float y = 76 + i * 96;
                 MenuBits.Label(ch, "No", c[0], 20, UiKit.Teal, 28, y + 2, 100, 30, style: FontStyle.Bold);
                 var when = string.IsNullOrEmpty(c[2]) ? "" : $"  <size=17><color=#9aa6ad>{c[2]}</color></size>";
-                MenuBits.Label(ch, "Main", $"<b>{c[1]}</b>{when}", 23, UiKit.Ink, 128, y, 410, 34);
+                var main = MenuBits.Label(ch, "Main", $"<b>{c[1]}</b>{when}", 23, UiKit.Ink, 128, y, 410, 34);
+                FitOneLine(main, 16); // at 글자 크기 크게 the prologue's title and time would wrap onto the line below
                 MenuBits.Label(ch, "Line", c[3], 19, UiKit.Dim, 128, y + 38, 410, 50);
             }
 
@@ -142,6 +143,16 @@ namespace AiOn.UI
             MenuBits.Label(Window, "Keys", keys, 20, UiKit.Dim, 1250, 930, 560, 30);
 
             if (focus) _ring.Focus((RectTransform)focus.transform); else _ring.Focus(0);
+        }
+
+        /// <summary>A fixed box's label shrinks (down to min) instead of wrapping past the box.</summary>
+        internal static void FitOneLine(Text t, int min)
+        {
+            if (!t) return;
+            t.resizeTextMaxSize = Mathf.Max(min, t.fontSize);
+            t.resizeTextMinSize = Mathf.Min(min, t.resizeTextMaxSize);
+            t.resizeTextForBestFit = true;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
         }
 
         void BuildSkyline()
@@ -611,7 +622,8 @@ namespace AiOn.UI
             var row = UiKit.Rect("Range_" + r.Name, col);
             UiKit.Height(row, 46);
             const float labelW = 300, outW = 96;
-            MenuBits.Label(row, "Label", r.Label, 21, UiKit.Ink, 0, 9, labelW, 30, TextAnchor.UpperLeft);
+            var label = MenuBits.Label(row, "Label", r.Label, 21, UiKit.Ink, 0, 9, labelW, 30, TextAnchor.UpperLeft);
+            LandingScreen.FitOneLine(label, 14); // a long label at 글자 크기 아주 크게 shrinks instead of spilling onto the next row
             var output = MenuBits.Label(row, "Out", _form.RangeText(r.Name), 21, UiKit.Teal, width - outW, 9, outW, 30, TextAnchor.UpperRight, FontStyle.Bold);
 
             var bg = UiKit.Box("Slider", row, ScreenDecor.Over(ListBg, Color.white, 0.08f), raycast: true);
