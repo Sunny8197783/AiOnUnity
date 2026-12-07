@@ -33,6 +33,17 @@ namespace AiOn.Game
         /// none, so they reach and miss exactly what the original's did (갈라짐 기록).
         /// </summary>
         [JsonIgnore] public string[] Gate;
+
+        // ---------- scenario pack endings only (Game/Packs, contract §4); null on the 13 built-in endings ----------
+
+        /// <summary>The pack that added this ending, or null for a built-in one.</summary>
+        [JsonIgnore] public string PackId;
+        /// <summary>Last-day paths the ending can follow.</summary>
+        [JsonIgnore] public string[] Paths;
+        /// <summary>Deeds the run must all hold (at least one is the pack's own).</summary>
+        [JsonIgnore] public string[] Requires;
+        /// <summary>The epilogue's two-line title card.</summary>
+        [JsonIgnore] public string[] Card;
     }
 
     /// <summary>One step that led to the ending: the last-day path (id 'path') or a deed.</summary>
@@ -134,12 +145,16 @@ namespace AiOn.Game
         static int Rank(string id)
         {
             int i = Array.IndexOf(Order, id);
-            return i >= 0 ? i : Order.Length + Array.IndexOf(PortOrder, id);
+            if (i >= 0) return i;
+            int p = Array.IndexOf(PortOrder, id);
+            if (p >= 0) return Order.Length + p;
+            int c = s_custom.FindIndex(e => e.Id == id); // scenario pack endings: after the port's, in registration order
+            return Order.Length + PortOrder.Length + (c >= 0 ? c : s_custom.Count);
         }
 
-        /// <summary>The world endings this run may reach: the original four, and a port ending once its gate is met.</summary>
+        /// <summary>The world endings this run may reach: the original four, and a port ending once its gate is met (never a pack's).</summary>
         static IEnumerable<EndingDef> Worlds(Func<string, bool> has) =>
-            AllEndings.Where(e => e.Kind == "world" && (e.Gate == null || e.Gate.Any(has)));
+            BuiltInEndings.Where(e => e.Kind == "world" && (e.Gate == null || e.Gate.Any(has)));
 
         // How you left: lines[0] of every ending on that path.
         static readonly Dictionary<string, string> Opening = new()
@@ -332,12 +347,66 @@ namespace AiOn.Game
             },
         };
 
-        static readonly EndingDef[] AllEndings = Table.Concat(PortTable).ToArray();
+        static readonly EndingDef[] BuiltInEndings = Table.Concat(PortTable).ToArray();
 
-        static readonly Dictionary<string, EndingDef> ByIdMap = AllEndings.ToDictionary(e => e.Id);
+        static readonly Dictionary<string, EndingDef> BuiltInById = BuiltInEndings.ToDictionary(e => e.Id);
 
-        /// <summary>Every ending in order: the original 11 (ENDINGS), then the port's (report, care). The gallery shows them all.</summary>
+        // Scenario packs (Game/Packs): endings and addon lines a pack adds at runtime. Empty unless ScenarioPacks.Register ran,
+        // so EditMode tests that never call it see the 13 built-in endings and the original choice.
+        static readonly List<EndingDef> s_custom = new();
+        static readonly List<(string ending, string deed, string text)> s_addons = new();
+        static EndingDef[] AllEndings = BuiltInEndings;
+        static Dictionary<string, EndingDef> ByIdMap = BuiltInById;
+
+        /// <summary>The most addon lines one ending gets (contract §4).</summary>
+        public const int MaxAddonLines = 3;
+
+        /// <summary>Every ending in order: the original 11 (ENDINGS), then the port's (report, care), then any scenario pack's. The gallery shows them all.</summary>
         public static IReadOnlyList<EndingDef> All => AllEndings;
+
+        /// <summary>The 13 endings of the game itself, whatever packs are registered.</summary>
+        public static IReadOnlyList<EndingDef> BuiltIn => BuiltInEndings;
+
+        /// <summary>The registered scenario packs' endings, numbered 14, 15, ... (empty without packs).</summary>
+        public static IReadOnlyList<EndingDef> Custom => s_custom;
+
+        /// <summary>Replaces the scenario packs' endings (numbered after the built-in ones) and addon lines.</summary>
+        internal static void SetCustom(IEnumerable<EndingDef> endings, IEnumerable<(string ending, string deed, string text)> addons)
+        {
+            var list = (endings ?? Enumerable.Empty<EndingDef>()).ToList();
+            var ids = new HashSet<string>(BuiltInById.Keys);
+            foreach (var e in list)
+            {
+                if (e?.Id == null || e.Lines == null) throw new ArgumentException("a pack ending needs an id and lines");
+                if (!ids.Add(e.Id)) throw new ArgumentException($"ending id taken: {e.Id}");
+            }
+            for (int i = 0; i < list.Count; i++) list[i].No = BuiltInEndings.Length + i + 1;
+            s_custom.Clear(); s_custom.AddRange(list);
+            s_addons.Clear(); s_addons.AddRange(addons ?? Enumerable.Empty<(string, string, string)>());
+            AllEndings = s_custom.Count == 0 ? BuiltInEndings : BuiltInEndings.Concat(s_custom).ToArray();
+            ByIdMap = s_custom.Count == 0 ? BuiltInById : AllEndings.ToDictionary(e => e.Id);
+        }
+
+        /// <summary>
+        /// Contract §4 step 2: the registered pack endings this run matches (its path, every required deed, every need), the
+        /// best Fit winning (no need = 1.0), ties in registration order (packs by id, then file order). Null: none.
+        /// </summary>
+        static EndingDef PackChoice(IReadOnlyDictionary<string, int> a, string path, Func<string, bool> has)
+        {
+            if (s_custom.Count == 0) return null;
+            EndingDef best = null; double bestFit = double.NegativeInfinity;
+            foreach (var e in s_custom)
+            {
+                if (e.Paths == null || Array.IndexOf(e.Paths, path) < 0) continue;
+                if (e.Requires == null || e.Requires.Length == 0 || !e.Requires.All(has)) continue;
+                if (!e.Need.All(n => AxisOf(a, n.Axis) >= n.Threshold)) continue;
+                double fit = e.Need.Length == 0 ? 1.0 : e.Need.Min(n => (double)AxisOf(a, n.Axis) / n.Threshold);
+                if (fit > bestFit) { best = e; bestFit = fit; }
+            }
+            return best;
+        }
+
+        static int AxisOf(IReadOnlyDictionary<string, int> a, string axis) => axis != null && a.TryGetValue(axis, out var v) ? v : 0;
 
         /// <summary>"열세": the number of endings as the gallery's title says it.</summary>
         public static string CountWord(int n) => n switch { 11 => "열한", 12 => "열두", 13 => "열세", 14 => "열네", 15 => "열다섯", _ => JsSem.NumText(n) };
@@ -347,11 +416,13 @@ namespace AiOn.Game
 
         /// <summary>How far the axes are towards a world ending: 1 = every threshold met.</summary>
         static double Fit(EndingDef e, IReadOnlyDictionary<string, int> a) =>
-            e.Need.Length == 0 ? double.PositiveInfinity : e.Need.Min(n => (double)a[n.Axis] / n.Threshold);
+            e.Need.Length == 0 ? double.PositiveInfinity : e.Need.Min(n => (double)AxisOf(a, n.Axis) / n.Threshold);
 
         static string Choose(IReadOnlyDictionary<string, int> a, string path, Func<string, bool> has)
         {
             if (Town.Contains(path) && a["harm"] >= 4) return "shut";
+            var pack = PackChoice(a, path, has); // scenario packs (contract §4 step 2); null without packs
+            if (pack != null) return pack.Id;
             if (!Town.Contains(path)) return path;
             var best = Worlds(has).Select(e => (e, fit: Fit(e, a))).Where(x => x.fit >= 1)
                 .OrderByDescending(x => x.fit).ThenBy(x => Rank(x.e.Id)).Select(x => x.e).FirstOrDefault();
@@ -381,8 +452,10 @@ namespace AiOn.Game
                 int Weight(string k) => d.Id == "violence"
                     ? (k == "harm" ? d.N + 2 * (d.Ko ?? 0) : 0)
                     : Deeds.Weight(d.Id, k); // the table's weight; on the port's axes (report, care) the port's
-                if (end.Kind == "world") return end.Need.Aggregate(0.0, (s, n) => s + (double)Math.Max(0, Weight(n.Axis)) / n.Threshold);
-                return end.Axes.Aggregate(0.0, (s, k) => s + Math.Max(0, Weight(k)));
+                // a pack ending's required deeds are what it is about: they always make its trace (built-in endings have none)
+                double own = end.Requires != null && Array.IndexOf(end.Requires, d.Id) >= 0 ? 1 : 0;
+                if (end.Kind == "world") return own + end.Need.Aggregate(0.0, (s, n) => s + (double)Math.Max(0, Weight(n.Axis)) / n.Threshold);
+                return own + end.Axes.Aggregate(0.0, (s, k) => s + Math.Max(0, Weight(k)));
             }
 
             var items = new List<(double seq, TraceItem item)>();
@@ -412,13 +485,18 @@ namespace AiOn.Game
         {
             var a = Deeds.AllAxes(g, final: true);
             var done = new HashSet<string>(Deeds.Of(g).Select(d => d.Id));
-            string pre = Leave.Contains(Fates.PathOf(g)) ? "연무동에 남았다면 — " : "";
-            return Worlds(done.Contains).Where(e => e.Id != id).Select(e => (e, fit: Fit(e, a)))
+            var path = Fates.PathOf(g);
+            string pre = Leave.Contains(path) ? "연무동에 남았다면 — " : "";
+            // a pack ending is a near miss only when it is a world ending with needs, the run holds every deed it requires
+            // (never an original run) and, for a town run, the run's path is one of its paths (else this run could never reach it)
+            var packs = s_custom.Where(e => e.Kind == "world" && e.Need.Length > 0 && e.Requires != null && e.Requires.All(done.Contains)
+                && (pre != "" || (e.Paths != null && e.Paths.Contains(path))));
+            return Worlds(done.Contains).Concat(packs).Where(e => e.Id != id).Select(e => (e, fit: Fit(e, a)))
                 .OrderByDescending(x => x.fit).ThenBy(x => Rank(x.e.Id)).Take(2)
                 .Select(x =>
                 {
                     var e = x.e;
-                    string weak = e.Need.OrderBy(n => (double)a[n.Axis] / n.Threshold).First().Axis;
+                    string weak = e.Need.OrderBy(n => (double)AxisOf(a, n.Axis) / n.Threshold).First().Axis;
                     var tip = Deeds.Table.FirstOrDefault(d => Deeds.Weight(d.Id, weak) > 0 && !done.Contains(d.Id));
                     return new NearMiss { Id = e.Id, Title = e.Title, Hint = pre + e.Hint, Tip = tip != null ? $"{Deeds.Ch[tip.Ch]} — {tip.Short}" : "" };
                 }).ToList();
@@ -435,6 +513,8 @@ namespace AiOn.Game
             var e = ByIdMap[id];
             var lines = new List<string> { Opening[path] };
             lines.AddRange(e.Lines(g, a, has));
+            // scenario pack addons for this ending (pack order, then file order), only with their deed; none without packs
+            lines.AddRange(s_addons.Where(x => x.ending == id && has(x.deed)).Select(x => x.text).Take(MaxAddonLines));
             lines.Add(LedgerLine(g, path));
             lines.RemoveAll(string.IsNullOrEmpty);
             // The leg is told once: the walk's own line may already have said it. (Only old saves carry a leg injury now.)

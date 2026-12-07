@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using AiOn.Game;
+using AiOn.Game.Packs;
+using AiOn.Story.Packs;
 using Newtonsoft.Json.Linq;
 
 namespace AiOn.Story
@@ -38,6 +40,17 @@ namespace AiOn.Story
             new PrepAction("home", "집 안 대비", 1, "🏠", "창에 암막 커튼을 달고(사 두었다면) 가장자리를 테이프로 막는다. 물을 미리 받아 두고, 비상식량 기한을 확인한다."),
             new PrepAction("rest", "휴식", 1, "🛏", "쉬면서 피로와 긴장을 덜어 낸다."),
         };
+
+        /// <summary>
+        /// The planner's rows: the built-in <see cref="Actions"/>, then one per registered prep_action scenario pack (action id =
+        /// pack id, Game/Packs). Exactly <see cref="Actions"/> when no pack is registered.
+        /// </summary>
+        public static IReadOnlyList<PrepAction> AllActions()
+        {
+            var packs = ScenarioPacks.PrepActions.ToList();
+            if (packs.Count == 0) return Actions;
+            return Actions.Concat(packs.Select(p => new PrepAction(p.Id, p.Hook.Label ?? p.Id, p.Hook.Cost, p.Hook.Icon ?? "", p.Hook.Desc ?? ""))).ToList();
+        }
 
         /// <summary>The resume key of the scene-select 「22분」 start (the D-1 morning, a prepared save only).</summary>
         public const string TwentyTwoResume = "twentytwo";
@@ -117,7 +130,7 @@ namespace AiOn.Story
                 opened = true;
                 var pick = pickTok is JValue pv && pv.Type == JTokenType.String ? (string)pv : null;
                 if (string.IsNullOrEmpty(pick)) continue;
-                var action = Actions.First(a => a.Id == pick);
+                var action = AllActions().First(a => a.Id == pick);
                 GameRules.SpendSlot(g, action.Id, action.Cost);
                 ctx.Event("prep_action", new JObject { ["id"] = action.Id, ["slot"] = slot });
                 bool interlude = slot == 0 && g.Slots.Used < g.Slots.Total && TwentyTwoPart != null;
@@ -139,15 +152,16 @@ namespace AiOn.Story
             int left = g.Slots.Total - g.Slots.Used;
             var done = new HashSet<string>(g.Slots.Done);
             var a = new JArray();
-            foreach (var x in Actions)
+            foreach (var x in AllActions())
             {
                 bool did = done.Contains(x.Id) && x.Id != "rest";
+                bool pack = !Actions.Any(b => b.Id == x.Id); // a scenario pack's row (only the mart costs 2 among the built-ins)
                 a.Add(new JObject
                 {
                     ["id"] = x.Id, ["label"] = x.Label, ["cost"] = x.Cost, ["icon"] = x.Icon, ["desc"] = x.Desc,
                     ["done"] = did,
                     ["disabled"] = x.Cost > left || did || (slot == 0 && x.Cost > 1),
-                    ["reason"] = slot == 0 && x.Cost > 1 ? "마트는 곧 문을 닫습니다. 내일 하세요." : x.Cost > left ? $"남은 칸이 {left}칸이라 할 수 없습니다." : done.Contains(x.Id) ? "이미 했습니다." : "",
+                    ["reason"] = slot == 0 && x.Cost > 1 ? (pack ? "오늘 저녁은 한 칸뿐입니다. 내일 하세요." : "마트는 곧 문을 닫습니다. 내일 하세요.") : x.Cost > left ? $"남은 칸이 {left}칸이라 할 수 없습니다." : done.Contains(x.Id) ? "이미 했습니다." : "",
                 });
             }
             return a;
@@ -182,6 +196,10 @@ namespace AiOn.Story
                 case "rest":
                     await ctx.Card(new CardOptions { Kind = "info", Title = "휴식", Meta = SlotLabel[slot], Body = { "휴대폰을 내려놓고 잠깐 눈을 붙였다. 몸이 조금 가벼워졌다." }, Actions = new List<CardAction> { new("ok", "계속", true) } });
                     GameRules.Adjust(g, "fatigue", -25); GameRules.Adjust(g, "tension", -12);
+                    break;
+                default: // a scenario pack's planner row (Game/Packs): its beats
+                    var pack = ScenarioPacks.Get(action.Id);
+                    if (pack != null) await PackRunner.Run(ctx, pack);
                     break;
             }
             if (toSlotEnd)
@@ -239,6 +257,9 @@ namespace AiOn.Story
             ctx.SetLevelState("apartment", "windowView", "night");
             if (ctx.Engine.LevelId != "apartment") await PrepActions.GoHome(ctx);
             ctx.Refresh();
+            // scenario packs that play at the start of this evening (eve_interlude, Game/Packs), in pack order; none without packs
+            foreach (var pack in ScenarioPacks.EveInterludes.ToList())
+                if (!g.Knows(ScenarioPacks.KnowKey(pack.Id, "played"))) await PackRunner.Run(ctx, pack);
             await ctx.Card(new CardOptions
             {
                 Kind = "news", Title = "저녁 뉴스 (가상)", Meta = "D-1 목 20:00",

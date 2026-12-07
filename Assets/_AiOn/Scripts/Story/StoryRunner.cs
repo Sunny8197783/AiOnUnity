@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using AiOn.Game;
+using AiOn.Game.Packs;
+using AiOn.Story.Packs;
 using AiOn.UI;
 using Newtonsoft.Json;
 using UnityEngine;
@@ -24,6 +27,7 @@ namespace AiOn.Story
             var session = FindFirstObjectByType<GameSession>();
             if (!session || !host.overlay) { Debug.LogError("[StoryRunner] the Boot scene needs a GameSession and a StoryOverlay"); return; }
             var facts = session.FactsData; // facts.json + facts-ext.json (Facts.Empty when the session has none)
+            LoadScenarioPacks(facts); // before the director boots (contract §6)
             StoryScreens.Register(host, session);
 
             // The host-side visuals the story drives: blasts, fires, rubble, debris (danger layer) and cutscene letterbox, titles, missiles.
@@ -71,10 +75,49 @@ namespace AiOn.Story
             catch (Exception e) { if (!Director.Stale && !_quitting && this) Debug.LogException(e); }
         }
 
+        /// <summary>
+        /// Scenario packs (Resources/ScenarioPacks/*.json, Game/Packs): parsed, validated against the facts the game runs on and
+        /// registered. A bad pack is skipped with one "[packs] id: reason" warning; nothing here ever stops the game.
+        /// </summary>
+        static void LoadScenarioPacks(Facts facts)
+        {
+            PackRunner.OnError = (id, e) => Debug.LogWarning($"[packs] {id}: {e.Message}");
+            try
+            {
+                var files = Resources.LoadAll<TextAsset>(ScenarioPacks.ResourceFolder).Where(a => a != null).Select(a => (a.name, a.text)).ToList();
+                var ids = ScenarioPacks.LoadAll(files, facts, m => Debug.LogWarning(m));
+                if (ids.Count > 0) Debug.Log($"[packs] registered: {string.Join(", ", ids)}");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[packs] loading failed: " + e.Message);
+                ScenarioPacks.Reset();
+            }
+        }
+
         static bool _quitting;
         static void OnQuitting() => _quitting = true;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => _quitting = false;
+
+#if UNITY_EDITOR
+        // Packs live in statics and leaving Play mode does not reload the domain: back in Edit mode the game is the original
+        // again (contract §1: EditMode tests that do not register a pack see 13 endings and the original deed table).
+        // EnteredEditMode comes after the last save of the run, so a seen pack ending is never dropped from the gallery.
+        [UnityEditor.InitializeOnLoadMethod]
+        static void ResetPacksOnEditMode()
+        {
+            UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeChanged;
+            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeChanged;
+        }
+
+        static void OnPlayModeChanged(UnityEditor.PlayModeStateChange state)
+        {
+            if (state != UnityEditor.PlayModeStateChange.EnteredEditMode) return;
+            ScenarioPacks.Reset();
+            PackRunner.OnError = null;
+        }
+#endif
     }
 
     /// <summary>The original's localStorage as a JSON file (save, gallery, records, settings). A player's file from the

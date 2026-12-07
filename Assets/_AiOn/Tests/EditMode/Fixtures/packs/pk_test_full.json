@@ -1,0 +1,201 @@
+{
+  "format": "aion-scenario-pack",
+  "version": 1,
+  "id": "pk_test_full",
+  "title": "관리사무소 소방 점검의 날",
+  "summary": "테스트용 팩입니다. 여섯 가지 미니게임, 행동 두 개, 엔딩 두 개, 덧붙는 줄 하나를 모두 씁니다.",
+  "createdAt": "2026-12-07",
+  "studio": { "projectId": "test", "scenarioId": "s1" },
+  "unknownField": "ignored",
+  "hook": {
+    "kind": "prep_action",
+    "label": "소방 점검 함께하기",
+    "icon": "🧯",
+    "desc": "관리사무소 박 소장과 함께 단지의 소화기와 소화전을 살펴본다.",
+    "cost": 1
+  },
+  "deeds": [
+    {
+      "id": "pk_test_full_good",
+      "w": { "town": 2, "info": 1 },
+      "short": "소화전 위치를 함께 확인했다",
+      "line": "점검의 날, 박 소장과 함께 소화전과 소화기 위치를 확인했다.",
+      "cue": "박 소장은",
+      "facts": ["fire_small"]
+    },
+    {
+      "id": "pk_test_full_ready",
+      "w": { "logistics": 1 },
+      "short": "짧은 시간에 할 일을 먼저 골랐다",
+      "line": "남은 시간 안에서 먼저 할 일부터 골라 끝냈다.",
+      "facts": []
+    }
+  ],
+  "beats": [
+    {
+      "id": "intro",
+      "kind": "card",
+      "title": "소방 점검의 날",
+      "meta": "D-1 목 · 관리사무소",
+      "body": ["관리사무소 앞에 점검 안내문이 붙어 있다.", "박 소장이 이쪽으로 손짓한다."],
+      "button": "다가가기"
+    },
+    {
+      "id": "meet",
+      "kind": "talk",
+      "speaker": "박영수 소장",
+      "role": "관리사무소",
+      "lines": ["오늘 소화기랑 소화전을 같이 볼래요?"],
+      "choices": [
+        { "id": "join", "label": "같이 둘러볼게요", "kind": "good", "feedback": ["좋아요. 눈으로 봐 두면 그날 덜 헤매요."], "deed": "pk_test_full_good", "know": { "met": true } },
+        { "id": "skip", "label": "다음에 볼게요", "kind": "rethink", "feedback": "위치는 미리 봐 두는 것이 좋습니다." }
+      ]
+    },
+    { "id": "facts1", "kind": "facts", "title": "불이 나면", "ids": ["fire_shout", "fire_119"] },
+    {
+      "id": "sort",
+      "kind": "minigame",
+      "template": "classify",
+      "title": "들은 말 나누기",
+      "intro": ["들은 말을 확인된 것과 소문으로 나눠 보세요."],
+      "labels": [{ "id": "fact", "label": "확인된 사실" }, { "id": "rumor", "label": "소문·미확인" }],
+      "items": [
+        { "id": "notice", "from": "관리사무소 안내문", "text": "오늘 오후에 소화기 점검을 합니다.", "answer": "fact", "why": "관리사무소가 직접 붙인 안내문입니다." },
+        { "id": "chat", "from": "단톡방", "text": "소화기가 다 고장 났대요.", "answer": "rumor", "why": "누가 언제 본 것인지 알 수 없는 말입니다." }
+      ],
+      "pass": 2,
+      "outcomes": {
+        "good": { "know": { "sorted": true }, "toast": "들은 말을 차분히 나눴다." },
+        "rethink": { "toast": "출처를 먼저 확인해 보자." }
+      }
+    },
+    {
+      "id": "quiz",
+      "kind": "minigame",
+      "template": "quiz",
+      "title": "불 끄기 퀴즈",
+      "items": [
+        {
+          "id": "q1",
+          "prompt": "불길이 천장까지 닿지 않은 작은 불이다. 어떻게 할까요?",
+          "options": [{ "id": "ext", "text": "소화기로 끈다" }, { "id": "water", "text": "물을 붓는다" }, { "id": "wait", "text": "지켜본다" }],
+          "correct": "ext",
+          "why": "작은 불은 소화기로 끄고, 커지면 대피합니다.",
+          "fact": "fire_small"
+        }
+      ],
+      "pass": 1,
+      "outcomes": { "good": { "stat": { "tension": -5 } } }
+    },
+    {
+      "id": "order",
+      "kind": "minigame",
+      "template": "sequence",
+      "title": "소화기 쓰는 순서",
+      "prompt": "소화기는 어떤 순서로 쓸까요?",
+      "steps": [
+        { "id": "pin", "label": "안전핀 뽑기", "why": "먼저 손잡이의 안전핀을 뽑습니다.", "fact": "ext_1" },
+        { "id": "aim", "label": "호스를 불 쪽으로", "why": "바람을 등지고 호스를 불 쪽으로 향합니다.", "fact": "ext_2" },
+        { "id": "squeeze", "label": "손잡이 움켜쥐기", "why": "손잡이를 움켜쥐고 쓸듯이 뿌립니다.", "fact": "ext_3" }
+      ],
+      "pass": 3,
+      "outcomes": { "good": { "know": { "order": 3 } } }
+    },
+    {
+      "id": "spot",
+      "kind": "minigame",
+      "template": "spot",
+      "title": "복도 살피기",
+      "scene": "103동 3층 복도를 둘러본다.",
+      "hotspots": [
+        { "id": "bike", "label": "계단을 막은 자전거", "hazard": true, "why": "계단은 대피 길이라 막혀 있으면 안 됩니다.", "fact": "fire_lift" },
+        { "id": "boxes", "label": "소화기 앞 상자 더미", "hazard": true, "why": "소화기 앞이 막히면 바로 꺼내 쓸 수 없습니다." },
+        { "id": "plant", "label": "창가의 화분", "hazard": false, "why": "화분은 길을 막지 않아 괜찮습니다." },
+        { "id": "sign", "label": "초록색 비상구 표지", "hazard": false, "why": "비상구 표지는 나가는 길을 알려 주는 표시입니다." }
+      ],
+      "need": 2,
+      "pass": 2,
+      "outcomes": { "rethink": { "know": { "spot_missed": true } } }
+    },
+    {
+      "id": "judge",
+      "kind": "minigame",
+      "template": "judgement",
+      "title": "이웃에게 알리기",
+      "rounds": [
+        {
+          "speaker": "303호 서연",
+          "role": "이웃",
+          "lines": ["소화기 위치요? 저는 잘 몰라요."],
+          "choices": [
+            { "id": "show", "label": "같이 가서 보여 준다", "kind": "good", "feedback": ["서연이 위치를 사진으로 남겼다."], "know": { "calm": true } },
+            { "id": "later", "label": "나중에 알려 준다", "kind": "rethink", "feedback": ["알려 줄 때를 놓치기 쉽습니다."] }
+          ]
+        },
+        {
+          "speaker": "단톡방",
+          "role": "주민 대화",
+          "lines": ["점검 날짜가 바뀌었다는데 맞아요?"],
+          "choices": [
+            { "id": "check", "label": "안내문을 다시 확인한다", "kind": "good" },
+            { "id": "forward", "label": "그대로 전달한다", "kind": "rethink", "feedback": ["확인하지 않은 말은 전하지 않는 편이 좋습니다."] },
+            { "id": "ignore", "label": "그냥 넘어간다", "kind": "ok" }
+          ]
+        }
+      ],
+      "pass": 2,
+      "outcomes": { "good": { "toast": "이웃과 위치를 나눴다." } }
+    },
+    {
+      "id": "rush",
+      "kind": "minigame",
+      "template": "timed",
+      "title": "점검 전 십 분",
+      "minutes": 10,
+      "actions": [
+        { "id": "clear", "label": "소화기 앞 비우기", "minutes": 4, "kind": "good", "feedback": ["이제 바로 꺼낼 수 있다."] },
+        { "id": "gauge", "label": "압력계 바늘 보기", "minutes": 3, "kind": "good", "feedback": "바늘이 녹색 구간에 있다." },
+        { "id": "phone", "label": "단톡방 읽기", "minutes": 6, "kind": "rethink", "feedback": ["시간이 많이 지나갔다."] },
+        { "id": "tidy", "label": "신발장 정리", "minutes": 3, "kind": "ok" }
+      ],
+      "pass": 2,
+      "outcomes": { "good": { "deed": "pk_test_full_ready", "toast": "먼저 할 일부터 끝냈다." } }
+    }
+  ],
+  "endings": [
+    {
+      "id": "pk_test_full_end",
+      "title": "소화전 앞의 이웃들",
+      "place": "연무동 · D+14",
+      "hint": "점검의 날, 박 소장과 함께 단지를 둘러봤다면.",
+      "paths": ["stay", "volunteer", "missed"],
+      "requires": ["pk_test_full_good"],
+      "need": [{ "axis": "town", "min": 4 }],
+      "lines": [
+        { "text": "단지 입구 소화전 옆에 이웃들이 그린 지도가 붙었다." },
+        { "if": "pk_test_full_ready", "text": "소화기 앞은 늘 비어 있었다. 누구든 바로 꺼낼 수 있었다." },
+        { "text": "불이 났다는 말이 돌 때마다, 사람들은 먼저 지도를 봤다." }
+      ],
+      "facts": ["fire_small"],
+      "epilogue": { "card": ["미리 함께 본 자리가,", "그날 모두의 길이 되었다."] }
+    },
+    {
+      "id": "pk_test_full_leave",
+      "title": "짐 속의 점검표",
+      "place": "남부 임시 주거단지 · D+14",
+      "hint": "할 일을 먼저 고르고 버스로 떠났다면.",
+      "paths": ["bus"],
+      "requires": ["pk_test_full_ready"],
+      "need": [],
+      "lines": [{ "text": "새 거처에서도 점검표를 냉장고에 붙였다." }, { "text": "옆방 사람에게 소화기 위치부터 알려 주었다." }],
+      "facts": [],
+      "epilogue": { "card": ["멀리 와서도,", "먼저 할 일은 같았다."] }
+    }
+  ],
+  "endingAddons": [
+    { "ending": "commons", "if": "pk_test_full_ready", "text": "공동 부엌 옆 소화기 앞은 언제나 비어 있었다." }
+  ],
+  "plain": {
+    "오늘 소화기랑 소화전을 같이 볼래요?": "오늘 소화기와 소화전을 같이 볼까요?"
+  }
+}

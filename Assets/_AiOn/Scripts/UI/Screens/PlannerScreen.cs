@@ -30,6 +30,7 @@ namespace AiOn.UI
 
         PlannerLogic _p;
         RectTransform _tiles, _detail;
+        ScrollRect _scroll;
         readonly List<(Image bg, Outline line, Text text)> _cards = new();
         int _shownDetail = -2; bool _shownConfirming;
         int _confirmFocus; // 0: 이 일을 한다, 1: 다시 고르기
@@ -96,6 +97,7 @@ namespace AiOn.UI
             var gridBox = UiKit.Rect("Grid", board);
             UiKit.At(gridBox, 40, y, gridW + 12, bodyH);
             var content = UiKit.ScrollList("Cards", gridBox, Gap);
+            _scroll = content.parent.GetComponent<ScrollRect>();
             var view = content.parent.GetComponent<Image>();
             view.color = new Color(0, 0, 0, 0.0f);
             Hover.On(view.gameObject, null, () => { _p.Leave(); Render(); });
@@ -274,8 +276,24 @@ namespace AiOn.UI
             // Tab / Shift+Tab walk the cards as browser focus does (the 닫기 button is not a stop here: mouse or Esc).
             int step = kb.rightArrowKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame || (kb.tabKey.wasPressedThisFrame && !shift) ? 1
                 : kb.leftArrowKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame || (kb.tabKey.wasPressedThisFrame && shift) ? -1 : 0;
-            if (step != 0) { _p.Step(step); Render(); }
+            if (step != 0) { _p.Step(step); KeepVisible(_p.Focus); Render(); }
             else if (enter && _p.Focus >= 0) Choose(_p.Focus);
+        }
+
+        /// <summary>
+        /// More than three rows of cards (scenario packs add rows after the eight built-in actions) scroll in the list: the
+        /// keyboard focus scrolls its card into view. Three rows or fewer never move, so the usual board looks as it did.
+        /// </summary>
+        void KeepVisible(int i)
+        {
+            if (_scroll == null || i < 0 || _cards.Count <= 9) return;
+            var content = _scroll.content;
+            var view = _scroll.viewport != null ? _scroll.viewport : (RectTransform)_scroll.transform;
+            float top = 6 + (i / 3) * (CardH + Gap), bottom = top + CardH; // the list's top padding is 6
+            float y = content.anchoredPosition.y, h = view.rect.height;
+            if (top < y) y = top;
+            else if (bottom > y + h) y = bottom - h;
+            content.anchoredPosition = new Vector2(content.anchoredPosition.x, Mathf.Max(0, y));
         }
 
         /// <summary>Pointer enter/exit callbacks for a UI object (mouseenter / mouseleave of the original).</summary>
