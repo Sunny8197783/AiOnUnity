@@ -187,6 +187,7 @@ namespace AiOn.Story
         {
             // clicks and keys queued by this test must reach the game even if another window takes the focus meanwhile
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            Application.runInBackground = true; // frames keep coming when another window has the focus (the waits are in real time)
             Debug.Log("[smoke] handson: started");
             bool ok = true;
             string fail = null;

@@ -59,6 +59,7 @@ namespace AiOn.Story
         {
             // keys queued by this test must reach the game even if another window takes the focus meanwhile
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            Application.runInBackground = true; // frames keep coming when another window has the focus (the waits are in real time)
             Debug.Log("[smoke] extinguisher: started");
             bool ok = true;
             string fail = null;
@@ -138,11 +139,9 @@ namespace AiOn.Story
             _notes.Add($"after R: pin {held.Logic.PinProgress:0.00} out {held.Logic.PinOut}, gate {InputGate.Holds}, lmb {(Mouse.current != null && Mouse.current.leftButton.isPressed)}");
             if (!held.Logic.PinOut) Fail("holding R did not pull the pin");
             double before = held.Logic.Powder;
-            Press(Key.Space);
-            yield return new WaitForSecondsRealtime(1.6f);
+            yield return Tap(Key.Space, 1.6f, keep: true);
             Shot();
-            yield return new WaitForSecondsRealtime(0.6f);
-            Press();
+            yield return Tap(Key.Space, 0.6f);
             if (!(held.Logic.Powder < before)) Fail("holding Space did not spray");
             _notes.Add($"powder {before:0.0} -> {held.Logic.Powder:0.0}");
 
@@ -209,10 +208,13 @@ namespace AiOn.Story
             InputSystem.QueueStateEvent(kb, new KeyboardState(keys));
         }
 
-        static IEnumerator Tap(Key key, float seconds)
+        // The key is sent again every frame: while the window is not focused (another window took it during the run) the
+        // real keyboard's state updates can overwrite a single queued press, and "held" would drop out after a frame.
+        static IEnumerator Tap(Key key, float seconds, bool keep = false)
         {
-            Press(key);
-            yield return new WaitForSecondsRealtime(seconds);
+            float end = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < end) { Press(key); yield return null; }
+            if (keep) yield break; // still held: the caller goes on holding it
             Press();
             yield return null;
         }
