@@ -338,8 +338,46 @@ namespace AiOn.Game
         /// <summary>Every deed, in table order (the original DEEDS).</summary>
         public static IReadOnlyList<DeedDef> Table => Rows;
 
-        /// <summary>The deed's row (DEEDS[id]), or null.</summary>
-        public static DeedDef Get(string id) => id != null && ById.TryGetValue(id, out var d) ? d : null;
+        /// <summary>The deed's row (DEEDS[id]), or a scenario pack's deed (<see cref="Custom"/>), or null.</summary>
+        public static DeedDef Get(string id) =>
+            id == null ? null : ById.TryGetValue(id, out var d) ? d : s_customById.TryGetValue(id, out var c) ? c : null;
+
+        // ---------- scenario packs (Game/Packs): deeds a pack adds at runtime, kept apart from the original table ----------
+        // Table, NewIds and the golden runs read the original rows only; Get, Of, Axes, AllAxes, Weight, Remember and CueText
+        // also see these. Empty unless ScenarioPacks.Register ran (EditMode tests that never call it see the original game).
+
+        static readonly List<DeedDef> s_custom = new();
+        static readonly Dictionary<string, DeedDef> s_customById = new();
+
+        /// <summary>The deeds the registered scenario packs added, in registration order (empty without packs).</summary>
+        public static IReadOnlyList<DeedDef> Custom => s_custom;
+
+        /// <summary>Replaces the scenario packs' deeds. An id of the original table, or one given twice, is a developer error.</summary>
+        internal static void SetCustom(IEnumerable<DeedDef> defs)
+        {
+            var list = (defs ?? Enumerable.Empty<DeedDef>()).ToList();
+            var by = new Dictionary<string, DeedDef>();
+            foreach (var d in list)
+            {
+                if (d?.Id == null) throw new ArgumentException("a pack deed needs an id");
+                if (ById.ContainsKey(d.Id) || by.ContainsKey(d.Id)) throw new ArgumentException($"deed id taken: {d.Id}");
+                by.Add(d.Id, d);
+            }
+            s_custom.Clear(); s_customById.Clear();
+            for (int i = 0; i < list.Count; i++) { list[i].No = Rows.Length + i + 1; s_custom.Add(list[i]); s_customById.Add(list[i].Id, list[i]); }
+        }
+
+        /// <summary>A pack deed: written by Remember (src 'new'), matched by its own 'deed' event.</summary>
+        internal static DeedDef PackRow(string id, string ch, IReadOnlyDictionary<string, int> w, string cue, string[] facts, string @short, string line)
+        {
+            var weights = new Dictionary<string, int>();
+            if (w != null) foreach (var kv in w) weights[kv.Key] = kv.Value;
+            return new DeedDef
+            {
+                Id = id, Ch = ch, W = weights, Cue = string.IsNullOrEmpty(cue) ? null : cue, Facts = facts ?? Array.Empty<string>(),
+                Short = @short, Line = line, Src = "new", Match = (e, g) => e.Type == "deed" && JsSem.Is(Det(e)["id"], id),
+            };
+        }
 
         /// <summary>Ids of the new-choice deeds (the original NEW_DEEDS): the story writes each with Remember().</summary>
         public static readonly IReadOnlyList<string> NewIds = Rows.Where(d => d.Src == "new").Select(d => d.Id).ToArray();
@@ -362,7 +400,7 @@ namespace AiOn.Game
         public static List<Deed> Of(GameState g)
         {
             var found = new List<Deed>();
-            foreach (var def in Rows)
+            foreach (var def in s_custom.Count == 0 ? Rows : Rows.Concat(s_custom))
             {
                 var ms = g.Events.Where(e => def.Match(e, g)).ToList();
                 int k = Min.TryGetValue(def.Id, out var min) ? min : 1;
@@ -402,7 +440,7 @@ namespace AiOn.Game
             foreach (var d in ds)
             {
                 if (d.Id == "violence") { a["harm"] += d.N + 2 * (d.Ko ?? 0); continue; } // +1 a hit, +3 a knock-out
-                foreach (var (k, v) in ById[d.Id].W) a[k] += v;
+                foreach (var (k, v) in Get(d.Id).W) a[k] += v;
             }
             foreach (var p in Promises(g, final, ds)) if (p.State == "broken") a[p.Who] -= 1;
             return a;

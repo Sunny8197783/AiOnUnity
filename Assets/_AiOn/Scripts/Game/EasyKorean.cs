@@ -132,6 +132,18 @@ namespace AiOn.Game
         // fact text -> plain (Facts.Plain), filled from the merged facts the game runs on
         static readonly Dictionary<string, string> s_facts = new();
 
+        // scenario pack line -> plain (each pack's own "plain" map, Game/Packs); empty without packs
+        static readonly Dictionary<string, string> s_packs = new();
+
+        /// <summary>Lets <see cref="Plain"/> find the registered scenario packs' plain wordings (ScenarioPacks.Register / Reset).</summary>
+        public static void UsePackPlain(IEnumerable<KeyValuePair<string, string>> plain)
+        {
+            s_packs.Clear();
+            if (plain == null) return;
+            foreach (var kv in plain)
+                if (!string.IsNullOrEmpty(kv.Key) && !string.IsNullOrEmpty(kv.Value) && !Map.ContainsKey(kv.Key)) s_packs[kv.Key] = kv.Value;
+        }
+
         /// <summary>Lets <see cref="Plain"/> find the facts' plain wordings by their text (GameSession calls it).</summary>
         public static void UseFacts(Facts facts)
         {
@@ -157,7 +169,7 @@ namespace AiOn.Game
         public static string Plain(string text)
         {
             if (string.IsNullOrEmpty(text)) return null;
-            if (Map.TryGetValue(text, out var p) || s_facts.TryGetValue(text, out p)) return p;
+            if (Map.TryGetValue(text, out var p) || s_facts.TryGetValue(text, out p) || s_packs.TryGetValue(text, out p)) return p;
             if (text.IndexOf('\n') >= 0)
             {
                 var parts = text.Split('\n');

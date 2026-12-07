@@ -271,7 +271,9 @@ namespace AiOn.Story.Epilogue
                 }
             p.Callbacks = CallbacksFor(path, p.Ending, has);
             if (path == "missed") p.Waited = WaitedBy(has, axes);
-            p.Card = p.World && WorldCards.TryGetValue(p.Ending, out var wc) ? wc
+            // a scenario pack's ending has no built-in card: its own epilogue.card (Game/Packs); its world beat falls back to none
+            p.Card = def?.PackId != null && def.Card != null && def.Card.Length == 2 ? def.Card
+                : p.World && WorldCards.TryGetValue(p.Ending, out var wc) ? wc
                 : path == "bus" && p.Letters.Count == 0 && axes != null ? BusNoLetters
                 : path == "missed" && !WaitedWith(has, axes) ? MissedAlone
                 : PathCards[path];
