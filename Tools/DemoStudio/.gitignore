@@ -1,0 +1,7 @@
+# runtime data
+data/runs/
+data/runs.json
+data/*.tmp
+data/*.lock
+media/
+work/

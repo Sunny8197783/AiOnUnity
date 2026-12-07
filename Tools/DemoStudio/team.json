@@ -1,0 +1,68 @@
+{
+  "user": { "id": "user", "name": "감독님", "role": "프로젝트 오너 · 최종 결정", "color": "#f5c451", "initials": "나" },
+  "experts": [
+    {
+      "id": "director",
+      "agent": "demo-director",
+      "name": "서진",
+      "role": "총괄 연출",
+      "color": "#ff7a59",
+      "initials": "연",
+      "summary": "영상의 한 줄 메시지와 구성을 정하고, 팀 일을 나누고, 결정을 정리합니다."
+    },
+    {
+      "id": "judge",
+      "agent": "demo-judge",
+      "name": "도윤",
+      "role": "심사 전략가",
+      "color": "#7c8cff",
+      "initials": "심",
+      "summary": "심사 기준표로 모든 안을 채점하고, 심사위원 눈으로 첫 3초와 마지막 장면을 검증합니다."
+    },
+    {
+      "id": "writer",
+      "agent": "demo-writer",
+      "name": "하린",
+      "role": "스크립트 · 카피",
+      "color": "#3ccf91",
+      "initials": "글",
+      "summary": "훅, 자막, 타이틀 문구, 내레이션을 씁니다. 짧고 정확하고 사실인 문장만 씁니다."
+    },
+    {
+      "id": "capture",
+      "agent": "demo-capture",
+      "name": "태오",
+      "role": "촬영 감독",
+      "color": "#34b6e4",
+      "initials": "촬",
+      "summary": "어떤 장면을 어떤 구도와 조작으로 찍을지 정하고, Unity Recorder나 빌드 화면 녹화로 원본 클립을 만듭니다."
+    },
+    {
+      "id": "editor",
+      "agent": "demo-editor",
+      "name": "민재",
+      "role": "편집 감독",
+      "color": "#e45dbf",
+      "initials": "편",
+      "summary": "컷 순서와 길이, 리듬을 설계하고 ffmpeg로 실제 편집본을 렌더합니다."
+    },
+    {
+      "id": "motion",
+      "agent": "demo-motion",
+      "name": "유나",
+      "role": "모션 그래픽",
+      "color": "#b58cff",
+      "initials": "모",
+      "summary": "타이틀, 자막 스타일, 기능 콜아웃, 엔드 카드를 디자인하고 만듭니다."
+    },
+    {
+      "id": "sound",
+      "agent": "demo-sound",
+      "name": "지호",
+      "role": "사운드 디자인",
+      "color": "#f0a030",
+      "initials": "소",
+      "summary": "음악, 효과음, 내레이션을 고르고 만들어 컷에 맞춰 믹스합니다."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "unity": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": [
+        "--offline",
+        "--from",
+        "mcpforunityserver==10.3.0",
+        "python",
+        "-c",
+        "import sys,main; sys.argv=['mcp-for-unity','--transport','stdio']; main.main()"
+      ],
+      "env": {
+        "PYTHONUTF8": "1"
+      }
+    }
+  }
+}

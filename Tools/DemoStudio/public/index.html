@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>시연영상 스튜디오</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/floor.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314b8a6'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='white'/%3E%3C/svg%3E">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5l11 6.5-11 6.5z"/></svg></div>
+        <div>
+          <div class="brand-title" id="projTitle">시연영상 스튜디오</div>
+          <div class="brand-sub" id="projSub"></div>
+        </div>
+      </div>
+      <nav class="phases" id="phases" aria-label="제작 단계"></nav>
+      <div class="top-right">
+        <div class="dday" id="dday" title="제출 마감까지"></div>
+        <button class="toggle" id="autoToggle" title="요청이 들어오면 전문가를 자동으로 깨웁니다"><span class="sw"></span><span id="autoLabel">자동 실행</span></button>
+        <button class="icon-btn" id="themeBtn" title="밝게/어둡게"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+        <button class="icon-btn" id="settingsBtn" title="설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+      </div>
+    </header>
+
+    <aside class="team" aria-label="제작팀">
+      <div class="pane-head"><h2>제작팀</h2><span class="muted small" id="teamCount"></span></div>
+      <div id="teamList" class="team-list"></div>
+      <div class="team-foot">
+        <button class="btn primary block" id="kickoffBtn"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>킥오프 — 기획 맡기기</button>
+        <div class="muted tiny" id="costLine"></div>
+      </div>
+    </aside>
+
+    <main class="center">
+      <div class="tabs" role="tablist" id="tabs">
+        <button role="tab" data-tab="floor" class="on">작업실 <span class="count" id="cFloor"></span></button>
+        <button role="tab" data-tab="room">회의실 <span class="count" id="cRoom"></span></button>
+        <button role="tab" data-tab="board">스토리보드 <span class="count" id="cBoard"></span></button>
+        <button role="tab" data-tab="tasks">작업 <span class="count" id="cTasks"></span></button>
+        <button role="tab" data-tab="docs">문서 <span class="count" id="cDocs"></span></button>
+        <button role="tab" data-tab="media">미디어 <span class="count" id="cMedia"></span></button>
+        <button role="tab" data-tab="log">기록</button>
+      </div>
+      <section class="view floor" id="view-floor"></section>
+      <section class="view" id="view-room" hidden></section>
+      <section class="view" id="view-board" hidden></section>
+      <section class="view" id="view-tasks" hidden></section>
+      <section class="view" id="view-docs" hidden></section>
+      <section class="view" id="view-media" hidden></section>
+      <section class="view" id="view-log" hidden></section>
+    </main>
+
+    <aside class="desk" aria-label="내 책상">
+      <section class="card composer" id="composer">
+        <div class="seg" id="compMode">
+          <button data-mode="instruct" class="on">지시하기</button>
+          <button data-mode="ask">의견 묻기</button>
+        </div>
+        <div class="targets" id="compTargets"></div>
+        <input class="input" id="compTitle" placeholder="제목 (비워 두면 본문 앞부분)" data-draft>
+        <textarea class="input" id="compText" rows="4" placeholder="예) 첫 3초는 공습경보 대신 소화기 핀 뽑는 클로즈업으로 시작해 보세요." data-draft></textarea>
+        <div id="compOptsWrap" hidden>
+          <textarea class="input" id="compOpts" rows="3" placeholder="선택지 (한 줄에 하나, '이름: 설명')&#10;A안: 45초, 핵심 장면 3개&#10;B안: 60초, 핵심 장면 5개" data-draft></textarea>
+        </div>
+        <div class="comp-foot">
+          <span class="muted tiny" id="compHint"></span>
+          <button class="btn primary" id="compSend">보내기 <kbd>Ctrl</kbd><kbd>↵</kbd></button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3>내 답변이 필요해요</h3><span class="pill amber" id="needCount">0</span></div>
+        <div id="needList" class="mini-list"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3>결정 사항</h3><span class="muted small" id="decCount"></span></div>
+        <div id="decList" class="mini-list"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3>실행 현황</h3><button class="link small" id="queueClear">대기열 비우기</button></div>
+        <div id="runList" class="mini-list"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="drawer" id="drawer" hidden>
+    <div class="drawer-scrim" data-close></div>
+    <div class="drawer-panel" role="dialog" aria-modal="true" id="drawerPanel"></div>
+  </div>
+  <div class="modal" id="modal" hidden>
+    <div class="modal-scrim" data-close></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" id="modalPanel"></div>
+  </div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="conn" id="conn" hidden>서버와 연결이 끊겼습니다 · 다시 연결하는 중…</div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
