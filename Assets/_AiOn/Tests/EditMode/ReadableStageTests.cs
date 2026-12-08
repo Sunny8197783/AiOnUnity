@@ -225,7 +225,7 @@ namespace AiOn.Tests
             Assert.That(CardSkins.Of("record").Stamp, Is.True);
             Assert.That(CardSkins.Of("anatomy").FrameLead, Is.True);
             Assert.That(CardSkins.Of("decision").TitleSize, Is.EqualTo(42), "the decision keeps its large title");
-            Assert.That(CardSkins.Of("info").TitleSize, Is.EqualTo(34));
+            Assert.That(CardSkins.Of("info").TitleSize, Is.EqualTo(36), "a card's heading at the readability spec's screen-title size (36-44)");
             Assert.That(CardSkins.Of("unknown").Icon, Is.EqualTo(CardSkins.Of("info").Icon), "anything else reads as 알아 둘 것");
         }
 

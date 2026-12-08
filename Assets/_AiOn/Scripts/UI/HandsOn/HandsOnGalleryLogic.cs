@@ -36,7 +36,18 @@ namespace AiOn.UI.HandsOn
         public const string Empty = "지금은 다뤄 볼 물건이 없습니다.";
 
         /// <summary>The window and its grid area (canvas units).</summary>
-        public const float Width = 1720, Height = 920, GridX = 40, GridY = 160, GridW = 1640, GridH = 650, Gap = 24;
+        /// <remarks>
+        /// Grown for the readability pass (larger type in the tiles): the window is as tall as a 16:9 canvas allows at
+        /// scale 1, the grid keeps two rows of six benches medium tiles (Medium), and the footer has room for 64-unit buttons.
+        /// </remarks>
+        public const float Width = 1760, Height = 1000, GridX = 40, GridY = 176, GridW = 1680, GridH = 712, Gap = 24;
+        /// <summary>The header's and footer's margin to the window's edge (the grid's own left edge).</summary>
+        public const float Margin = 40;
+        /// <summary>
+        /// The picture never takes less than this share of a tile, even when the words under it need more room (글자 크기
+        /// 아주 크게): the words win over the picture down to here, so they are never squeezed or shrunk.
+        /// </summary>
+        public const float MinPictureShare = 0.24f;
         /// <summary>A tile is never wider or taller than this (one bench does not fill the whole window).</summary>
         public const float MaxTileW = 560, MaxTileH = 560;
         /// <summary>The window's margin to the canvas edge when it is scaled down to fit a 4:3 or 5:4 display.</summary>
@@ -93,6 +104,13 @@ namespace AiOn.UI.HandsOn
 
         /// <summary>The share of a tile's height the picture takes: the picture is what a judge looks at first.</summary>
         public static float PictureShare(float tileHeight) => Big(tileHeight) ? 0.62f : Medium(tileHeight) ? 0.58f : 0.5f;
+
+        /// <summary>
+        /// The picture's height in a tile whose words (name, line, foot and their padding) need wordsHeight: its share
+        /// when the words fit under it, less when they do not, never under MinPictureShare (pure; tested).
+        /// </summary>
+        public static float PictureHeight(float tileHeight, float wordsHeight) =>
+            (float)Math.Round(Math.Max(tileHeight * MinPictureShare, Math.Min(tileHeight * PictureShare(tileHeight), tileHeight - wordsHeight)));
 
         /// <summary>
         /// The cursor after an arrow (dx left/right, dy up/down) in a grid of count tiles: left and right run through the

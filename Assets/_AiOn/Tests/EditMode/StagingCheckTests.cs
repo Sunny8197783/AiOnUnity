@@ -127,6 +127,17 @@ namespace AiOn.Tests
         }
 
         [Test]
+        public void TheLine_ReadsAtTheReadingSize_And_WrapsAtAbout30To42Hangul()
+        {
+            Assert.That(UnityStageFx.LineTextSize, Is.InRange(24, 26), "a talk line is primary reading text");
+            Assert.That(UnityStageFx.LineSpeakerSize, Is.InRange(AiOn.UI.Readability.Floor, UnityStageFx.LineTextSize - 1), "the name under the words");
+            Assert.That(UnityStageFx.LinePad, Is.InRange(AiOn.UI.Readability.PadMin, AiOn.UI.Readability.PadMax));
+            float inner = UnityStageFx.LineWidth - 2 * UnityStageFx.LinePad;
+            Assert.That(inner, Is.InRange(AiOn.UI.Readability.LineWidth(UnityStageFx.LineTextSize, AiOn.UI.Readability.LineCharsMin),
+                                          AiOn.UI.Readability.LineWidth(UnityStageFx.LineTextSize, AiOn.UI.Readability.LineCharsMax)));
+        }
+
+        [Test]
         public void TheLine_IsReadAloudAsSpeakerThenText_WithoutTags()
         {
             Assert.That(UnityStageFx.LineSpeech("오서연", "잠깐만요."), Is.EqualTo("오서연. 잠깐만요."));

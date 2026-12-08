@@ -59,6 +59,7 @@ namespace AiOn.Story
         {
             // keys queued by this test must reach the game even if another window takes the focus meanwhile
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            SmokeKit.TakeFocus();
             Application.runInBackground = true; // frames keep coming when another window has the focus (the waits are in real time)
             Debug.Log("[smoke] extinguisher: started");
             bool ok = true;
@@ -134,6 +135,7 @@ namespace AiOn.Story
             if (fire != null) GoTo(player, fire, 2.6f);
             yield return new WaitForSecondsRealtime(1f);
             yield return Tap(Key.T, 0.2f);
+            SmokeKit.TakeFocus(); // just before the keys that must be held
             _notes.Add($"before R: gate {InputGate.Holds}, timeScale {Time.timeScale:0.##}, focus {Application.isFocused}, cursor {Cursor.lockState}");
             yield return Tap(Key.R, 2.5f);
             _notes.Add($"after R: pin {held.Logic.PinProgress:0.00} out {held.Logic.PinOut}, gate {InputGate.Holds}, lmb {(Mouse.current != null && Mouse.current.leftButton.isPressed)}");

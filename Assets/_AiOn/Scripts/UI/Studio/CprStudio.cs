@@ -17,6 +17,11 @@
 // along his chest for 호흡 확인, onto the hands for the presses and sinks a little with each one, and cranes up when
 // the paramedics take over (a torch sweeping in); a shallow focus keeps the chest sharp. Reduce motion: cuts and a
 // still camera. Without the model the old boxes stand in.
+//
+// Final update: no more black void round them. The set is the shelter itself (ShelterSet: the level's green epoxy
+// parking floor with its joints and tyre marks, his straw mat, the next families' mats and things, the painted wall and
+// column, the exit guide light, a 대피소 board, three people watching from the edges), lit by a ceiling pool over the
+// back rows under the set's raised ambient, and left soft behind him by the lens.
 using AiOn.Game;
 using AiOn.Game.HandsOn;
 using AiOn.UI.HandsOn;
@@ -67,9 +72,16 @@ namespace AiOn.UI.Studio
         public static float WideFov = 40f;
         /// <summary>The top hand's fingers curl down over the lower hand (degrees at each finger joint).</summary>
         public static float TopCurl = 28f;
+        /// <summary>The lens's f-stop for the wide, pressing and handover framings: the patient and the hands sharp, the
+        /// shelter's back rows and the people watching soft.</summary>
+        public const float Aperture = 5.6f;
+        /// <summary>The f-stop for the close framings (반응 확인, 호흡 확인, the AED): deeper, so the near unit and its
+        /// buttons stay as sharp as the chest beyond.</summary>
+        public const float CloseAperture = 8f;
 
         MiniStudio _s;
         StudioCam _cam;
+        ShelterSet _set;
         bool _reduce;
         Animator _patient;
         Rescuer _me, _neighbour, _volunteer, _shown;
@@ -102,22 +114,30 @@ namespace AiOn.UI.Studio
         Vector2 _shake;
 
         public MiniStudio Studio => _s;
+        /// <summary>The shelter round him (null until built).</summary>
+        public ShelterSet Shelter => _set;
         /// <summary>The patient and 정민 are there (else the screen draws the flat picture).</summary>
         public bool Ready => _patient && _me != null;
         /// <summary>True while the camera eases between framings (the screen holds its chest overlay until it lands).</summary>
         public bool CamMoving => _cam && _cam.Moving;
 
-        /// <summary>The set for <paramref name="owner"/>, rendering <paramref name="pixels"/>; null when the people prefabs are missing.</summary>
-        public static CprStudio Create(Component owner, Vector2Int pixels, bool reduceMotion)
+        /// <summary>
+        /// The set for <paramref name="owner"/>, rendering <paramref name="pixels"/>; null when the people prefabs are missing.
+        /// <paramref name="lowVision"/> (the 저시력 profile): the shelter round him steps back so he stands out more.
+        /// </summary>
+        public static CprStudio Create(Component owner, Vector2Int pixels, bool reduceMotion, bool lowVision = false)
         {
-            var s = MiniStudio.Create("Cpr", owner, pixels, new Color(0.035f, 0.04f, 0.045f));
+            var s = MiniStudio.Create("Cpr", owner, pixels, ShelterSet.Background);
             var me = s.gameObject.AddComponent<CprStudio>();
             me._s = s;
             me._reduce = reduceMotion;
             me._cam = StudioCam.On(s, reduceMotion);
             me._cam.SwayMetres = 0.005f; me._cam.SwayDegrees = 0.2f; me._cam.SwayRate = 0.3f;
-            s.Ambient(new Color(0.055f, 0.066f, 0.07f), new Color(0.035f, 0.045f, 0.05f)); // the shelter's (measured in the level)
+            // the shelter's ambient, raised from the level's measured 0.055 (which left the floor and the surroundings
+            // black in this small picture): the lights still model him, the floor round him reads
+            s.Ambient(ShelterSet.AmbientAll, ShelterSet.AmbientAbove);
             me.Build();
+            if (me.Ready && lowVision && me._set != null) me._set.LowVision(true);
             if (!me.Ready) { Destroy(s.gameObject); return null; }
             s.Live = true; // the presses move every frame
             return me;
@@ -125,16 +145,6 @@ namespace AiOn.UI.Studio
 
         void Build()
         {
-            // the shelter floor and the grandfather's mat (돗자리)
-            var floor = _s.Lit(new Color(0.55f, 0.56f, 0.56f), 0.18f, 0, StudioTextures.Concrete, new Vector2(9, 9), StudioTextures.ConcreteNormal, 0.6f);
-            _s.Part(PrimitiveType.Quad, "Floor", null, Vector3.zero, new Vector3(90, 0, 0), new Vector3(24, 24, 1), floor);
-            var mat = _s.Lit(new Color(0.86f, 0.8f, 0.62f), 0.22f, 0, StudioTextures.StrawMat, new Vector2(3, 6), StudioTextures.StrawMatNormal, 0.9f);
-            _s.Part(PrimitiveType.Cube, "Mat", null, new Vector3(-0.15f, 0.004f, 0.05f), new Vector3(0, 90, 0), new Vector3(1.05f, 0.008f, 2.1f), mat);
-            var blanket = _s.Lit(new Color(0.2f, 0.27f, 0.36f), 0.12f, 0, StudioTextures.Fabric, new Vector2(2, 2), StudioTextures.FabricNormal, 0.7f);
-            _s.Part(PrimitiveType.Cube, "Blanket", null, new Vector3(-1.45f, 0.03f, -0.45f), new Vector3(0, 8, 0), new Vector3(0.42f, 0.06f, 0.34f), blanket); // a folded blanket by the mat
-            var bag = _s.Lit(new Color(0.16f, 0.17f, 0.15f), 0.2f, 0, StudioTextures.Fabric, Vector2.one, StudioTextures.FabricNormal, 1f);
-            _s.Part(PrimitiveType.Cube, "Bag", null, new Vector3(0.95f, 0.11f, 0.78f), new Vector3(0, -14, 0), new Vector3(0.34f, 0.22f, 0.2f), bag);
-
             // the grandfather on his back: spine along x, head toward -x, his right side toward the rescuer (-z)
             _patient = _s.Puppet(Patient, new Vector3(0.82f, 0, 0), 90f);
             if (!_patient) return;
@@ -170,7 +180,9 @@ namespace AiOn.UI.Studio
             _shown = null;
 
             BuildAed(notch, toFeet);
-            BuildShelter();
+            // the shelter round him (ShelterSet: the epoxy floor, his straw mat, the next rows, the wall, the column, the
+            // signs, the people watching, the ceiling's pool of light)
+            _set = ShelterSet.Build(_s, _chestLocal);
 
             // light: a cool overhead fluorescent a little toward us, a warm fill low from his head end, a rim behind the rescuer
             _s.Spot("Key", new Vector3(_chestLocal.x - 0.3f, 2.7f, 0.9f), _chestLocal + new Vector3(0, 0.3f, -0.2f), new Color(0.95f, 0.97f, 1f), 10f, 6f, 64f, true);
@@ -179,8 +191,8 @@ namespace AiOn.UI.Studio
             _s.Spot("Rim", new Vector3(_chestLocal.x + 0.5f, 1.7f, -1.6f), _chestLocal + new Vector3(0, 0.6f, 0), new Color(0.75f, 0.85f, 1f), 4f, 5f, 55f, false);
             // the paramedics' torch: dark until they arrive, then it sweeps in from beyond his feet
             _torch = _s.Spot("Torch", new Vector3(_chestLocal.x + 2.6f, 1.6f, 1.2f), _chestLocal, new Color(0.92f, 0.96f, 1f), 0f, 7f, 28f, false);
-            // a shallow focus on the chest: the shelter behind and the near mat edge fall soft
-            StudioLens.Focus(_s, Vector3.Distance(_chestLocal + WideEye, _chestLocal + WideLook), 7f, 42f);
+            // a shallow focus on the chest: the shelter behind (the next rows, the people watching) and the near mat edge fall soft
+            StudioLens.Focus(_s, Vector3.Distance(_chestLocal + WideEye, _chestLocal + WideLook), Aperture, 42f);
 
             _cam.Cut(_chestLocal + WideEye, _chestLocal + WideLook, WideFov);
         }
@@ -200,8 +212,8 @@ namespace AiOn.UI.Studio
         {
             switch (p)
             {
-                case CprPhase.Check: Go(_headLocal + CheckEye, _headLocal + CheckLook, CheckFov, 1.3f); break;
-                case CprPhase.Breath: Go(_chestLocal + BreathEye, _chestLocal + BreathLook, BreathFov, 1.3f); break;
+                case CprPhase.Check: Go(_headLocal + CheckEye, _headLocal + CheckLook, CheckFov, 1.3f, CloseAperture); break;
+                case CprPhase.Breath: Go(_chestLocal + BreathEye, _chestLocal + BreathLook, BreathFov, 1.3f, CloseAperture); break;
                 default: Frame(false); break;
             }
         }
@@ -213,10 +225,10 @@ namespace AiOn.UI.Studio
         public static Vector3 BreathEye = new(0.12f, 0.3f, 1.0f), BreathLook = new(-0.06f, 0.04f, -0.12f);
         public static float BreathFov = 34f;
 
-        void Go(Vector3 eye, Vector3 at, float fov, float seconds)
+        void Go(Vector3 eye, Vector3 at, float fov, float seconds, float aperture = Aperture)
         {
             _cam.Go(eye, at, fov, seconds);
-            StudioLens.FocusOn(_s, Vector3.Distance(eye, at));
+            StudioLens.Focus(_s, Vector3.Distance(eye, at), aperture, 42f); // the f-stop per framing: close ones deeper
         }
 
         /// <summary>
@@ -229,28 +241,6 @@ namespace AiOn.UI.Studio
             _handoverAt = Time.unscaledTime;
             Go(_chestLocal + new Vector3(0.9f, 2.1f, 1.7f), _chestLocal + new Vector3(-0.15f, 0f, -0.1f), 44f, 3.2f);
             if (_reduce && _torch) { _torch.intensity = 6f; _torch.transform.localPosition = new Vector3(_chestLocal.x + 1.6f, 1.7f, 0.6f); }
-        }
-
-        /// <summary>The dim shelter behind the rescuer: a concrete wall and pillar, a strip light, the next family's mat.</summary>
-        void BuildShelter()
-        {
-            var wall = _s.Lit(new Color(0.5f, 0.52f, 0.5f), 0.12f, 0, StudioTextures.Concrete, new Vector2(4, 1.5f), StudioTextures.ConcreteNormal, 0.5f);
-            _s.Part(PrimitiveType.Cube, "Wall", null, new Vector3(_chestLocal.x, 1.5f, -2.9f), Vector3.zero, new Vector3(9f, 3f, 0.1f), wall);
-            var paint = _s.Lit(new Color(0.24f, 0.4f, 0.34f), 0.25f);
-            _s.Part(PrimitiveType.Cube, "WallBand", null, new Vector3(_chestLocal.x, 0.5f, -2.84f), Vector3.zero, new Vector3(9f, 1f, 0.02f), paint); // the painted dado
-            _s.Part(PrimitiveType.Cube, "Pillar", null, new Vector3(_chestLocal.x + 1.5f, 1.5f, -2.3f), Vector3.zero, new Vector3(0.6f, 3f, 0.6f), wall);
-            _s.Part(PrimitiveType.Cube, "PillarBand", null, new Vector3(_chestLocal.x + 1.5f, 0.5f, -2.3f), Vector3.zero, new Vector3(0.62f, 1f, 0.62f), paint);
-            _s.Part(PrimitiveType.Cube, "Exit", null, new Vector3(_chestLocal.x - 1.2f, 2.2f, -2.84f), Vector3.zero, new Vector3(0.4f, 0.16f, 0.02f), _s.Glow(new Color(0.2f, 0.95f, 0.45f), 1.4f), false);
-            _s.Part(PrimitiveType.Cube, "Strip", null, new Vector3(_chestLocal.x + 0.2f, 2.75f, -2.8f), Vector3.zero, new Vector3(1.2f, 0.05f, 0.05f), _s.Glow(new Color(0.85f, 0.92f, 1f), 1.2f), false);
-            var foil = _s.Lit(new Color(0.42f, 0.44f, 0.47f), 0.35f, 0.5f, StudioTextures.Fabric, new Vector2(4, 4), StudioTextures.FabricNormal, 1.4f);
-            _s.Part(PrimitiveType.Cube, "NextMat", null, new Vector3(_chestLocal.x + 0.3f, 0.004f, -1.75f), new Vector3(0, 92, 0), new Vector3(0.95f, 0.008f, 1.9f), foil);
-            var roll = _s.Lit(new Color(0.3f, 0.16f, 0.18f), 0.2f, 0, StudioTextures.Fabric, new Vector2(2, 1), StudioTextures.FabricNormal, 1f);
-            _s.Part(PrimitiveType.Capsule, "SleepingBag", null, new Vector3(_chestLocal.x - 0.45f, 0.13f, -1.85f), new Vector3(0, 0, 90), new Vector3(0.26f, 0.32f, 0.26f), roll);
-            var slipper = _s.Lit(new Color(0.22f, 0.3f, 0.38f), 0.3f);
-            _s.Part(PrimitiveType.Cube, "SlipperL", null, new Vector3(_chestLocal.x + 1.2f, 0.015f, -1.05f), new Vector3(0, 12, 0), new Vector3(0.1f, 0.03f, 0.26f), slipper);
-            _s.Part(PrimitiveType.Cube, "SlipperR", null, new Vector3(_chestLocal.x + 1.33f, 0.015f, -1.02f), new Vector3(0, 4, 0), new Vector3(0.1f, 0.03f, 0.26f), slipper);
-            var bottle = _s.Clear(new Color(0.75f, 0.85f, 0.95f, 0.45f), 0.9f);
-            _s.Part(PrimitiveType.Cylinder, "Bottle", null, new Vector3(_chestLocal.x - 0.9f, 0.1f, -1.4f), Vector3.zero, new Vector3(0.07f, 0.1f, 0.07f), bottle, false);
         }
 
         /// <summary>
@@ -655,7 +645,7 @@ namespace AiOn.UI.Studio
             float r = Mathf.Max(Vector3.Distance(centre, unit), Mathf.Max(Vector3.Distance(centre, _padPoseA.Pos), Vector3.Distance(centre, _padPoseB.Pos))) + AedMargin;
             float dist = r / Mathf.Tan(AedFov * 0.5f * Mathf.Deg2Rad);
             var dir = (_chestFrame.Across * AedFrom.x + Vector3.up * AedFrom.y + _chestFrame.Down * AedFrom.z).normalized;
-            Go(centre + dir * dist, centre, AedFov, cut || _reduce ? 0f : 1.0f);
+            Go(centre + dir * dist, centre, AedFov, cut || _reduce ? 0f : 1.0f, CloseAperture);
         }
 
         void AnimateTorch()

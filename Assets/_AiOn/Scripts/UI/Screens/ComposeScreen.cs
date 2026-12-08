@@ -23,7 +23,7 @@ namespace AiOn.UI
     /// </summary>
     public class ComposeScreen : UiScreen
     {
-        const float W = 1240, Pad = 48, LegendW = 170;
+        const float W = 1400, Pad = 48, LegendW = 184;
 
         static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out var c) ? c : Color.magenta;
 
@@ -62,68 +62,83 @@ namespace AiOn.UI
         protected override void Build()
         {
             AiOn.UI.Polish.PressFeelAuto.On(Window); // tactile buttons (competition polish, minigames-b)
+            // Readability pass: every block is placed by its measured height (wrapping and 글자 크기 push down, never overlap)
             float y = 40, inner = W - Pad * 2;
-            var eyebrow = UiKit.Label("Eyebrow", Window, $"<b>{_s.Eyebrow}</b>", 20, UiKit.Teal);
-            UiKit.At(eyebrow.rectTransform, Pad, y, inner, 28); y += 32;
-            UiKit.At(UiKit.Label("Title", Window, "무엇을 남길까요?", 38, UiKit.Ink, style: FontStyle.Bold).rectTransform, Pad, y, inner, 54); y += 62;
-            var lead = UiKit.Label("Lead", Window, "정민은 대피소에 들어왔습니다. 서연에게 보낼 문자를 고르거나 직접 고쳐 쓰세요.", 22, UiKit.Ink);
-            UiKit.At(lead.rectTransform, Pad, y, inner, 32);
-            y += Mathf.Max(32, lead.preferredHeight) + 14;
+            float Place(Text t, float x, float width, float gapAfter)
+            {
+                UiKit.At(t.rectTransform, x, y, width, 30);
+                float h = Ph(t);
+                t.rectTransform.sizeDelta = new Vector2(width, h);
+                y += h + gapAfter;
+                return h;
+            }
+            Place(UiKit.LabelPx("Eyebrow", Window, $"<b>{_s.Eyebrow}</b>", Readability.Small, UiKit.Teal), Pad, inner, 6);
+            Place(UiKit.LabelPx("Title", Window, "무엇을 남길까요?", Readability.Title, UiKit.Ink, style: FontStyle.Bold), Pad, inner, 12);
+            Place(UiKit.LabelPx("Lead", Window, "정민은 대피소에 들어왔습니다. 서연에게 보낼 문자를 고르거나 직접 고쳐 쓰세요.", Readability.Button, UiKit.Ink), Pad, inner, 18);
             if (_s.Quote != null)
             {
                 var q = UiKit.Box("Quote", Window, new Color(1, 1, 1, 0.05f)).rectTransform;
+                var qt = UiKit.LabelPx("Text", q, _s.Quote, Readability.Body, Hex("#d9e0e2"), TextAnchor.MiddleLeft);
                 UiKit.At(q, Pad, y, inner, 50);
-                UiKit.At(UiKit.Box("Bar", q, UiKit.Amber).rectTransform, 0, 0, 4, 50);
-                UiKit.Fill(UiKit.Label("Text", q, _s.Quote, 21, Hex("#d9e0e2"), TextAnchor.MiddleLeft).rectTransform, 18, 0);
-                y += 64;
+                UiKit.At(qt.rectTransform, 22, 0, inner - 44, 30);
+                float qh = Ph(qt) + 24;
+                q.sizeDelta = new Vector2(inner, qh);
+                UiKit.At(qt.rectTransform, 22, 12, inner - 44, qh - 24);
+                UiKit.At(UiKit.Box("Bar", q, UiKit.Amber).rectTransform, 0, 0, 4, qh);
+                y += qh + 18;
             }
 
             // Chip rows: legend on the left, pills flowing to the right.
+            float pillH = Mathf.Max(50, Readability.BoxHeight(AiOn.Settings.SettingsMath.Scaled(22, TextScaler.Scale), 1) + 18), pillGap = 10;
             for (int r = 0; r < _s.Rows.Count; r++)
             {
                 var row = _s.Rows[r];
-                UiKit.At(UiKit.Label("Legend", Window, $"<b>{row.Legend}</b>", 20, UiKit.Dim).rectTransform, Pad, y + 12, LegendW, 30);
+                var legend = UiKit.LabelPx("Legend", Window, $"<b>{row.Legend}</b>", Readability.Small, UiKit.Dim, TextAnchor.MiddleLeft);
+                UiKit.At(legend.rectTransform, Pad, y, LegendW - 12, pillH);
                 float x = Pad + LegendW, rowY = y, maxX = W - Pad;
                 var pills = new List<(Button, Text, Outline)>();
                 for (int o = 0; o < row.Options.Count; o++)
                 {
                     var opt = row.Options[o];
-                    var b = UiKit.Button($"Pill_{row.Name}_{o}", Window, opt.Label, 20, UiKit.Row, UiKit.Ink);
+                    var b = UiKit.ButtonPx($"Pill_{row.Name}_{o}", Window, opt.Label, 22, UiKit.Row, UiKit.Ink);
                     NoNav(b);
                     var label = b.GetComponentInChildren<Text>();
                     label.supportRichText = false;
                     label.horizontalOverflow = HorizontalWrapMode.Overflow;
-                    float pw = Mathf.Min(label.preferredWidth + 34 + 24, maxX - (Pad + LegendW));
-                    if (x + pw > maxX && x > Pad + LegendW) { x = Pad + LegendW; rowY += 58; }
-                    UiKit.At((RectTransform)b.transform, x, rowY, pw, 48);
+                    UiKit.Fill(label.rectTransform, 16, 4);
+                    // the mark Render puts in front (● / ✓) is about 1.3 em: room for it, and 16 px each side
+                    float pw = Mathf.Min(label.preferredWidth + label.fontSize * 1.4f + 36, maxX - (Pad + LegendW));
+                    if (x + pw > maxX && x > Pad + LegendW) { x = Pad + LegendW; rowY += pillH + pillGap; }
+                    UiKit.At((RectTransform)b.transform, x, rowY, pw, pillH);
                     x += pw + 10;
                     int ri = r, oi = o;
-                    b.onClick.AddListener(() => { ClickPill(ri, oi); EventSystem.current?.SetSelectedGameObject(null); });
+                    b.onClick.AddListener(() => { ClickPill(ri, oi); Deselect(); });
                     var ring = b.gameObject.AddComponent<Outline>();
                     ring.effectDistance = new Vector2(3, -3);
                     pills.Add((b, label, ring));
                 }
                 _pills.Add(pills);
-                y = rowY + 58 + 8;
+                y = rowY + pillH + 16;
             }
 
-            y += 6;
-            UiKit.At(UiKit.Label("NoteLabel", Window, $"<b>보낼 문장</b> <size=18><color=#9aa6ad>{_s.Help}</color></size>", 22, UiKit.Ink).rectTransform, Pad, y, inner, 32);
-            y += 40;
-            _input = TextBox(Window, Pad, y, inner, 132);
-            y += 132 + 22;
+            y += 8;
+            Place(UiKit.LabelPx("NoteLabel", Window, $"<b>보낼 문장</b>  <size={AiOn.Settings.SettingsMath.Scaled(Readability.Small, TextScaler.Scale)}><color=#9aa6ad>{_s.Help}</color></size>", Readability.Button, UiKit.Ink), Pad, inner, 10);
+            // room for the longest note (120 자) at this 글자 크기: four lines, plus the box's padding
+            float boxH = Mathf.Max(140, Readability.BoxHeight(AiOn.Settings.SettingsMath.Scaled(Readability.Button, TextScaler.Scale), 4) + 32);
+            _input = TextBox(Window, Pad, y, inner, boxH);
+            y += boxH + 24;
 
-            _send = UiKit.Button("Send", Window, _s.SendLabel, 24, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
-            UiKit.At((RectTransform)_send.transform, W - Pad - 260, y, 260, 60);
+            _send = UiKit.ButtonPx("Send", Window, _s.SendLabel, Readability.Button, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
+            UiKit.At((RectTransform)_send.transform, W - Pad - 300, y, 300, 62);
             NoNav(_send);
             _send.onClick.AddListener(Send);
             _sendRing = _send.gameObject.AddComponent<Outline>(); _sendRing.effectDistance = new Vector2(3, -3);
-            _reset = UiKit.Button("Reset", Window, "칩으로 다시 쓰기", 22, new Color(1, 1, 1, 0.08f), UiKit.Ink);
-            UiKit.At((RectTransform)_reset.transform, W - Pad - 260 - 16 - 240, y, 240, 60);
+            _reset = UiKit.ButtonPx("Reset", Window, "칩으로 다시 쓰기", Readability.Button, new Color(1, 1, 1, 0.08f), UiKit.Ink);
+            UiKit.At((RectTransform)_reset.transform, W - Pad - 300 - 16 - 300, y, 300, 62);
             NoNav(_reset);
-            _reset.onClick.AddListener(() => { _s.Reset(); Render(); EventSystem.current?.SetSelectedGameObject(null); });
+            _reset.onClick.AddListener(() => { _s.Reset(); Render(); Deselect(); });
             _resetRing = _reset.gameObject.AddComponent<Outline>(); _resetRing.effectDistance = new Vector2(3, -3);
-            y += 60 + 36;
+            y += 62 + 40;
 
             Window.sizeDelta = new Vector2(W, y);
             _focus = 0;
@@ -131,13 +146,17 @@ namespace AiOn.UI
             Render();
         }
 
+        static float Ph(Text t) => Mathf.Ceil(t.preferredHeight) + 2; // the text's wrapped height at its box width
+
+        static void Deselect() { if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null); }
+
         InputField TextBox(RectTransform parent, float x, float y, float w, float h)
         {
             var bg = UiKit.Box("NoteText", parent, new Color(0, 0, 0, 0.35f), raycast: true);
             UiKit.At(bg.rectTransform, x, y, w, h);
-            var text = UiKit.Label("Text", bg.transform, "", 22, UiKit.Ink);
+            var text = UiKit.LabelPx("Text", bg.transform, "", Readability.Button, UiKit.Ink);
             text.supportRichText = false;
-            UiKit.Fill(text.rectTransform, 16, 12);
+            UiKit.Fill(text.rectTransform, 20, 14);
             var field = bg.gameObject.AddComponent<InputField>();
             field.textComponent = text;
             field.targetGraphic = bg;
@@ -215,7 +234,7 @@ namespace AiOn.UI
             else if (f != FText && wasText && _input.isFocused)
             {
                 _input.DeactivateInputField();
-                EventSystem.current?.SetSelectedGameObject(null);
+                Deselect();
             }
             if (render) Render();
         }
@@ -290,10 +309,13 @@ namespace AiOn.UI
             var root = (RectTransform)canvas.transform;
             var panel = UiKit.Box("Note", root, new Color(0.05f, 0.08f, 0.09f, 0.94f)).rectTransform;
             panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(1, 0.5f);
-            var head = UiKit.Label("Head", panel, ComposeLogic.NoteHeader(hand), 18, UiKit.Dim);
-            UiKit.At(head.rectTransform, 24, 20, 512, 26);
+            const float bw = 592; // about 23 Hangul a line at 26 px
+            var head = UiKit.LabelPx("Head", panel, ComposeLogic.NoteHeader(hand), Readability.Small, UiKit.Dim);
+            UiKit.At(head.rectTransform, 28, 24, bw, 26);
+            float hh = Mathf.Ceil(head.preferredHeight) + 2;
+            head.rectTransform.sizeDelta = new Vector2(bw, hh);
             string text = hand["text"]?.ToString() ?? "";
-            var body = UiKit.Label("Body", panel, "", 26, UiKit.Ink);
+            var body = UiKit.LabelPx("Body", panel, "", 26, UiKit.Ink);
             if (mode == "marked")
             {
                 var sb = new System.Text.StringBuilder();
@@ -302,10 +324,11 @@ namespace AiOn.UI
                 body.text = sb.ToString();
             }
             else { body.supportRichText = false; body.text = text; }
-            UiKit.At(body.rectTransform, 24, 58, 512, 40);
-            float bh = Mathf.Max(40, body.preferredHeight);
-            body.rectTransform.sizeDelta = new Vector2(512, bh);
-            panel.sizeDelta = new Vector2(560, 58 + bh + 26);
+            float by = 24 + hh + 12;
+            UiKit.At(body.rectTransform, 28, by, bw, 40);
+            float bh = Mathf.Max(40, Mathf.Ceil(body.preferredHeight) + 2);
+            body.rectTransform.sizeDelta = new Vector2(bw, bh);
+            panel.sizeDelta = new Vector2(bw + 56, by + bh + 28);
             panel.anchoredPosition = new Vector2(-48, 0);
         }
 
@@ -359,35 +382,39 @@ namespace AiOn.UI
             box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0);
             const float w = 1100;
             float y = 24;
-            var cap = UiKit.Label("Text", box, text, 26, UiKit.Ink);
+            var cap = UiKit.LabelPx("Text", box, text, 26, UiKit.Ink);
             cap.supportRichText = false;
             UiKit.At(cap.rectTransform, 32, y, w - 64, 40);
-            float ch = Mathf.Max(36, cap.preferredHeight);
+            float ch = Mathf.Max(36, Mathf.Ceil(cap.preferredHeight) + 2);
             cap.rectTransform.sizeDelta = new Vector2(w - 64, ch);
             y += ch + 12;
             foreach (var (line, was) in ComposeLogic.PinLines(pin))
             {
-                var l = UiKit.Label(was ? "Was" : "Now", box, line, 22, was ? UiKit.Dim : UiKit.Amber);
+                var l = UiKit.LabelPx(was ? "Was" : "Now", box, line, Readability.Body, was ? UiKit.Dim : UiKit.Amber);
                 l.supportRichText = false;
                 UiKit.At(l.rectTransform, 32, y, w - 64, 30);
-                float lh = Mathf.Max(30, l.preferredHeight);
+                float lh = Mathf.Max(30, Mathf.Ceil(l.preferredHeight) + 2);
                 l.rectTransform.sizeDelta = new Vector2(w - 64, lh);
                 if (was)
                 {
                     // Crossed out: what the message said, which no longer holds for 서연.
                     l.horizontalOverflow = HorizontalWrapMode.Overflow;
                     var strike = UiKit.Box("Strike", l.transform, UiKit.Dim).rectTransform;
-                    UiKit.At(strike, 0, 15, Mathf.Min(w - 64, l.preferredWidth), 2);
+                    UiKit.At(strike, 0, Mathf.Round(l.fontSize * 0.62f), Mathf.Min(w - 64, l.preferredWidth), 2);
                 }
-                y += lh + 4;
+                y += lh + 6;
             }
             y += 10;
-            var btn = UiKit.Button("Next", box, ComposeLogic.CaptionButton(last), 24, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
+            var btn = UiKit.ButtonPx("Next", box, ComposeLogic.CaptionButton(last), Readability.Button, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
             var nav = btn.navigation; nav.mode = Navigation.Mode.None; btn.navigation = nav;
-            UiKit.At((RectTransform)btn.transform, w - 32 - 240, y, 240, 58);
             btn.onClick.AddListener(() => Done("next"));
-            UiKit.At(UiKit.Label("Hint", box, ComposeLogic.CaptionHint, 18, UiKit.Dim, TextAnchor.MiddleLeft).rectTransform, 32, y, 600, 58);
-            y += 58 + 24;
+            var hint = UiKit.LabelPx("Hint", box, ComposeLogic.CaptionHint, Readability.Small, UiKit.Dim, TextAnchor.MiddleLeft);
+            float hintW = w - 64 - 240 - 24;
+            UiKit.At(hint.rectTransform, 32, y, hintW, 58);
+            float rowH = Mathf.Max(58, Mathf.Ceil(hint.preferredHeight) + 4);
+            hint.rectTransform.sizeDelta = new Vector2(hintW, rowH);
+            UiKit.At((RectTransform)btn.transform, w - 32 - 240, y + (rowH - 58) / 2, 240, 58);
+            y += rowH + 24;
             box.sizeDelta = new Vector2(w, y);
             box.anchoredPosition = new Vector2(0, 48);
         }

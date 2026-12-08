@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AiOn.Settings;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -17,8 +18,10 @@ namespace AiOn.UI
         public static readonly Color Plate = Hex("#131A29");
         public static readonly Color PlateHi = Hex("#1B2436");
         public static readonly Color Rule = new(1, 1, 1, 0.08f);
-        public static readonly Color Ink = Hex("#E8EDF5");
-        public static readonly Color Muted = Hex("#94A3B8");
+        /// <summary>Body text on the navy screen (Readability.Ink #F1F5F9).</summary>
+        public static readonly Color Ink = Readability.Ink;
+        /// <summary>Muted text and quiet marks (Readability.InkMuted #B8C4D0; was #94A3B8, too dim for small text on navy).</summary>
+        public static readonly Color Muted = Readability.InkMuted;
         public static readonly Color Amber = Hex("#F59E0B");
         public static readonly Color Red = Hex("#EF4444");
         public static readonly Color Emerald = Hex("#10B981");
@@ -30,7 +33,61 @@ namespace AiOn.UI
         public static string Rgb(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
         public static Color Tint(Color c, float a) => new(c.r, c.g, c.b, a);
 
-        public const float HeaderH = 68, Inset = 14;
+        public const float Inset = 14;
+
+        /// <summary>
+        /// The header's height: the status line (Readability.Meta) over the title (Readability.Heading), with room for
+        /// the 글자 크기 setting (72 at 1, 100 at 1.5; it was a fixed 68 that the title overran at the larger sizes).
+        /// </summary>
+        public static float HeaderH => Mathf.Ceil(16 + 56 * Mathf.Max(1f, TextScaler.Scale));
+
+        // ---------------------------------------------------------------- readable layout (spec sizes at the current 글자 크기)
+
+        /// <summary>The px a UiKit.LabelPx of this exact size draws at now (글자 크기 included).</summary>
+        public static int Px(int exact) => SettingsMath.Scaled(Readability.AtLeastFloor(exact), TextScaler.Scale);
+
+        /// <summary>The height of <paramref name="lines"/> wrapped lines of a LabelPx of this size at the current 글자 크기.</summary>
+        public static float Room(int exact, int lines = 1) => Readability.BoxHeight(Px(exact), lines);
+
+        /// <summary>How many lines about <paramref name="chars"/> characters of this size take in a box this wide (estimate, Hangul 0.95 em).</summary>
+        public static int LinesFor(int chars, int exact, float width) => Mathf.Max(1, Mathf.CeilToInt(chars * Px(exact) * 0.95f / Mathf.Max(1f, width)));
+
+        /// <summary>A button wide enough for its label on one line at the current 글자 크기 (never under min).</summary>
+        public static float FitWidth(Button b, float min = 200, float pad = 52)
+        {
+            var t = b ? b.GetComponentInChildren<Text>() : null;
+            return t ? Mathf.Max(min, Mathf.Ceil(t.preferredWidth) + pad) : min;
+        }
+
+        /// <summary>A button tall enough for its one-line label at the current 글자 크기 (never under min).</summary>
+        public static float FitHeight(float min = 56) => Mathf.Max(min, Mathf.Ceil(Px(Readability.Button) * Readability.LineHeightEm) + 18);
+
+        /// <summary>A LayoutElement with these sizes (negative: not set).</summary>
+        public static LayoutElement Size(Component c, float minW = -1, float minH = -1, float prefW = -1, float prefH = -1, float flexW = -1, float flexH = -1)
+        {
+            if (!c.TryGetComponent(out LayoutElement le)) le = c.gameObject.AddComponent<LayoutElement>(); // not ??: Unity's fake null
+            le.minWidth = minW; le.minHeight = minH; le.preferredWidth = prefW; le.preferredHeight = prefH; le.flexibleWidth = flexW; le.flexibleHeight = flexH;
+            return le;
+        }
+
+        /// <summary>A vertical stack that sizes its children to their preferred heights and stretches them across.</summary>
+        public static VerticalLayoutGroup VStack(Component c, int padX, int padTop, int padBottom, float spacing)
+        {
+            var v = c.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset(padX, padX, padTop, padBottom); v.spacing = spacing;
+            v.childAlignment = TextAnchor.UpperLeft;
+            v.childControlWidth = true; v.childForceExpandWidth = true; v.childControlHeight = true; v.childForceExpandHeight = false;
+            return v;
+        }
+
+        /// <summary>A horizontal row that sizes its children to their preferred widths (flexible ones take the rest).</summary>
+        public static HorizontalLayoutGroup HStack(Component c, float spacing, TextAnchor align = TextAnchor.UpperLeft)
+        {
+            var h = c.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = spacing; h.childAlignment = align;
+            h.childControlWidth = true; h.childForceExpandWidth = false; h.childControlHeight = true; h.childForceExpandHeight = false;
+            return h;
+        }
 
         /// <summary>
         /// Turns a UiScreen window into the device: bezel, screen, a header (status dot, device name, title, signal and
@@ -43,24 +100,29 @@ namespace AiOn.UI
             var screen = UiKit.Box("Screen", window, Bg);
             HudTheme.Round(screen);
             UiKit.Fill(screen.rectTransform, Inset, Inset);
-            float w = window.sizeDelta.x - Inset * 2, h = window.sizeDelta.y - Inset * 2;
+            float w = window.sizeDelta.x - Inset * 2, h = window.sizeDelta.y - Inset * 2, headH = HeaderH, mid = headH / 2;
 
-            var head = UiKit.Rect("Header", screen.transform); UiKit.At(head, 0, 0, w, HeaderH);
-            var dot = UiKit.Box("Dot", head, statusColor); dot.sprite = HudDraw.DiscSprite; UiKit.At(dot.rectTransform, 28, 29, 10, 10);
-            UiKit.At(UiKit.Label("Status", head, status, 16, statusColor, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, 48, 8, 420, 22);
-            UiKit.At(UiKit.Label("Title", head, title, 28, Ink, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, 48, 28, 900, 36);
+            // status (meta) over the title (heading), both on one left edge; the device marks sit on the right
+            float statusH = Room(Readability.Meta), titleH = Room(Readability.Heading);
+            float y0 = Mathf.Max(6, (headH - statusH - titleH) / 2);
+            var head = UiKit.Rect("Header", screen.transform); UiKit.At(head, 0, 0, w, headH);
+            var dot = UiKit.Box("Dot", head, statusColor); dot.sprite = HudDraw.DiscSprite; UiKit.At(dot.rectTransform, 28, y0 + statusH / 2 - 5, 10, 10);
+            // the status line shares its row with the device name (right); the title has the row under it to itself, up
+            // to the signal and battery marks
+            UiKit.At(UiKit.LabelPx("Status", head, status, Readability.Meta, statusColor, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, 48, y0, w - 48 - 460, statusH);
+            UiKit.At(UiKit.LabelPx("Title", head, title, Readability.Heading, Ink, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, 48, y0 + statusH, w - 48 - 180, titleH);
             // signal bars and a battery, top right: it is a device in the hand
             for (int i = 0; i < 4; i++)
             {
                 var bar = UiKit.Box("Sig" + i, head, i < 3 ? Muted : Tint(Muted, 0.3f)).rectTransform;
-                UiKit.At(bar, w - 150 + i * 9, 40 - i * 5, 5, 8 + i * 5);
+                UiKit.At(bar, w - 150 + i * 9, mid + 14 - (8 + i * 5), 5, 8 + i * 5);
             }
-            var batt = UiKit.Box("Batt", head, Tint(Muted, 0.35f)).rectTransform; UiKit.At(batt, w - 100, 30, 34, 16);
+            var batt = UiKit.Box("Batt", head, Tint(Muted, 0.35f)).rectTransform; UiKit.At(batt, w - 100, mid - 4, 34, 16);
             UiKit.At(UiKit.Box("Charge", batt, Emerald).rectTransform, 2, 2, 20, 12);
-            UiKit.At(UiKit.Label("Dev", head, "가상 훈련 단말", 15, Muted, TextAnchor.MiddleRight).rectTransform, w - 420, 28, 250, 20);
-            UiKit.At(UiKit.Box("HeadRule", screen.transform, Tint(statusColor, 0.55f)).rectTransform, 0, HeaderH, w, 2);
+            UiKit.At(UiKit.LabelPx("Dev", head, "가상 훈련 단말", Readability.Meta, Muted, TextAnchor.MiddleRight).rectTransform, w - 440, y0, 270, statusH);
+            UiKit.At(UiKit.Box("HeadRule", screen.transform, Tint(statusColor, 0.55f)).rectTransform, 0, headH, w, 2);
 
-            var body = UiKit.Rect("Body", screen.transform); UiKit.At(body, 0, HeaderH + 2, w, h - HeaderH - 2);
+            var body = UiKit.Rect("Body", screen.transform); UiKit.At(body, 0, headH + 2, w, h - headH - 2);
             return body;
         }
 
@@ -74,10 +136,11 @@ namespace AiOn.UI
             return ic;
         }
 
-        /// <summary>A terminal button: plate fill, tone edge, a click on press and a tick on hover.</summary>
+        /// <summary>A terminal button: plate fill, tone edge, a click on press and a tick on hover. Its label is
+        /// Readability.Button (24) bold; size it with <see cref="FitWidth"/> and <see cref="FitHeight"/>.</summary>
         public static Button Button(Transform parent, string label, Color tone, bool primary)
         {
-            var b = UiKit.Button("Btn", parent, label, 22, primary ? tone : PlateHi, primary ? Bg : Ink);
+            var b = UiKit.ButtonPx("Btn", parent, label, Readability.Button, primary ? tone : PlateHi, primary ? Bg : Ink);
             HudTheme.Round(b.GetComponent<Image>());
             var t = b.GetComponentInChildren<Text>(); if (t) t.fontStyle = FontStyle.Bold;
             var trig = b.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();

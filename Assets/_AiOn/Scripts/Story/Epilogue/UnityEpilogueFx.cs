@@ -101,27 +101,38 @@ namespace AiOn.Story.Epilogue
             UiKit.Fill(card);
             _card = card.gameObject.AddComponent<CanvasGroup>();
             _card.alpha = 0; _card.blocksRaycasts = false; _card.interactable = false;
-            _cardLines = UiKit.Label("Lines", card, "", 40, new Color(0.95f, 0.94f, 0.9f), TextAnchor.MiddleCenter);
-            Center(_cardLines.rectTransform, 0, 40, 1500, 160);
-            _cardLines.lineSpacing = 1.35f;
-            _cardFooter = UiKit.Label("Footer", card, "", 22, new Color(0.95f, 0.7f, 0.24f, 0.85f), TextAnchor.MiddleCenter);
-            Center(_cardFooter.rectTransform, 0, -88, 1200, 36);
-            _cardTheme = UiKit.Label("Theme", card, EpiloguePlan.Theme, 17, new Color(0.7f, 0.72f, 0.74f, 0.7f), TextAnchor.MiddleCenter);
-            Center(_cardTheme.rectTransform, 0, -128, 1400, 30);
+            // one centred column that grows with its lines (a long pack card or 글자 크기 아주 크게 wraps and pushes the footer
+            // down instead of running into it): the two lines as the title (40), the ending's number and title as the
+            // heading (28, amber), the game's line as a quiet secondary line (22, muted). Shadowed: there is no plate
+            // behind the card, only the shot
+            var stack = UiKit.Rect("Stack", card);
+            Center(stack, 0, 20, CardWidth, 0);
+            var col = stack.gameObject.AddComponent<VerticalLayoutGroup>();
+            col.childAlignment = TextAnchor.MiddleCenter;
+            col.childControlWidth = true; col.childForceExpandWidth = true;
+            col.childControlHeight = true; col.childForceExpandHeight = false;
+            col.spacing = Readability.Gap;
+            stack.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            _cardLines = HudTheme.WorldShadowed(UiKit.LabelPx("Lines", stack, "", Readability.Title, new Color(0.96f, 0.95f, 0.91f), TextAnchor.MiddleCenter));
+            _cardLines.lineSpacing = 1.35f; // a title card's slow two lines
+            UiKit.Height(UiKit.Rect("Gap", stack), Readability.GroupGap + 12); // the card's two lines, then air, then who and what
+            _cardFooter = HudTheme.WorldShadowed(UiKit.LabelPx("Footer", stack, "", Readability.Heading, UiKit.Amber, TextAnchor.MiddleCenter));
+            _cardTheme = HudTheme.WorldShadowed(UiKit.LabelPx("Theme", stack, EpiloguePlan.Theme, Readability.Body, Readability.InkMuted, TextAnchor.MiddleCenter));
             card.gameObject.SetActive(false);
 
-            // the skip hint in the bottom bar's corner, with a thin bar that fills while a skip key is held
+            // the skip hint in the bottom bar's corner, with a thin bar under it that fills while a skip key is held
             var skip = UiKit.Rect("Skip", root);
             skip.anchorMin = skip.anchorMax = skip.pivot = new Vector2(1, 0);
-            skip.anchoredPosition = new Vector2(-58, 44);
-            skip.sizeDelta = new Vector2(360, 34);
+            skip.anchoredPosition = new Vector2(-58, 36);
+            skip.sizeDelta = new Vector2(520, 56);
             _skip = skip.gameObject.AddComponent<CanvasGroup>();
             _skip.alpha = 0; _skip.blocksRaycasts = false;
-            _skipText = UiKit.Label("Text", skip, "Space 길게 누르면 건너뜁니다", 14, new Color(1, 1, 1, 0.5f), TextAnchor.UpperRight);
+            _skipText = UiKit.LabelPx("Text", skip, "Space 길게 누르면 건너뜁니다", Readability.Meta, SkipIdle, TextAnchor.LowerRight);
             UiKit.Fill(_skipText.rectTransform);
-            var track = UiKit.Box("Track", skip, new Color(1, 1, 1, 0.12f)).rectTransform;
+            _skipText.rectTransform.offsetMin = new Vector2(0, 12); // the bar's row under the text
+            var track = UiKit.Box("Track", skip, new Color(1, 1, 1, 0.16f)).rectTransform;
             track.anchorMin = new Vector2(1, 0); track.anchorMax = new Vector2(1, 0); track.pivot = new Vector2(1, 0);
-            track.anchoredPosition = Vector2.zero; track.sizeDelta = new Vector2(180, 3);
+            track.anchoredPosition = Vector2.zero; track.sizeDelta = new Vector2(220, 4);
             _skipFill = UiKit.Box("Fill", track, new Color(0.95f, 0.7f, 0.24f, 0.9f)).rectTransform;
             _skipFill.anchorMin = Vector2.zero; _skipFill.anchorMax = new Vector2(0, 1); _skipFill.pivot = new Vector2(0, 0.5f);
             _skipFill.offsetMin = _skipFill.offsetMax = Vector2.zero;
@@ -160,6 +171,11 @@ namespace AiOn.Story.Epilogue
             _music.playOnAwake = false; _music.loop = false; _music.spatialBlend = 0; _music.volume = 0;
             _music.priority = 32;
         }
+
+        /// <summary>The title card's column: about 36 Hangul of its 40 px lines (Readability.LineWidth would give 1325).</summary>
+        const float CardWidth = 1400f;
+        /// <summary>The skip hint at rest: the muted ink, quiet but readable on the black bar (it brightens while held).</summary>
+        static readonly Color SkipIdle = new Color(Readability.InkMuted.r, Readability.InkMuted.g, Readability.InkMuted.b, 0.85f);
 
         static void Center(RectTransform r, float x, float y, float w, float h)
         {
@@ -306,7 +322,7 @@ namespace AiOn.Story.Epilogue
             {
                 _skip.alpha = Mathf.MoveTowards(_skip.alpha, _bar > 0.01f ? 1f : 0f, dt * 1.5f);
                 _skipFill.anchorMax = new Vector2((float)_skipK, 1);
-                _skipText.color = new Color(1, 1, 1, _skipK > 0 ? 0.85f : 0.45f);
+                _skipText.color = _skipK > 0 ? Readability.Ink : SkipIdle;
             }
 
             // card

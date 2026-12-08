@@ -18,35 +18,37 @@ namespace AiOn.UI
         public static async Task<JToken> Open(JObject options)
         {
             var view = DebriefLogic.Records(Challenges.ReadRecords((JToken)(options ?? new JObject())));
-            await Show<RecordsScreen>(s => s._v = view, 1240, 960);
+            await Show<RecordsScreen>(s => s._v = view, DebriefListRows.W, DebriefListRows.H);
             return null;
         }
 
         protected override void Build()
         {
-            Eyebrow(Window, _v.Eyebrow, 48, 30, 900);
-            Heading(Window, _v.Title, 48, 62, WindowW - 96);
-            var col = DebriefUi.Scroll(Window, 48, 132, WindowW - 96, WindowH - 132 - 112, out var scroll, 8);
-            ScrollCue.Attach(scroll, UiKit.Panel); // a thin bar and a bottom fade while more follows
+            float y = DebriefListRows.Head(Window, _v.Eyebrow, _v.Title, 48, WindowW - 96) + 18;
+            var col = DebriefListRows.List(Window, y, WindowW, WindowH, out var scroll);
             Keys.Scroll = scroll;
             foreach (var r in _v.Challenges) DebriefListRows.Add(col, r);
 
-            UiKit.Height(DebriefUi.Para(col, _v.RankTitle, 26, UiKit.Ink, FontStyle.Bold), 56);
-            if (_v.Ranks.Count == 0) DebriefUi.Para(col, _v.RankEmpty, 22, DebriefUi.Muted);
+            // each section: a clear gap, its heading (28), then its rows
+            MenuBits.Gap(col, Readability.GroupGap - 10);
+            UiKit.LabelPx("P", col, _v.RankTitle ?? "", Readability.Heading, UiKit.Ink, style: FontStyle.Bold);
+            if (_v.Ranks.Count == 0) UiKit.LabelPx("P", col, _v.RankEmpty ?? "", Readability.Body, UiKit.Dim);
             foreach (var r in _v.Ranks) Line(col, r);
 
-            UiKit.Height(DebriefUi.Para(col, _v.BestTitle, 26, UiKit.Ink, FontStyle.Bold), 56);
+            MenuBits.Gap(col, Readability.GroupGap - 10);
+            UiKit.LabelPx("P", col, _v.BestTitle ?? "", Readability.Heading, UiKit.Ink, style: FontStyle.Bold);
             foreach (var r in _v.Bests) Line(col, r);
 
-            DebriefUi.Para(col, _v.Note, 19, DebriefUi.Muted);
+            MenuBits.Gap(col, 6);
+            UiKit.LabelPx("P", col, _v.Note ?? "", Readability.Small, UiKit.Dim);
             Footer(("닫기", true, true, () => Finish(null)));
         }
 
         static void Line(RectTransform col, DebriefLine l)
         {
-            var row = DebriefUi.Card(col, UiKit.Row, 18, 10, 2);
-            UiKit.Label("Li", row, $"<b><color={DebriefUi.Rgb(DebriefUi.Accent)}>{l.Bold}</color></b>   {l.Text}", 22, UiKit.Ink);
-            if (!string.IsNullOrEmpty(l.Small)) UiKit.Label("Small", row, l.Small, 19, UiKit.Dim);
+            var row = DebriefUi.Card(col, UiKit.Row, 22, 14, 4);
+            UiKit.LabelPx("Li", row, $"<b><color={DebriefUi.Rgb(DebriefUi.Accent)}>{l.Bold}</color></b>   {l.Text}", Readability.Body, UiKit.Ink);
+            if (!string.IsNullOrEmpty(l.Small)) UiKit.LabelPx("Small", row, l.Small, Readability.Small, UiKit.Dim);
         }
     }
 }

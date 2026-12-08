@@ -10,20 +10,21 @@ namespace AiOn.UI
     /// </summary>
     public static class HudTheme
     {
-        // #0F172A. The design value is 75 %; uGUI blends in linear space, where 75 % over a lit ceiling comes out a milky
-        // mid-grey, so the plate is drawn at 86 %, which reads as the 75 % of a design tool.
-        public static readonly Color Slate = new Color32(0x0F, 0x17, 0x2A, 219);
-        public static readonly Color SlateDense = new Color32(0x0F, 0x17, 0x2A, 224); // captions and toasts: text first
+        // #0F172A. uGUI blends in linear space, where a translucent plate over a lit ceiling comes out a milky mid-grey; the
+        // plate is drawn at 90 % (Readability.PlateAlpha) so the text on it always reads, and the world still shows at the edges.
+        public static readonly Color Slate = new Color32(0x0F, 0x17, 0x2A, 230);
+        public static readonly Color SlateDense = new Color32(0x0F, 0x17, 0x2A, 238); // captions and toasts: text first
         public static readonly Color Hairline = new(1f, 1f, 1f, 0.10f);
         public static readonly Color Track = new(1f, 1f, 1f, 0.14f);
-        public static readonly Color Text = new Color32(0xF1, 0xF5, 0xF9, 255);
-        public static readonly Color Muted = new Color32(0xA3, 0xB1, 0xC2, 255);
+        public static readonly Color Text = Readability.Ink; // #F1F5F9
+        public static readonly Color Muted = Readability.InkMuted; // #B8C4D0 (was #A3B1C2)
         public static readonly Color Accent = UiKit.Teal;
         public static readonly Color Warn = UiKit.Amber;
         public static readonly Color Danger = new Color32(0xF8, 0x71, 0x71, 255);
 
-        // type scale (reference height 1080)
-        public const int Eyebrow = 15, Label = 16, Value = 18, Body = 18, Title = 26;
+        // type scale: exact px on the reference canvas (1920 x 1080), for UiKit.LabelPx. Through UiKit.Label (which lifts
+        // authored sizes) they come out a step larger: 20 / 22 / 22 / 23 / 28.
+        public const int Eyebrow = Readability.Meta, Label = Readability.Small, Value = Readability.HudValue, Body = Readability.Body, Title = Readability.Heading;
         /// <summary>Distance of every plate from the screen edge.</summary>
         public const float Edge = 28f;
 
@@ -41,13 +42,34 @@ namespace AiOn.UI
             img.type = Image.Type.Sliced;
         }
 
-        /// <summary>A soft drop shadow so light text holds over a bright view behind a translucent plate.</summary>
+        /// <summary>A soft drop shadow so light text holds over a bright view behind a translucent plate (once per graphic).</summary>
         public static T Shadowed<T>(T g) where T : Graphic
         {
-            var sh = g.gameObject.AddComponent<Shadow>();
+            if (!g) return g;
+            var sh = PlainShadow(g);
             sh.effectColor = new Color(0, 0, 0, 0.6f);
             sh.effectDistance = new Vector2(1f, -1f);
             return g;
+        }
+
+        /// <summary>
+        /// The shadow for text drawn straight over the 3D world with no plate (a caption, a floating prompt): a little
+        /// darker and wider than <see cref="Shadowed{T}"/> so it holds on a pale wall or sky.
+        /// </summary>
+        public static T WorldShadowed<T>(T g) where T : Graphic
+        {
+            if (!g) return g;
+            var sh = PlainShadow(g);
+            sh.effectColor = new Color(0, 0, 0, 0.8f);
+            sh.effectDistance = new Vector2(1.5f, -1.5f);
+            return g;
+        }
+
+        // the graphic's own Shadow (not an Outline, which is a Shadow too), added once
+        static Shadow PlainShadow(Graphic g)
+        {
+            foreach (var s in g.GetComponents<Shadow>()) if (s.GetType() == typeof(Shadow)) return s;
+            return g.gameObject.AddComponent<Shadow>();
         }
 
         /// <summary>Good / middling / bad by the word the rules give a stat.</summary>

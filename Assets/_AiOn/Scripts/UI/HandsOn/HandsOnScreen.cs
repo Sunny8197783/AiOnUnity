@@ -30,7 +30,18 @@ namespace AiOn.UI.HandsOn
 {
     public sealed partial class HandsOnScreen : UiScreen
     {
-        public const float Width = 1800, Height = 980;
+        public const float Width = 1840, Height = 1010;
+        /// <summary>
+        /// The picture (canvas units inside the window). Its size is the benches' StageUnits (RadioBench, UtilityHandles):
+        /// it stays 1420 x 760 so their pointer maths holds; the rail and the footer grew around it instead.
+        /// </summary>
+        public const float StageX = 388, StageY = 136, StageW = 1420, StageH = 760;
+        /// <summary>The step rail left of the picture.</summary>
+        public const float RailX = 32, RailW = 340;
+        /// <summary>The top of the footer (the key legend and the two buttons) and its buttons' size.</summary>
+        public const float FooterY = StageY + StageH + 16, FooterButtonW = 240, FooterButtonH = 64;
+        /// <summary>The "지금" plate's width: about 36 Hangul of the 24 px note text per line (Readability.LineWidth).</summary>
+        public const float NowWidth = 1000, NowLeft = 108, NowPad = 32;
         /// <summary>Seconds after opening before any input counts (the key that opened the screen is still down).</summary>
         public const float OpenGuard = 0.22f;
         /// <summary>A press that moved less than this (canvas units) is a click, not a drag.</summary>
@@ -58,8 +69,12 @@ namespace AiOn.UI.HandsOn
         HandsOnStudio _studio;
         HandsOnOverlay _overlay;
         Canvas _canvas;
-        RectTransform _stage, _nowPlate, _actionRow;
-        Text _nowText, _feedback, _fact, _viewTag, _status, _keys;
+        RectTransform _stage, _nowPlate, _actionRow, _railList;
+        Text _nowText, _feedback, _fact, _viewTag, _status, _keys, _eyebrow, _railTitle;
+        float _railView;
+        int _railFont = -1;
+        /// <summary>The view pad's buttons, right to left: the button, its label, its least width, the gap left of it.</summary>
+        readonly List<(RectTransform rt, Text cap, float minW, float gap)> _viewPad = new();
         Button _finish, _skip;
         readonly List<Row> _rows = new();
         readonly List<RectTransform> _blockers = new();
@@ -78,7 +93,7 @@ namespace AiOn.UI.HandsOn
         bool _orbiting, _tapOrbit;
         float _moved;
 
-        sealed class Row { public Image Bg, Bar, Disc, Icon; public Text Num, Title; }
+        sealed class Row { public Image Bg, Bar, Disc, Icon; public Text Num, Title; public float Top, H; }
 
         public Bench Bench => _bench;
         public BenchLogic Logic => _bench?.Logic;
@@ -102,17 +117,23 @@ namespace AiOn.UI.HandsOn
             _lowVision = _opt.LowVision;
             _canvas = Root.GetComponent<Canvas>();
             string kicker = _opt.Mode == BenchLogic.Recall ? "손으로 떠올리기 · 지금은 실제 상황" : _opt.Mode == BenchLogic.FreeMode ? "손으로 익히기 · 자유 연습" : "손으로 익히기";
-            UiKit.At(UiKit.Label("Kicker", Window, kicker, 20, _opt.Mode == BenchLogic.Recall ? UiKit.Amber : UiKit.Dim).rectTransform, 36, 20, 900, 28);
-            UiKit.At(UiKit.Label("Title", Window, _entry?.Title ?? "", 34, UiKit.Ink, style: FontStyle.Bold).rectTransform, 36, 46, 1100, 48);
+            // the header: a small kicker over the title, stacked by their measured heights so 글자 크기 아주 크게 still
+            // ends above the picture (StageY)
+            var kick = UiKit.LabelPx("Kicker", Window, kicker, Readability.Small, _opt.Mode == BenchLogic.Recall ? UiKit.Amber : UiKit.Dim);
+            UiKit.At(kick.rectTransform, 40, 24, 1240, 30);
+            float headY = 24 + FitHeight(kick) + 2;
+            var title = UiKit.LabelPx("Title", Window, _entry?.Title ?? "", 36, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.At(title.rectTransform, 40, headY, 1240, 48);
+            FitHeight(title);
 
             var stageBox = UiKit.Box("Stage", Window, HandsOnStudio.Backdrop);
             _stage = stageBox.rectTransform;
-            UiKit.At(_stage, 348, 104, 1420, 760);
+            UiKit.At(_stage, StageX, StageY, StageW, StageH);
             _stage.gameObject.AddComponent<RectMask2D>();
 
             try
             {
-                _studio = HandsOnStudio.Create(this, MiniStudio.PixelsFor(_canvas, new Vector2(1420, 760)), _opt.ReduceMotion);
+                _studio = HandsOnStudio.Create(this, MiniStudio.PixelsFor(_canvas, new Vector2(StageW, StageH)), _opt.ReduceMotion);
                 _studio.Sound = new HandsOnSound(gameObject);
                 _bench = _entry.Factory();
                 _bench.Begin(_studio, _opt);
@@ -172,92 +193,163 @@ namespace AiOn.UI.HandsOn
             void OnDestroy() { var g = Gone; Gone = null; g?.Invoke(); }
         }
 
+        /// <summary>A label's box made as tall as its wrapped text (its width already set); returns that height.</summary>
+        static float FitHeight(Text t)
+        {
+            var rt = t.rectTransform;
+            float h = Mathf.Ceil(t.preferredHeight) + 2f;
+            rt.sizeDelta = new Vector2(rt.sizeDelta.x, h);
+            return h;
+        }
+
         void BuildRail()
         {
             var rail = HudTheme.Plate("Rail", Window, true).rectTransform;
-            UiKit.At(rail, 32, 104, 300, 760);
-            UiKit.At(UiKit.Label("RailTitle", rail, "순서", 16, HudTheme.Muted, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform, 20, 16, 200, 22);
+            UiKit.At(rail, RailX, StageY, RailW, StageH);
+            _railTitle = UiKit.LabelPx("RailTitle", rail, "순서", Readability.Small, HudTheme.Muted, TextAnchor.UpperLeft, FontStyle.Bold);
+            // the steps scroll inside their own viewport when they need more room than the rail has (8 steps at 글자 크기
+            // 아주 크게); the current one is always brought into view (RefreshRail)
+            var view = UiKit.Rect("Steps", rail);
+            view.gameObject.AddComponent<RectMask2D>();
+            _railList = UiKit.Rect("List", view);
+            _railList.anchorMin = _railList.anchorMax = _railList.pivot = new Vector2(0, 1);
             var steps = _bench.Logic.Steps;
-            float y = 48;
             for (int i = 0; i < steps.Count; i++)
             {
                 var row = new Row();
-                row.Bg = UiKit.Box("Step" + i, rail, UiKit.Row);
+                row.Bg = UiKit.Box("Step" + i, _railList, UiKit.Row);
                 HudTheme.Round(row.Bg);
-                UiKit.At(row.Bg.rectTransform, 10, y, 280, 60);
                 row.Bar = UiKit.Box("Bar", row.Bg.rectTransform, HudTheme.Accent);
-                UiKit.At(row.Bar.rectTransform, 0, 10, 4, 40);
                 row.Disc = UiKit.Box("Disc", row.Bg.rectTransform, HudTheme.Track);
                 row.Disc.sprite = HudDraw.DiscSprite;
-                UiKit.At(row.Disc.rectTransform, 14, 10, 40, 40);
                 row.Icon = UiKit.Box("Icon", row.Disc.rectTransform, Color.white);
-                UiKit.Fill(row.Icon.rectTransform, 5, 5);
+                UiKit.Fill(row.Icon.rectTransform, 6, 6);
                 row.Icon.sprite = HandsOnIcons.For(steps[i].Icon);
                 row.Icon.enabled = row.Icon.sprite;
-                row.Num = UiKit.Label("Num", row.Disc.rectTransform, (i + 1).ToString(), 20, HudTheme.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
+                row.Num = UiKit.LabelPx("Num", row.Disc.rectTransform, (i + 1).ToString(), Readability.Small, HudTheme.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
                 UiKit.Fill(row.Num.rectTransform);
-                row.Title = UiKit.Label("Title", row.Bg.rectTransform, steps[i].Title, 21, HudTheme.Text, TextAnchor.MiddleLeft);
-                UiKit.At(row.Title.rectTransform, 66, 4, 208, 52);
+                row.Title = UiKit.LabelPx("Title", row.Bg.rectTransform, steps[i].Title, _lowVision ? 24 : Readability.Body, HudTheme.Text, TextAnchor.MiddleLeft);
                 _rows.Add(row);
-                y += 68;
             }
-            _status = UiKit.Label("Status", rail, "", 18, HudTheme.Text, TextAnchor.LowerLeft, FontStyle.Bold);
-            UiKit.At(_status.rectTransform, 20, 690, 264, 54);
+            _status = UiKit.LabelPx("Status", rail, "", Readability.Body, HudTheme.Text, TextAnchor.LowerLeft, FontStyle.Bold);
+            LayRail();
+        }
+
+        /// <summary>
+        /// Lays the rail out at the current 글자 크기: the heading, each step row as tall as its (possibly wrapped) title,
+        /// room for a three-line status at the foot, the list's viewport between them. Run again when 글자 크기 changes.
+        /// </summary>
+        void LayRail()
+        {
+            const float pad = 20f, rowGap = 8f, discSize = 44f, titleX = 70f;
+            UiKit.At(_railTitle.rectTransform, pad, 18, RailW - 2 * pad, 30);
+            float top = 18 + FitHeight(_railTitle) + 10;
+            float statusH = Readability.BoxHeight(_status.fontSize, 3);
+            UiKit.At(_status.rectTransform, pad, StageH - 18 - statusH, RailW - 2 * pad, statusH);
+            _railView = Mathf.Max(80f, StageH - 18 - statusH - 10 - top);
+            UiKit.At((RectTransform)_railList.parent, 0, top, RailW, _railView);
+            float w = RailW - 20, y = 0;
+            foreach (var r in _rows)
+            {
+                // measured bold (the current step's weight), so a row never changes height when it becomes current
+                var style = r.Title.fontStyle;
+                r.Title.fontStyle = FontStyle.Bold;
+                UiKit.At(r.Title.rectTransform, titleX, 0, w - titleX - 12, 10);
+                float th = Mathf.Ceil(r.Title.preferredHeight);
+                r.Title.fontStyle = style;
+                float h = Mathf.Max(64f, th + 22f);
+                UiKit.At(r.Bg.rectTransform, 10, y, w, h);
+                UiKit.At(r.Title.rectTransform, titleX, 0, w - titleX - 12, h);
+                UiKit.At(r.Bar.rectTransform, 0, 12, 4, h - 24);
+                UiKit.At(r.Disc.rectTransform, 16, Mathf.Round((h - discSize) / 2f), discSize, discSize);
+                r.Top = y; r.H = h;
+                y += h + rowGap;
+            }
+            _railList.sizeDelta = new Vector2(RailW, Mathf.Max(0f, y - rowGap));
+            _railList.anchoredPosition = Vector2.zero;
+            _railFont = _rows.Count > 0 ? _rows[0].Title.fontSize : _status.fontSize;
+        }
+
+        /// <summary>
+        /// The list's scroll (canvas units down) that shows the row at top..top+h in a view this tall: the row centred
+        /// when the list is longer than the view, never past either end (pure; tested).
+        /// </summary>
+        public static float RailScroll(float top, float h, float listH, float viewH)
+        {
+            if (listH <= viewH) return 0f;
+            return Mathf.Clamp(top + h / 2f - viewH / 2f, 0f, listH - viewH);
         }
 
         void BuildStageChrome()
         {
             // the viewport's own tag, as a modelling viewport names its view
-            _viewTag = UiKit.Label("ViewTag", _stage, "", 16, HudTheme.Muted);
-            UiKit.At(_viewTag.rectTransform, 16, 12, 320, 22);
+            // (over the picture with no plate: a soft shadow keeps it legible on a pale object)
+            _viewTag = HudTheme.WorldShadowed(UiKit.LabelPx("ViewTag", _stage, "", Readability.Small, HudTheme.Muted, TextAnchor.MiddleLeft));
 
-            // the view pad: four snaps, the starting view, zoom in and out
-            float x = 1420 - 14;
-            void ViewButton(string label, float w, Action onClick)
+            // the view pad: four snaps, the starting view, zoom in and out (laid out right to left by LayViewPad)
+            void ViewButton(string label, float w, float gapAfter, Action onClick)
             {
-                var b = UiKit.Button("View_" + label, _stage, label, 17, new Color(0.08f, 0.1f, 0.12f, 0.9f), HudTheme.Text);
-                // wide enough for its label at a larger text size (the label has 12 units of padding each side)
-                var cap = b.GetComponentInChildren<Text>();
-                if (cap) w = Mathf.Max(w, cap.preferredWidth + 28f);
-                x -= w;
+                var b = UiKit.ButtonPx("View_" + label, _stage, label, Readability.Body, new Color(0.08f, 0.1f, 0.12f, 0.92f), HudTheme.Text);
                 HudTheme.Round(b.GetComponent<Image>());
-                UiKit.At((RectTransform)b.transform, x, 12, w, 34);
                 b.onClick.AddListener(() => { if (Ready) onClick(); });
                 _blockers.Add((RectTransform)b.transform);
-                x -= 6;
+                _viewPad.Add(((RectTransform)b.transform, b.GetComponentInChildren<Text>(), w, gapAfter));
             }
-            ViewButton("－", 40, () => _studio.Orbit.Zoom(-1.5));
-            ViewButton("＋", 40, () => _studio.Orbit.Zoom(1.5));
-            x -= 10;
-            ViewButton("0 처음", 86, () => _studio.Home());
-            ViewButton("4 위", 68, () => _studio.View(OrbitState.Top));
-            ViewButton("3 뒤", 68, () => _studio.View(OrbitState.Back));
-            ViewButton("2 옆", 68, () => _studio.View(OrbitState.Side));
-            ViewButton("1 정면", 84, () => _studio.View(OrbitState.Front));
+            ViewButton("－", 44, 6, () => _studio.Orbit.Zoom(-1.5));
+            ViewButton("＋", 44, 16, () => _studio.Orbit.Zoom(1.5));
+            ViewButton("0 처음", 86, 6, () => _studio.Home());
+            ViewButton("4 위", 68, 6, () => _studio.View(OrbitState.Top));
+            ViewButton("3 뒤", 68, 6, () => _studio.View(OrbitState.Back));
+            ViewButton("2 옆", 68, 6, () => _studio.View(OrbitState.Side));
+            ViewButton("1 정면", 84, 6, () => _studio.View(OrbitState.Front));
+            LayViewPad();
 
             _nowPlate = HudTheme.Plate("Now", _stage, true).rectTransform;
             _nowPlate.anchorMin = _nowPlate.anchorMax = new Vector2(0.5f, 0); _nowPlate.pivot = new Vector2(0.5f, 0);
             _nowPlate.anchoredPosition = new Vector2(0, 16);
-            UiKit.At(UiKit.Label("Eyebrow", _nowPlate, "지금", 17, HudTheme.Accent, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform, 24, 18, 60, 24);
-            _nowText = UiKit.Label("NowText", _nowPlate, "", _lowVision ? 30 : 26, HudTheme.Text, TextAnchor.UpperLeft, FontStyle.Bold);
-            _feedback = UiKit.Label("Feedback", _nowPlate, "", _lowVision ? 24 : 21, HudTheme.Text);
-            _fact = UiKit.Label("Fact", _nowPlate, "", _lowVision ? 19 : 16, HudTheme.Muted);
-            _fact.lineSpacing = 1.1f;
+            // hierarchy: the step (bold, largest), then the note on it, then the verified fact behind the note (muted)
+            _eyebrow = UiKit.LabelPx("Eyebrow", _nowPlate, "지금", Readability.Small, HudTheme.Accent, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _nowText = UiKit.LabelPx("NowText", _nowPlate, "", _lowVision ? 32 : 28, HudTheme.Text, TextAnchor.UpperLeft, FontStyle.Bold);
+            _feedback = UiKit.LabelPx("Feedback", _nowPlate, "", _lowVision ? 27 : 24, HudTheme.Text);
+            _fact = UiKit.LabelPx("Fact", _nowPlate, "", _lowVision ? 26 : 24, HudTheme.Muted);
             _blockers.Add(_nowPlate);
 
             _actionRow = UiKit.Rect("Actions", _stage);
             _actionRow.anchorMin = _actionRow.anchorMax = new Vector2(0.5f, 0); _actionRow.pivot = new Vector2(0.5f, 0);
+            _actionRow.sizeDelta = Vector2.zero; // a point at the plate's top centre: the buttons are laid out round it
+        }
+
+        /// <summary>
+        /// The view pad along the picture's top right, each button wide and tall enough for its label at the current
+        /// 글자 크기 (all of one height), and the view tag on the same line to its left. Run again when 글자 크기 changes.
+        /// </summary>
+        void LayViewPad()
+        {
+            float x = StageW - 14, padH = 42f;
+            foreach (var (_, cap, _, _) in _viewPad)
+                if (cap) padH = Mathf.Max(padH, Mathf.Ceil(cap.fontSize * Readability.LineHeightEm) + 16f);
+            foreach (var (rt, cap, minW, gap) in _viewPad)
+            {
+                // the label has 12 units of padding each side (UiKit.ButtonPx)
+                float w = cap ? Mathf.Max(minW, Mathf.Ceil(cap.preferredWidth) + 30f) : minW;
+                x -= w;
+                UiKit.At(rt, x, 14, w, padH);
+                x -= gap;
+            }
+            UiKit.At(_viewTag.rectTransform, 18, 14, Mathf.Max(160f, x - 18 - 10), padH);
         }
 
         void BuildFooter()
         {
-            _keys = UiKit.Label("Keys", Window, KeysLine(false), 17, UiKit.Dim, TextAnchor.MiddleLeft);
-            UiKit.At(_keys.rectTransform, 36, 884, 1240, 60);
+            float finishX = Width - 32 - FooterButtonW, skipX = finishX - 16 - FooterButtonW;
+            // the key legend: one line at 글자 크기 1, room for two at 아주 크게
+            _keys = UiKit.LabelPx("Keys", Window, KeysLine(false), Readability.Small, UiKit.Dim, TextAnchor.MiddleLeft);
+            UiKit.At(_keys.rectTransform, 40, FooterY - 10, skipX - 40 - 24, FooterButtonH + 20);
             bool recall = _opt.Mode == BenchLogic.Recall;
             string skipLabel = recall ? _bench.QuickLabel : _opt.Mode == BenchLogic.FreeMode ? "닫기" : "건너뛰기";
             // an emergency is running: the way straight to the real thing is the prominent button until the bench is done
-            _skip = Action(Window, skipLabel, recall, Skip, 1296, 888, 220, 60);
-            _finish = Action(Window, _bench.FinishLabel, false, () => { if (Logic != null && Logic.Done) Complete(); }, 1532, 888, 236, 60);
+            _skip = Action(Window, skipLabel, recall, Skip, skipX, FooterY, FooterButtonW, FooterButtonH);
+            _finish = Action(Window, _bench.FinishLabel, false, () => { if (Logic != null && Logic.Done) Complete(); }, finishX, FooterY, FooterButtonW, FooterButtonH);
             _finish.interactable = false;
         }
 
@@ -293,6 +385,8 @@ namespace AiOn.UI.HandsOn
             string key = cur + ":" + logic.Steps.Count;
             if (!force && key == _railKey) return;
             _railKey = key;
+            if (cur >= 0 && cur < _rows.Count && _railList)
+                _railList.anchoredPosition = new Vector2(0, RailScroll(_rows[cur].Top, _rows[cur].H, _railList.sizeDelta.y, _railView));
             for (int i = 0; i < _rows.Count && i < logic.Steps.Count; i++)
             {
                 var r = _rows[i];
@@ -326,10 +420,13 @@ namespace AiOn.UI.HandsOn
             if (!force && key == _nowShown) return;
             bool stepChanged = _nowShown == null || !_nowShown.StartsWith(now + "|", StringComparison.Ordinal);
             _nowShown = key;
-            const float w = 1000, left = 86, pad = 24;
+            const float w = NowWidth, left = NowLeft, top = 20;
+            const float tw = w - left - NowPad;
             _nowText.text = EasyKorean.Of(now);
-            UiKit.At(_nowText.rectTransform, left, 13, w - left - pad, 40);
-            float y = 13 + Mathf.Max(36f, _nowText.preferredHeight);
+            UiKit.At(_nowText.rectTransform, left, top, tw, 40);
+            float y = top + FitHeight(_nowText);
+            // the eyebrow sits on the step's first line, centred on it
+            UiKit.At(_eyebrow.rectTransform, 28, top, left - 36, Mathf.Ceil(_nowText.fontSize * Readability.LineHeightEm));
             string factLine = null;
             if (noteLive)
             {
@@ -338,21 +435,21 @@ namespace AiOn.UI.HandsOn
                     factLine = EasyKorean.Of(cite.Text) + (string.IsNullOrEmpty(cite.Source) ? "" : "\n— " + cite.Source);
                 _feedback.text = (_note.Warn ? "△ " : "") + EasyKorean.Of(_note.Text);
                 _feedback.color = _note.Warn ? HudTheme.Warn : HudTheme.Text;
-                y += 8;
-                UiKit.At(_feedback.rectTransform, left, y, w - left - pad, 30);
-                y += Mathf.Max(28f, _feedback.preferredHeight);
+                y += 12;
+                UiKit.At(_feedback.rectTransform, left, y, tw, 30);
+                y += FitHeight(_feedback);
             }
             _feedback.enabled = noteLive;
             _fact.enabled = factLine != null;
             if (factLine != null)
             {
                 _fact.text = factLine;
-                y += 6;
-                UiKit.At(_fact.rectTransform, left, y, w - left - pad, 40);
-                y += Mathf.Max(22f, _fact.preferredHeight);
+                y += Readability.GapAfter(_fact.fontSize) * 0.5f; // a half paragraph gap: the fact belongs to the note above it
+                UiKit.At(_fact.rectTransform, left, y, tw, 40);
+                y += FitHeight(_fact);
             }
-            _nowPlate.sizeDelta = new Vector2(w, y + 14);
-            _actionRow.anchoredPosition = new Vector2(0, 16 + y + 14 + 10);
+            _nowPlate.sizeDelta = new Vector2(w, y + 20);
+            _actionRow.anchoredPosition = new Vector2(0, 16 + y + 20 + 12);
             // a new step is spoken even when a note forced the relayout in the same frame (the note and the step are
             // usually taken together); before the opening line the opening itself names the step
             if (stepChanged && _spokeOpen) Say(now);
@@ -425,6 +522,8 @@ namespace AiOn.UI.HandsOn
             var acts = _bench.Logic.Done ? null : _bench.Actions();
             var sb = new System.Text.StringBuilder();
             if (acts != null) foreach (var a in acts) sb.Append(a.Id).Append('/').Append(a.Label).Append('/').Append(a.Key).Append(a.Hold ? 'h' : 'p').Append(';');
+            // the 글자 크기 too: the buttons are measured for it, so a change rebuilds them at their new size
+            if (acts != null && acts.Count > 0) sb.Append('@').Append(_nowText ? _nowText.fontSize : 0);
             string key = sb.ToString();
             if (key == _actionsKey) return;
             _actionsKey = key;
@@ -445,21 +544,20 @@ namespace AiOn.UI.HandsOn
             foreach (var (_, b) in _actionButtons) if (b) { _blockers.Remove((RectTransform)b.transform); Destroy(b.gameObject); }
             _actionButtons.Clear();
             if (acts == null || acts.Count == 0) return;
-            float x = 0;
             var made = new List<(RectTransform rt, float w)>();
+            float bh = _lowVision ? 54f : 48f;
             foreach (var a in acts)
             {
                 var act = a;
                 bool axis = act.Key == BenchAction.Axis;
-                var b = UiKit.Button("Act_" + act.Id, _actionRow, $"<b>{act.Key}</b>  {EasyKorean.Of(act.Label)}", _lowVision ? 22 : 19, new Color(0.1f, 0.13f, 0.15f, 0.94f), HudTheme.Text);
+                var b = UiKit.ButtonPx("Act_" + act.Id, _actionRow, $"<b>{act.Key}</b>  {EasyKorean.Of(act.Label)}", _lowVision ? 26 : Readability.Body, new Color(0.1f, 0.13f, 0.15f, 0.94f), HudTheme.Text);
                 HudTheme.Round(b.GetComponent<Image>());
                 var label = b.GetComponentInChildren<Text>();
-                float w = Mathf.Max(120f, label.preferredWidth + 40f);
+                float w = Mathf.Max(132f, label.preferredWidth + 44f);
+                bh = Mathf.Max(bh, Mathf.Ceil(label.fontSize * Readability.LineHeightEm) + 20f);
                 var rt = (RectTransform)b.transform;
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0, 0);
-                rt.sizeDelta = new Vector2(w, _lowVision ? 52 : 44);
                 made.Add((rt, w));
-                x += w + 10;
                 if (axis) b.interactable = false; // a key legend: the axis is held on the keyboard or moved with the pointer
                 else if (act.Hold)
                 {
@@ -474,11 +572,46 @@ namespace AiOn.UI.HandsOn
                 _actionButtons.Add((act, b));
                 _blockers.Add(rt);
             }
-            float at = -(x - 10) / 2f;
-            foreach (var (rt, w) in made) { rt.anchoredPosition = new Vector2(at, 0); at += w + 10; }
+            // one centred row; when the buttons are wider than the picture (글자 크기 아주 크게), more rows stacked upwards
+            var widths = new List<float>();
+            foreach (var m in made) widths.Add(m.w);
+            var lines = ActionRows(widths, StageW - 80f, ActionGap);
+            int k = 0;
+            for (int li = 0; li < lines.Count; li++)
+            {
+                float lineW = 0;
+                for (int j = 0; j < lines[li]; j++) lineW += made[k + j].w + (j > 0 ? ActionGap : 0f);
+                float at = -lineW / 2f, ly = (lines.Count - 1 - li) * (bh + 10f);
+                for (int j = 0; j < lines[li]; j++, k++)
+                {
+                    var (rt, w) = made[k];
+                    rt.sizeDelta = new Vector2(w, bh);
+                    rt.anchoredPosition = new Vector2(at, ly);
+                    at += w + ActionGap;
+                }
+            }
             // low vision hears what can be done and with which key, as ExtGaugeScreen speaks its options (the first
             // set is spoken with the title when the screen has settled)
             if (_spokeOpen) Say(SpokenActions(acts));
+        }
+
+        /// <summary>Space between two action buttons on a row (canvas units).</summary>
+        public const float ActionGap = 12f;
+
+        /// <summary>How many buttons go on each row so no row is wider than maxWidth (at least one a row; pure; tested).</summary>
+        public static List<int> ActionRows(IReadOnlyList<float> widths, float maxWidth, float gap)
+        {
+            var rows = new List<int>();
+            if (widths == null || widths.Count == 0) return rows;
+            int n = 0; float used = 0;
+            foreach (var w in widths)
+            {
+                if (n > 0 && used + gap + w > maxWidth) { rows.Add(n); n = 0; used = 0; }
+                used += (n > 0 ? gap : 0f) + w;
+                n++;
+            }
+            rows.Add(n);
+            return rows;
         }
 
         // ------------------------------------------------------------------ frame
@@ -533,6 +666,8 @@ namespace AiOn.UI.HandsOn
 
             var notes = _bench.Logic.TakeNotes();
             if (notes != null && notes.Count > 0) Note(Merge(notes));
+            // 글자 크기 changed while the bench is open: the rail's rows are measured again
+            if (_rows.Count > 0 && _rows[0].Title.fontSize != _railFont) { LayRail(); LayViewPad(); RefreshRail(true); }
             RefreshRail();
             RefreshNow();
             RefreshActions();

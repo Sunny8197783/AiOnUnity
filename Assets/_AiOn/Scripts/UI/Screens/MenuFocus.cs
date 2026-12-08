@@ -200,8 +200,127 @@ namespace AiOn.UI
         public static Text Para(RectTransform column, string text, int size, Color color, FontStyle style = FontStyle.Normal)
         {
             var t = UiKit.Label("Para", column, text, size, color, TextAnchor.UpperLeft, style);
-            t.lineSpacing = 1.1f;
+            t.lineSpacing = Readability.LineSpacing;
             return t;
+        }
+
+        // ---------- exact spec sizes (Readability): the menu, archive, docs and lounge screens ----------
+
+        /// <summary>What a spec size (max(size, 18)) draws at under the current 글자 크기.</summary>
+        public static int Sc(int px) => AiOn.Settings.SettingsMath.Scaled(Readability.AtLeastFloor(px), TextScaler.Scale);
+
+        /// <summary>A &lt;size=N&gt; tag at a spec size, already scaled (LabelPx keeps it as it is).</summary>
+        public static string Sz(int px) => "<size=" + Sc(px) + ">";
+
+        /// <summary>The height of <paramref name="lines"/> lines of a spec size at the current 글자 크기 (line spacing 1.15).</summary>
+        public static float LineH(int px, int lines = 1) => Readability.BoxHeight(Sc(px), lines);
+
+        /// <summary>A label at an exact spec size, placed at (x, y, w, h).</summary>
+        public static Text LabelPx(RectTransform parent, string name, string text, int size, Color color, float x, float y, float w, float h,
+            TextAnchor align = TextAnchor.UpperLeft, FontStyle style = FontStyle.Normal)
+        {
+            var t = UiKit.LabelPx(name, parent, text, size, color, align, style);
+            UiKit.At(t.rectTransform, x, y, w, h);
+            return t;
+        }
+
+        /// <summary>A label row in a layout column at an exact spec size (height follows the wrapped text).</summary>
+        public static Text ParaPx(RectTransform column, string text, int size, Color color, FontStyle style = FontStyle.Normal)
+            => UiKit.LabelPx("Para", column, text ?? "", size, color, TextAnchor.UpperLeft, style);
+
+        /// <summary><see cref="Btn"/> with its label at an exact spec size (Readability.Button 24 by default).</summary>
+        public static Button BtnPx(RectTransform parent, string label, bool primary, bool ghost, Action onClick, int size = Readability.Button)
+        {
+            var bg = primary ? UiKit.Teal : ScreenDecor.Over(UiKit.Panel, Color.white, ghost ? 0.04f : 0.08f);
+            var b = UiKit.ButtonPx(label, parent, label, size, bg, primary ? DarkInk : UiKit.Ink);
+            if (onClick != null) b.onClick.AddListener(() => onClick());
+            var nav = b.navigation; nav.mode = Navigation.Mode.None; b.navigation = nav;
+            return b;
+        }
+
+        /// <summary>A screen's kicker and title (kicker 20, title 40), each box as tall as its text at this 글자 크기; returns the bottom y.</summary>
+        public static float Header(RectTransform window, string kicker, string title, float x = 40, float y = 28, float w = 1300)
+        {
+            float kh = LineH(Readability.Small), th = LineH(Readability.Title);
+            LabelPx(window, "Kicker", kicker ?? "", Readability.Small, UiKit.Dim, x, y, w, kh);
+            LabelPx(window, "Title", title ?? "", Readability.Title, UiKit.Ink, x, y + kh + 4, w, th, style: FontStyle.Bold);
+            return y + kh + 4 + th;
+        }
+
+        /// <summary>The height a text needs at this width (its own size, spacing and rich text; canvas units).</summary>
+        public static float HeightAt(Text t, float width)
+        {
+            if (!t) return 0;
+            var set = t.GetGenerationSettings(new Vector2(Mathf.Max(1, width), 0));
+            float ppu = t.pixelsPerUnit > 0 ? t.pixelsPerUnit : 1;
+            return Mathf.Ceil(t.cachedTextGeneratorForLayout.GetPreferredHeight(t.text, set) / ppu);
+        }
+
+        /// <summary>The one-line width of a text at a drawn size (rich text allowed), measured with the UI font.</summary>
+        public static float Measure(string text, int drawnPx, FontStyle style = FontStyle.Normal)
+        {
+            var go = new GameObject("Measure", typeof(RectTransform)) { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var t = go.AddComponent<Text>();
+                t.font = UiKit.Font; t.fontSize = drawnPx; t.fontStyle = style; t.supportRichText = true;
+                t.horizontalOverflow = HorizontalWrapMode.Overflow; t.text = text ?? "";
+                return Mathf.Ceil(t.preferredWidth);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+        }
+
+        /// <summary>
+        /// A laid-out column (top-left pivot) taller than <paramref name="maxH"/> is scaled down as a whole, but never so far
+        /// that its smallest text (18 x 글자 크기) drops under the 18 px floor; at 글자 크기 보통 nothing is scaled.
+        /// Returns the height it takes.
+        /// </summary>
+        public static float FitHeight(RectTransform col, float maxH, float floor = 0.7f)
+        {
+            if (!col) return 0;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(col);
+            float h = LayoutUtility.GetPreferredHeight(col);
+            float min = Mathf.Max(floor, 1f / Mathf.Max(1f, TextScaler.Scale));
+            float k = h > maxH && h > 0 ? Mathf.Max(min, maxH / h) : 1f;
+            col.localScale = new Vector3(k, k, 1);
+            return h * k;
+        }
+
+        /// <summary>A vertical layout group that sizes its children's height and stretches their width.</summary>
+        public static VerticalLayoutGroup Stack(Component c, float spacing, RectOffset padding = null, TextAnchor align = TextAnchor.UpperLeft)
+        {
+            var v = c.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.spacing = spacing;
+            v.padding = padding ?? new RectOffset(0, 0, 0, 0);
+            v.childAlignment = align;
+            v.childControlWidth = true; v.childForceExpandWidth = true;
+            v.childControlHeight = true; v.childForceExpandHeight = false;
+            return v;
+        }
+
+        /// <summary>Fixed layout size for a child of a layout group (min = preferred; flexible width when asked).</summary>
+        public static LayoutElement Fixed(Component c, float w = -1, float h = -1, float flexW = -1)
+        {
+            if (!c.TryGetComponent(out LayoutElement le)) le = c.gameObject.AddComponent<LayoutElement>(); // not ??: Unity's fake null
+            if (w >= 0) { le.minWidth = w; le.preferredWidth = w; }
+            if (h >= 0) { le.minHeight = h; le.preferredHeight = h; }
+            if (flexW >= 0) le.flexibleWidth = flexW;
+            return le;
+        }
+
+        /// <summary>Takes a child out of its parent's layout group (a decoration drawn over the row).</summary>
+        public static void Float(Component c)
+        {
+            if (!c.TryGetComponent(out LayoutElement le)) le = c.gameObject.AddComponent<LayoutElement>(); // not ??: Unity's fake null
+            le.ignoreLayout = true;
+        }
+
+        /// <summary>Anchors a w x h box to the middle of its parent's right edge, <paramref name="right"/> px in.</summary>
+        public static RectTransform PinRight(RectTransform rt, float w, float h, float right)
+        {
+            rt.anchorMin = rt.anchorMax = new Vector2(1, 0.5f); rt.pivot = new Vector2(1, 0.5f);
+            rt.sizeDelta = new Vector2(w, h); rt.anchoredPosition = new Vector2(-right, 0);
+            return rt;
         }
 
         /// <summary>A fixed-height empty row (spacing) in a column.</summary>

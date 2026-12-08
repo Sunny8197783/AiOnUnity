@@ -15,6 +15,16 @@ namespace AiOn.UI.HandsOn
     {
         /// <summary>The name plate sits this far out from its dot and this far above it (canvas units); plates keep this much apart.</summary>
         public const float Reach = 104f, Rise = 44f, Spacing = 36f;
+        /// <summary>A name plate's padding round its label (canvas units: each side, above and below).</summary>
+        public const float PlatePadX = 12f, PlatePadY = 5f;
+        /// <summary>The cursor hint wraps past this width (canvas units) instead of running across the picture.</summary>
+        public const float HintMaxWidth = 460f;
+
+        /// <summary>A name plate's height for its label's font size (one line, Pretendard's 1.2 em; pure; tested).</summary>
+        public static float PlateHeight(int fontSize) => Mathf.Ceil(fontSize * Readability.LineHeightEm) + 2f * PlatePadY;
+
+        /// <summary>How far apart plates on one side are kept: never nearer than a plate's height and a small gap (pure; tested).</summary>
+        public static float SpacingFor(float plateHeight) => Mathf.Max(Spacing, plateHeight + 6f);
 
         sealed class Callout
         {
@@ -29,6 +39,7 @@ namespace AiOn.UI.HandsOn
             public bool Placed, Visible;
             public string Shown;
             public bool ShownLit;
+            public int ShownSize;
         }
 
         readonly RectTransform _stage;
@@ -53,8 +64,10 @@ namespace AiOn.UI.HandsOn
         readonly CanvasGroup _hintGroup;
         float _hintAlpha;
         string _hintShown;
+        int _hintSize;
 
-        static readonly Color Line = new(1f, 1f, 1f, 0.5f), PlateColor = new(0.02f, 0.03f, 0.04f, 0.84f);
+        // the name plates sit on the 3D picture: dense enough (Readability.PlateAlpha) that a pale part never shows through
+        static readonly Color Line = new(1f, 1f, 1f, 0.5f), PlateColor = new(0.02f, 0.03f, 0.04f, 0.92f);
 
         public HandsOnOverlay(RectTransform stage, HandsOnStudio studio, bool reduceMotion)
         {
@@ -91,8 +104,8 @@ namespace AiOn.UI.HandsOn
             _hint.anchorMin = _hint.anchorMax = Vector2.zero; _hint.pivot = new Vector2(0, 1);
             _hintGroup = hint.gameObject.AddComponent<CanvasGroup>();
             _hintGroup.alpha = 0; _hintGroup.blocksRaycasts = false; _hintGroup.interactable = false;
-            _hintText = UiKit.Label("Text", _hint, "", 18, HudTheme.Text, TextAnchor.MiddleCenter);
-            UiKit.Fill(_hintText.rectTransform, 12, 4);
+            _hintText = UiKit.LabelPx("Text", _hint, "", HudTheme.Label, HudTheme.Text, TextAnchor.MiddleCenter);
+            UiKit.Fill(_hintText.rectTransform, 14, 6);
         }
 
         /// <summary>
@@ -123,8 +136,9 @@ namespace AiOn.UI.HandsOn
             c.PulseImg = UiKit.Box("Pulse", c.Root, HudTheme.Warn); c.PulseImg.sprite = HudDraw.RingSprite; c.Pulse = c.PulseImg.rectTransform;
             c.DotImg = UiKit.Box("Dot", c.Root, Color.white); c.DotImg.sprite = HudDraw.DiscSprite; c.Dot = c.DotImg.rectTransform;
             c.PlateImg = HudTheme.Plate("Plate", c.Root, true); c.PlateImg.color = PlateColor; c.Plate = c.PlateImg.rectTransform;
-            c.Label = UiKit.Label("Label", c.Plate, "", 18, HudTheme.Text, TextAnchor.MiddleCenter);
-            UiKit.Fill(c.Label.rectTransform, 8, 2);
+            c.Label = UiKit.LabelPx("Label", c.Plate, "", HudTheme.Label, HudTheme.Text, TextAnchor.MiddleCenter);
+            c.Label.horizontalOverflow = HorizontalWrapMode.Overflow; // a name is one line; the plate is sized to it
+            UiKit.Fill(c.Label.rectTransform, PlatePadX - 4f, 0);
             foreach (var rt in new[] { c.Seg1, c.Seg2, c.Pulse, c.Dot, c.Plate }) rt.anchorMin = rt.anchorMax = Vector2.zero;
             c.Seg1.pivot = c.Seg2.pivot = new Vector2(0, 0.5f);
             c.Dot.pivot = c.Pulse.pivot = new Vector2(0.5f, 0.5f);
@@ -183,29 +197,33 @@ namespace AiOn.UI.HandsOn
                 c.At = p;
                 c.Want = new Vector2(p.x + c.Side * Reach, p.y + Rise);
                 string text = part.Lit ? part.Label + " ✓" : part.Label;
-                if (c.Shown != text || c.ShownLit != part.Lit)
+                if (c.Shown != text || c.ShownLit != part.Lit || c.ShownSize != c.Label.fontSize)
                 {
-                    c.Shown = text; c.ShownLit = part.Lit;
+                    c.Shown = text; c.ShownLit = part.Lit; c.ShownSize = c.Label.fontSize; // 글자 크기 changed: measured again
                     c.Label.text = AiOn.Game.EasyKorean.Of(text);
                     c.Label.color = part.Lit ? HudTheme.Accent : HudTheme.Text;
-                    c.Width = Mathf.Max(64f, c.Label.preferredWidth + 22f);
+                    c.Width = Mathf.Max(64f, Mathf.Ceil(c.Label.preferredWidth) + 2f * PlatePadX);
                 }
                 _order.Add(c);
             }
+            // one height for every plate (one line at the labels' size), and plates kept at least that far apart
+            float plateH = 30f;
+            foreach (var c in _order) plateH = Mathf.Max(plateH, PlateHeight(c.Label.fontSize));
+            float spacing = SpacingFor(plateH);
             for (int side = -1; side <= 1; side += 2)
             {
                 _side.Clear(); _ys.Clear();
                 foreach (var c in _order) if (c.Side == side) _side.Add(c);
                 _side.Sort((a, b) => b.Want.y.CompareTo(a.Want.y));
                 foreach (var c in _side) _ys.Add(c.Want.y);
-                Spread(_ys, Spacing);
+                Spread(_ys, spacing);
                 for (int i = 0; i < _side.Count; i++) _side[i].Want.y = _ys[i];
             }
             float pulse = _reduce ? 0.5f : Mathf.Repeat(Time.unscaledTime * 0.9f, 1f);
             foreach (var c in _order)
             {
                 // inside the picture, and the plate eases to its place so a turning view does not make it jitter
-                float halfH = 15f;
+                float halfH = plateH / 2f;
                 c.Want.x = Mathf.Clamp(c.Want.x, c.Side > 0 ? 8f : c.Width + 8f, c.Side > 0 ? size.x - c.Width - 8f : size.x - 8f);
                 c.Want.y = Mathf.Clamp(c.Want.y, halfH + 6f, size.y - halfH - 6f);
                 var plateAt = c.Placed ? Vector2.Lerp((Vector2)c.Plate.anchoredPosition, c.Want, 1f - Mathf.Exp(-16f * dt)) : c.Want;
@@ -261,14 +279,15 @@ namespace AiOn.UI.HandsOn
             bool showHint = pointerInside && !string.IsNullOrEmpty(hint);
             if (showHint)
             {
-                if (_hintShown != hint)
+                if (_hintShown != hint || _hintSize != _hintText.fontSize)
                 {
-                    _hintShown = hint;
+                    _hintShown = hint; _hintSize = _hintText.fontSize;
                     _hintText.text = AiOn.Game.EasyKorean.Of(hint);
-                    // the width first: the wrapped height is measured at the label's current width (the old hint's)
-                    float hw = _hintText.preferredWidth + 28f;
+                    // the width first (one line up to HintMaxWidth, then it wraps): the wrapped height is measured at
+                    // the label's current width
+                    float hw = Mathf.Min(HintMaxWidth, Mathf.Ceil(_hintText.preferredWidth) + 32f);
                     _hint.sizeDelta = new Vector2(hw, _hint.sizeDelta.y);
-                    _hint.sizeDelta = new Vector2(hw, Mathf.Max(34f, _hintText.preferredHeight + 12f));
+                    _hint.sizeDelta = new Vector2(hw, Mathf.Max(PlateHeight(_hintText.fontSize) + 4f, Mathf.Ceil(_hintText.preferredHeight) + 14f));
                 }
                 var at = pointer + new Vector2(20, -24);
                 at.x = Mathf.Clamp(at.x, 6f, size.x - _hint.sizeDelta.x - 6f);

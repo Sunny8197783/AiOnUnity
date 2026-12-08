@@ -19,6 +19,29 @@ namespace AiOn.Story
     public static class SmokeKit
     {
         public const string Flag = "-aion-smoke";
+
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(System.IntPtr hWnd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern System.IntPtr GetActiveWindow();
+#endif
+
+        /// <summary>
+        /// Brings the player's window to the front (Windows player only): the smoke tests type with queued key events, and
+        /// while another window has the focus the real keyboard's state can overwrite them. Returns Application.isFocused.
+        /// </summary>
+        public static bool TakeFocus()
+        {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            try
+            {
+                var h = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+                if (h == System.IntPtr.Zero) h = GetActiveWindow();
+                if (h != System.IntPtr.Zero) SetForegroundWindow(h);
+            }
+            catch (System.Exception) { }
+#endif
+            return Application.isFocused;
+        }
         public const string Extinguisher = "extinguisher", HandsOn = "handson";
 
         /// <summary>
@@ -187,6 +210,7 @@ namespace AiOn.Story
         {
             // clicks and keys queued by this test must reach the game even if another window takes the focus meanwhile
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            SmokeKit.TakeFocus();
             Application.runInBackground = true; // frames keep coming when another window has the focus (the waits are in real time)
             Debug.Log("[smoke] handson: started");
             bool ok = true;
@@ -246,6 +270,7 @@ namespace AiOn.Story
             if (gallery)
             {
                 // Esc closes the gallery and the title answers again
+                SmokeKit.TakeFocus();
                 yield return Tap(Key.Escape, 0.15f);
                 yield return SmokeKit.Until(() => !HandsOnGalleryScreen.Current, 4);
                 if (HandsOnGalleryScreen.Current) Fail("Esc did not close the gallery");
@@ -263,8 +288,14 @@ namespace AiOn.Story
         {
             var kb = Keyboard.current;
             if (kb == null) yield break;
-            InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
-            yield return new WaitForSecondsRealtime(seconds);
+            // sent again every frame, as in ExtinguisherSmoke: with another window focused a single queued press can be
+            // overwritten by the real keyboard's state before the game reads it
+            float end = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < end)
+            {
+                InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
+                yield return null;
+            }
             InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState());
             yield return null;
         }

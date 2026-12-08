@@ -94,6 +94,8 @@ namespace AiOn.Story
         RectTransform _panel, _powderFill, _fireFill, _pinFill, _pinBar;
         Image _powderImg, _fireImg, _reticle, _hintPlate;
         Text _powderText, _fireText, _exitText, _hint, _guide, _exitKeys;
+        Text _title, _chip, _guideTitle, _powderLabel, _fireLabel;
+        RectTransform _powderTrack, _fireTrack, _rule;
         int _fireShown = -1, _guideShown = -1;
         string _hintShown = "";
         Vector2Int _screenSeen;
@@ -231,49 +233,73 @@ namespace AiOn.Story
             var plate = HudTheme.Plate("Panel", root).rectTransform;
             plate.anchorMin = plate.anchorMax = plate.pivot = new Vector2(0, 0);
             _panel = plate;
-            var title = UiKit.Label("Title", plate, _logic.Practice ? "소화기 · 가상 연습" : "소화기", HudTheme.Eyebrow + 1, HudTheme.Muted, TextAnchor.UpperLeft, FontStyle.Bold);
-            UiKit.At(title.rectTransform, 20, 14, 390, 22);
+            // type by role (exact px, LabelPx): the panel's name as its one heading, labels and the eyebrow muted, values and
+            // the how-to in ink, the way out in amber. Every row is placed by its measured height in Guide (Relayout), so
+            // the panel grows with 글자 크기 instead of letting rows run into each other
+            _title = UiKit.LabelPx("Title", plate, _logic.Practice ? "소화기 · 가상 연습" : "소화기", HudTheme.Body, HudTheme.Text, TextAnchor.UpperLeft, FontStyle.Bold);
             var chip = ExtinguisherLogic.ModeText.TryGetValue(_logic.Mode ?? "", out var mt) ? mt : null;
-            if (chip != null) UiKit.At(UiKit.Label("Mode", plate, chip, HudTheme.Eyebrow, HudTheme.Accent, TextAnchor.UpperRight).rectTransform, 240, 14, 200, 22);
+            if (chip != null) _chip = UiKit.LabelPx("Mode", plate, chip, HudTheme.Eyebrow, HudTheme.Accent, TextAnchor.UpperRight);
 
-            (_powderFill, _powderImg, _powderText) = Meter(plate, 44, "남은 분말");
-            (_fireFill, _fireImg, _fireText) = Meter(plate, 96, "불");
-            _exitText = UiKit.Label("Exit", plate, "", HudTheme.Value, HudTheme.Text);
-            UiKit.At(_exitText.rectTransform, 20, 146, 420, 26);
-            var hr = UiKit.Box("Rule", plate, HudTheme.Hairline).rectTransform;
-            UiKit.At(hr, 20, 178, 420, 1);
-            UiKit.At(UiKit.Label("GuideTitle", plate, "조작법", HudTheme.Eyebrow, HudTheme.Muted, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform, 20, 186, 200, 20);
-            _guide = UiKit.Label("Guide", plate, "", HudTheme.Label, HudTheme.Text);
-            _guide.lineSpacing = 1.12f;
-            UiKit.At(_guide.rectTransform, 20, 210, 420, 120);
+            (_powderLabel, _powderTrack, _powderFill, _powderImg, _powderText) = Meter(plate, "남은 분말");
+            (_fireLabel, _fireTrack, _fireFill, _fireImg, _fireText) = Meter(plate, "불");
+            _exitText = UiKit.LabelPx("Exit", plate, ExitNo, HudTheme.Value, HudTheme.Text);
+            _rule = UiKit.Box("Rule", plate, HudTheme.Hairline).rectTransform;
+            _guideTitle = UiKit.LabelPx("GuideTitle", plate, "조작법", HudTheme.Eyebrow, HudTheme.Muted, TextAnchor.UpperLeft, FontStyle.Bold);
+            _guide = UiKit.LabelPx("Guide", plate, "", HudTheme.Body, HudTheme.Text); // line spacing 1.15 from LabelPx
             // the way out, on its own line in amber: always there, never inside a wrapped paragraph
-            _exitKeys = UiKit.Label("WayOut", plate, HeldControls.ExitLine(_logic.Practice), HudTheme.Label, HudTheme.Warn, TextAnchor.UpperLeft, FontStyle.Bold);
-            UiKit.At(_exitKeys.rectTransform, 20, 330, 420, 24);
+            _exitKeys = UiKit.LabelPx("WayOut", plate, HeldControls.ExitLine(_logic.Practice), HudTheme.Body, HudTheme.Warn, TextAnchor.UpperLeft, FontStyle.Bold);
 
             // the next step / hint line: bottom centre, on its own dark plate (bare text was lost on the bright flames)
             _hintPlate = HudTheme.Plate("HintPlate", root);
             var hp = _hintPlate.rectTransform;
             hp.anchorMin = hp.anchorMax = hp.pivot = new Vector2(0.5f, 0);
-            hp.anchoredPosition = new Vector2(0, 146); hp.sizeDelta = new Vector2(400, 48);
-            _hint = UiKit.Label("Hint", hp, "", HudTheme.Body + 2, HudTheme.Text, TextAnchor.MiddleCenter);
-            UiKit.Fill(_hint.rectTransform, 24, 4);
+            hp.anchoredPosition = new Vector2(0, 146); hp.sizeDelta = new Vector2(400, 56);
+            _hint = UiKit.LabelPx("Hint", hp, "", Readability.Read, HudTheme.Text, TextAnchor.MiddleCenter);
+            UiKit.Fill(_hint.rectTransform, HintPadX, HintPadY);
             _hintPlate.gameObject.SetActive(false);
             Guide(true);
         }
 
-        (RectTransform fill, Image img, Text text) Meter(RectTransform plate, float y, string label)
+        // panel rhythm (px on the reference canvas): padding, the gap inside a group and between groups
+        const float PanelPad = Readability.PadMin, RowGap = 8f, GroupGap = 16f, HintPadX = 28f, HintPadY = 12f;
+        // the longest thing a meter's value says (its row is sized for it, so the row never jumps as the value changes)
+        const string LongestMeterValue = "금방 떨어진다 · 제품 표시 확인";
+
+        (Text label, RectTransform track, RectTransform fill, Image img, Text value) Meter(RectTransform plate, string label)
         {
-            UiKit.At(UiKit.Label("Label", plate, label, HudTheme.Label, HudTheme.Muted).rectTransform, 20, y, 200, 22);
-            var t = UiKit.Label("Value", plate, "", HudTheme.Label, HudTheme.Text, TextAnchor.UpperRight);
-            UiKit.At(t.rectTransform, 160, y, 280, 22);
+            var l = UiKit.LabelPx("Label", plate, label, HudTheme.Label, HudTheme.Muted);
+            var t = UiKit.LabelPx("Value", plate, "", HudTheme.Value, HudTheme.Text, TextAnchor.UpperRight);
             var track = UiKit.Box("Track", plate, HudTheme.Track).rectTransform;
-            UiKit.At(track, 20, y + 26, 420, 10);
             var img = UiKit.Box("Fill", track, HudTheme.Accent);
             img.sprite = HudTheme.GradientSprite;
             var f = img.rectTransform;
             f.anchorMin = Vector2.zero; f.anchorMax = new Vector2(1, 1); f.offsetMin = f.offsetMax = Vector2.zero;
-            return (f, img, t);
+            return (l, track, f, img, t);
         }
+
+        /// <summary>Height (canvas units) of <paramref name="s"/> set in <paramref name="t"/>'s style, wrapped at width w.</summary>
+        static float TextHeight(Text t, string s, float w)
+        {
+            var gen = t.GetGenerationSettings(new Vector2(Mathf.Max(1, w), 0));
+            float ppu = t.pixelsPerUnit > 0 ? t.pixelsPerUnit : 1;
+            float h = t.cachedTextGeneratorForLayout.GetPreferredHeight(s ?? "", gen) / ppu;
+            return float.IsFinite(h) ? Mathf.Max(Mathf.Ceil(t.fontSize * Readability.LineHeightEm), Mathf.Ceil(h) + 2) : t.fontSize * 2;
+        }
+
+        /// <summary>Unwrapped width (canvas units) of <paramref name="s"/> in <paramref name="t"/>'s style.</summary>
+        static float TextWidth(Text t, string s)
+        {
+            var gen = t.GetGenerationSettings(Vector2.zero);
+            float ppu = t.pixelsPerUnit > 0 ? t.pixelsPerUnit : 1;
+            float w = t.cachedTextGeneratorForLayout.GetPreferredWidth(s ?? "", gen) / ppu;
+            return float.IsFinite(w) ? Mathf.Ceil(w) : 0;
+        }
+
+        /// <summary>
+        /// The panel's content width: about 20 Hangul of the guide at 글자 크기 1 (472 px), a little wider at the larger sizes
+        /// so the guide's lines do not break into single words (552 px at 아주 크게).
+        /// </summary>
+        float PanelContentWidth() => Mathf.Round(472f + Mathf.Clamp01((TextScaler.Scale - 1f) / 0.5f) * 80f);
 
         /// <summary>The guide's lines for now (rebuilt when the step changes), then the panel's size and fit.</summary>
         void Guide(bool force)
@@ -285,12 +311,58 @@ namespace AiOn.Story
             var lines = HeldControls.Guide(l.Setup.Toggle, l.PinOut, l.Practice, l.Mode == "hint", l.Ended);
             lines.RemoveAt(lines.Count - 1); // the way out has its own amber line
             _guide.text = string.Join("\n", lines);
-            float gh = Mathf.Max(22f, _guide.preferredHeight);
-            _guide.rectTransform.sizeDelta = new Vector2(420, gh);
-            float exitY = 210 + gh + 6;
-            UiKit.At(_exitKeys.rectTransform, 20, exitY, 420, Mathf.Max(24f, _exitKeys.preferredHeight));
-            _panel.sizeDelta = new Vector2(460, exitY + Mathf.Max(24f, _exitKeys.preferredHeight) + 14);
+            Relayout();
             LayoutPanel(true);
+        }
+
+        /// <summary>
+        /// Stacks the panel's rows top to bottom by their measured heights at the current 글자 크기: heading (with the mode
+        /// chip on the right), the two meters (label left, value right, wrapping under itself when long, then the bar),
+        /// the exit check, a hairline, the how-to and the way out. The panel is as tall as what it holds.
+        /// </summary>
+        void Relayout()
+        {
+            float cw = PanelContentWidth(), x = PanelPad, y = PanelPad - 4; // a cap height of air is already in the first line
+            float chipW = _chip ? Mathf.Min(cw * 0.45f, TextWidth(_chip, _chip.text) + 4) : 0;
+            float titleW = cw - (chipW > 0 ? chipW + 12 : 0);
+            float th = TextHeight(_title, _title.text, titleW);
+            UiKit.At(_title.rectTransform, x, y, titleW, th);
+            if (_chip) UiKit.At(_chip.rectTransform, x + cw - chipW, y + Mathf.Max(0, (th - TextHeight(_chip, _chip.text, chipW)) * 0.5f), chipW, TextHeight(_chip, _chip.text, chipW));
+            y += th + GroupGap;
+
+            y = PlaceMeter(_powderLabel, _powderText, _powderTrack, x, y, cw) + GroupGap;
+            y = PlaceMeter(_fireLabel, _fireText, _fireTrack, x, y, cw) + GroupGap;
+
+            float eh = Mathf.Max(TextHeight(_exitText, ExitNo, cw), TextHeight(_exitText, ExitOk, cw));
+            UiKit.At(_exitText.rectTransform, x, y, cw, eh);
+            y += eh + GroupGap;
+            UiKit.At(_rule, x, y, cw, 1);
+            y += 1 + GroupGap;
+
+            float gth = TextHeight(_guideTitle, _guideTitle.text, cw);
+            UiKit.At(_guideTitle.rectTransform, x, y, cw, gth);
+            y += gth + RowGap;
+            float gh = TextHeight(_guide, _guide.text, cw);
+            UiKit.At(_guide.rectTransform, x, y, cw, gh);
+            y += gh + Readability.GapAfter(_guide.fontSize);
+            float wh = TextHeight(_exitKeys, _exitKeys.text, cw);
+            UiKit.At(_exitKeys.rectTransform, x, y, cw, wh);
+            y += wh + PanelPad;
+            _panel.sizeDelta = new Vector2(cw + 2 * PanelPad, Mathf.Ceil(y));
+        }
+
+        /// <summary>A meter at y: label left, value right (sized for its longest wording), the bar under both. Returns the y under it.</summary>
+        float PlaceMeter(Text label, Text value, RectTransform track, float x, float y, float cw)
+        {
+            float lw = Mathf.Min(cw * 0.45f, TextWidth(label, label.text) + 4);
+            float lh = TextHeight(label, label.text, lw);
+            float vw = cw - lw - 16;
+            float vh = TextHeight(value, LongestMeterValue, vw);
+            UiKit.At(label.rectTransform, x, y, lw, lh);
+            UiKit.At(value.rectTransform, x + lw + 16, y, vw, vh);
+            y += Mathf.Max(lh, vh) + RowGap;
+            UiKit.At(track, x, y, cw, 10);
+            return y + 10;
         }
 
         /// <summary>
@@ -663,12 +735,14 @@ namespace AiOn.Story
                 if (hint.Length > 0)
                 {
                     var root = (RectTransform)_canvas.transform;
-                    float w = Mathf.Min(root.rect.width - 2 * HudTheme.Edge, Mathf.Min(1100, _hint.preferredWidth + 48));
+                    // at most about 36 Hangul a line (Readability.LineWidth), and clear of the guide panel on the left: the
+                    // plate is centred, so its half-width stops short of the panel's right edge
+                    float panelRight = _panel.anchoredPosition.x + _panel.sizeDelta.x * _panel.localScale.x + 20f;
+                    float room = Mathf.Max(560f, root.rect.width - 2 * Mathf.Max(HudTheme.Edge, panelRight));
+                    float cap = Mathf.Min(room, Readability.LineWidth(_hint.fontSize) + 2 * HintPadX);
+                    float w = Mathf.Min(cap, TextWidth(_hint, hint) + 2 * HintPadX + 4);
                     // a hint that wraps at a large 글자 크기 grows the plate (bottom pivot: upward) instead of spilling out of it
-                    var gen = _hint.GetGenerationSettings(new Vector2(Mathf.Max(1, w - 48), 0));
-                    float ppu = _hint.pixelsPerUnit > 0 ? _hint.pixelsPerUnit : 1;
-                    float th = _hint.cachedTextGeneratorForLayout.GetPreferredHeight(hint, gen) / ppu;
-                    float h = float.IsFinite(th) ? Mathf.Max(48, th + 12) : 48;
+                    float h = Mathf.Max(56f, TextHeight(_hint, hint, w - 2 * HintPadX) + 2 * HintPadY + 4);
                     _hintPlate.rectTransform.sizeDelta = new Vector2(w, h);
                 }
             }

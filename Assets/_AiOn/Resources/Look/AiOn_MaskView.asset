@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: AiOn_MaskView
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.VolumeProfile
   components:
-  - {fileID: 3293684069324801091}
---- !u!114 &3293684069324801091
+  - {fileID: 7923499428000660444}
+--- !u!114 &7923499428000660444
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}

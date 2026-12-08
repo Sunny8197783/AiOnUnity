@@ -75,13 +75,13 @@ namespace AiOn.UI.HandsOn
 
         (RectTransform, Text) Plate(string name, Color ink)
         {
-            var img = UiKit.Box(name, _overlay, new Color(0.03f, 0.05f, 0.06f, 0.82f));
+            var img = UiKit.Box(name, _overlay, new Color(0.03f, 0.05f, 0.06f, Readability.PlateAlpha)); // over the picture: a 0.9 plate
             img.sprite = HudDraw.RoundedSprite; img.type = Image.Type.Sliced;
             var rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
             rt.pivot = new Vector2(0.5f, 0f);
             rt.sizeDelta = new Vector2(260, 40);
-            var t = UiKit.Label("Text", rt, "", 18, ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var t = UiKit.LabelPx("Text", rt, "", Readability.Meta, ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             UiKit.Fill(t.rectTransform, 10, 2);
             rt.gameObject.SetActive(false);
             return (rt, t);
@@ -407,8 +407,11 @@ namespace AiOn.UI.HandsOn
             var w = EasyKorean.Of(words);
             if (text.text != w) text.text = w;
             rt.sizeDelta = new Vector2(Mathf.Clamp(text.preferredWidth + 28f, 120f, 420f), 40f);
+            // as tall as its words need at the 글자 크기 (a long callout wraps at 420)
+            float h = Mathf.Max(40f, Mathf.Ceil(text.preferredHeight) + 8f);
+            rt.sizeDelta = new Vector2(rt.sizeDelta.x, h);
             float x = Mathf.Clamp(vp.x * r.width, rt.sizeDelta.x * 0.5f + 8f, r.width - rt.sizeDelta.x * 0.5f - 8f);
-            float y = Mathf.Clamp(-(1f - vp.y) * r.height + lift, -r.height + 48f, -8f - 40f);
+            float y = Mathf.Clamp(-(1f - vp.y) * r.height + lift, -r.height + 8f + h, -8f - h);
             rt.anchoredPosition = new Vector2(x, y);
         }
 

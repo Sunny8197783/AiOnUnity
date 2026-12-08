@@ -122,45 +122,47 @@ namespace AiOn.UI
             _promptBg = promptBg;
             _promptGroup = promptBg.gameObject.AddComponent<CanvasGroup>();
             _promptGroup.blocksRaycasts = false; _promptGroup.interactable = false;
-            _prompt = HudTheme.Shadowed(Label("Text", promptBg, 22, TextAnchor.MiddleLeft, HudTheme.Text));
+            _prompt = HudTheme.Shadowed(Label("Text", promptBg, Readability.Button, TextAnchor.MiddleLeft, HudTheme.Text));
             _prompt.horizontalOverflow = HorizontalWrapMode.Overflow;
             _prompt.rectTransform.anchorMin = Vector2.zero; _prompt.rectTransform.anchorMax = Vector2.one;
             _prompt.rectTransform.offsetMin = new Vector2(PromptTextX, 0); _prompt.rectTransform.offsetMax = new Vector2(-PromptPad, 0);
-            _keyCap = Panel("Key", promptBg, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(10, 0), new Vector2(30, 30), HudTheme.Accent);
+            _keyCap = Panel("Key", promptBg, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(10, 0), new Vector2(32, 32), HudTheme.Accent);
             HudTheme.Round(_keyCap.GetComponent<Image>());
-            _promptKey = Label("K", _keyCap, 18, TextAnchor.MiddleCenter, new Color(0.03f, 0.07f, 0.1f));
+            _promptKey = Label("K", _keyCap, Readability.Small, TextAnchor.MiddleCenter, new Color(0.03f, 0.07f, 0.1f));
+            _promptKey.horizontalOverflow = HorizontalWrapMode.Overflow;
             _promptKey.fontStyle = FontStyle.Bold;
             Stretch(_promptKey.rectTransform, 0, 0);
             promptBg.gameObject.SetActive(false);
 
-            var toastBg = Panel("Toast", transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -120), new Vector2(1100, 90), new Color(0.05f, 0.08f, 0.09f, 0.82f));
-            _toast = Label("Text", toastBg, 26, TextAnchor.MiddleCenter, new Color(0.93f, 0.95f, 0.96f));
-            Stretch(_toast.rectTransform, 24, 8);
+            // a plate dark enough to read over any scene (readability spec: 0.9 or more), as tall as its lines
+            var toastBg = Panel("Toast", transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -120), new Vector2(ToastW, 90), new Color(0.05f, 0.08f, 0.09f, 0.92f));
+            _toast = Label("Text", toastBg, 26, TextAnchor.MiddleCenter, Readability.Ink);
+            Stretch(_toast.rectTransform, 32, 12);
             toastBg.gameObject.SetActive(false);
             _toast = toastBg.GetComponentInChildren<Text>(true);
 
-            var box = Panel("Dialog", transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(1240, 250), new Color(0.05f, 0.08f, 0.09f, 0.9f));
+            // The dialog box, as the story's talk box reads: 1080 wide, the line at 26 px about 41 syllables a line, the
+            // speaker as the heading, the role and the counter in the muted ink; LayoutDialog stacks them by height.
+            var box = Panel("Dialog", transform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(DialogW, DialogMinH), new Color(0.05f, 0.08f, 0.09f, 0.94f));
             _dialog = box.gameObject;
-            _speaker = Label("Speaker", box, 32, TextAnchor.UpperLeft, new Color(0.24f, 0.78f, 0.71f));
-            Place(_speaker.rectTransform, new Vector2(36, -22), new Vector2(700, 44));
+            _speaker = Label("Speaker", box, 30, TextAnchor.UpperLeft, new Color(0.24f, 0.78f, 0.71f));
+            Place(_speaker.rectTransform, new Vector2(DialogPad, -22), new Vector2(DialogW - 300, 44));
             _speaker.fontStyle = FontStyle.Bold;
-            _role = Label("Role", box, 24, TextAnchor.UpperLeft, new Color(0.6f, 0.65f, 0.68f));
-            Place(_role.rectTransform, new Vector2(36, -64), new Vector2(700, 34));
-            _counter = Label("Counter", box, 22, TextAnchor.UpperRight, new Color(0.6f, 0.65f, 0.68f));
+            _role = Label("Role", box, Readability.Body, TextAnchor.UpperLeft, HudTheme.Muted);
+            Place(_role.rectTransform, new Vector2(DialogPad, -68), new Vector2(DialogW - 300, 30));
+            _counter = Label("Counter", box, Readability.Small, TextAnchor.UpperRight, HudTheme.Muted);
             _counter.rectTransform.anchorMin = _counter.rectTransform.anchorMax = new Vector2(1, 1);
             _counter.rectTransform.pivot = new Vector2(1, 1);
-            _counter.rectTransform.anchoredPosition = new Vector2(-30, -24);
-            _counter.rectTransform.sizeDelta = new Vector2(200, 32);
-            _line = Label("Line", box, 30, TextAnchor.UpperLeft, Color.white);
-            _line.rectTransform.anchorMin = new Vector2(0, 0);
-            _line.rectTransform.anchorMax = new Vector2(1, 1);
-            _line.rectTransform.offsetMin = new Vector2(36, 50);
-            _line.rectTransform.offsetMax = new Vector2(-36, -108);
-            var hint = Label("Hint", box, 20, TextAnchor.LowerRight, new Color(0.6f, 0.65f, 0.68f));
-            hint.text = "E · Enter · Space";
-            hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = hint.rectTransform.pivot = new Vector2(1, 0);
-            hint.rectTransform.anchoredPosition = new Vector2(-30, 18);
-            hint.rectTransform.sizeDelta = new Vector2(400, 30);
+            _counter.rectTransform.anchoredPosition = new Vector2(-DialogPad, -26);
+            _counter.rectTransform.sizeDelta = new Vector2(200, 30);
+            _line = Label("Line", box, Readable.TalkView.LineSize, TextAnchor.UpperLeft, Readability.Ink);
+            Place(_line.rectTransform, new Vector2(DialogPad, -108), new Vector2(DialogW - DialogPad * 2, 40));
+            _hint = Label("Hint", box, Readability.Small, TextAnchor.LowerRight, HudTheme.Muted);
+            _hint.text = "E · Enter · Space";
+            _hint.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _hint.rectTransform.anchorMin = _hint.rectTransform.anchorMax = _hint.rectTransform.pivot = new Vector2(1, 0);
+            _hint.rectTransform.anchoredPosition = new Vector2(-DialogPad, 16);
+            _hint.rectTransform.sizeDelta = new Vector2(400, 30);
             _dialog.SetActive(false);
         }
 
@@ -184,12 +186,14 @@ namespace AiOn.UI
             go.transform.SetParent(parent, false);
             var t = go.GetComponent<Text>();
             t.font = _font;
-            t.fontSize = size;
             t.alignment = align;
             t.color = color;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;
+            // exact px on the 1080 reference, at the 글자 크기 setting like the rest of the UI; wrapped lines 1.15 apart
+            t.fontSize = TextScaler.Register(t, Readability.AtLeastFloor(size));
+            Readability.Paragraph(t);
             return t;
         }
 
@@ -218,21 +222,28 @@ namespace AiOn.UI
             rt.sizeDelta = size;
         }
 
-        const float PromptMinWidth = 140, PromptMaxWidth = 900, PromptPad = 18, PromptTextX = 52, PromptYThird = -44, PromptYFirst = -305;
+        const float PromptMinWidth = 140, PromptMaxWidth = 900, PromptPad = 18, PromptTextX = 54, PromptYThird = -44, PromptYFirst = -305;
+        const float ToastW = 1100, DialogW = Readable.TalkView.Width, DialogPad = 40, DialogMinH = 250;
+        Text _hint;
+        int _promptFont;
 
         /// <summary>Cutscene on / off: the dot and the prompt stay off while it runs (the same static flag for every HUD).</summary>
         public void SetCinematic(bool on) => Cinematic = on;
 
         void SizePrompt()
         {
-            if (ReferenceEquals(_promptSized, _prompt.text)) return;
-            _promptSized = _prompt.text;
+            if (ReferenceEquals(_promptSized, _prompt.text) && _prompt.fontSize == _promptFont) return;
+            _promptSized = _prompt.text; _promptFont = _prompt.fontSize;
             bool key = !string.IsNullOrEmpty(_promptKey.text);
             if (_keyCap.gameObject.activeSelf != key) _keyCap.gameObject.SetActive(key);
-            float x = key ? PromptTextX : PromptPad;
+            // the key cap and the pill grow with 글자 크기: the letter and the words never spill out of them
+            float cap = Mathf.Max(32, Mathf.Ceil(_promptKey.fontSize * 1.25f) + 6);
+            _keyCap.sizeDelta = new Vector2(cap, cap);
+            float x = key ? Mathf.Max(PromptTextX, 10 + cap + 12) : PromptPad;
             _prompt.rectTransform.offsetMin = new Vector2(x, 0);
             float w = Mathf.Clamp(Mathf.Ceil(_prompt.preferredWidth) + x + PromptPad + 2, PromptMinWidth, PromptMaxWidth);
-            _promptBg.sizeDelta = new Vector2(w, _promptBg.sizeDelta.y);
+            float h = Mathf.Max(50, Mathf.Max(cap + 12, Mathf.Ceil(_prompt.preferredHeight) + 16));
+            _promptBg.sizeDelta = new Vector2(w, h);
         }
 
         // ---------- behaviour ----------
@@ -265,15 +276,47 @@ namespace AiOn.UI
 
         void ShowLine()
         {
-            _line.text = _lines[_index];
+            Readability.Set(_line, _lines[_index]);
             _counter.text = _lines.Count > 1 ? $"{_index + 1} / {_lines.Count}" : "";
+            LayoutDialog();
             _armedAt = Time.unscaledTime + 0.22f; // the key that opened it does not skip the first line
+        }
+
+        /// <summary>
+        /// The dialog's parts stacked by their measured heights (speaker, role, the line), the box as tall as they need
+        /// with a row for the key hint under them: a long line or 글자 크기 150 % grows the box, it never spills out.
+        /// </summary>
+        void LayoutDialog()
+        {
+            float y = 22, w = DialogW - DialogPad * 2;
+            float sh = Mathf.Max(44, Mathf.Ceil(_speaker.preferredHeight));
+            Place(_speaker.rectTransform, new Vector2(DialogPad, -y), new Vector2(DialogW - 300, sh));
+            y += sh + 2;
+            bool role = !string.IsNullOrEmpty(_role.text);
+            if (_role.gameObject.activeSelf != role) _role.gameObject.SetActive(role);
+            if (role)
+            {
+                float rh = Mathf.Max(30, Mathf.Ceil(_role.preferredHeight));
+                Place(_role.rectTransform, new Vector2(DialogPad, -y), new Vector2(DialogW - 300, rh));
+                y += rh;
+            }
+            _counter.rectTransform.sizeDelta = new Vector2(200, Mathf.Max(30, Mathf.Ceil(_counter.preferredHeight)));
+            y += 14;
+            Place(_line.rectTransform, new Vector2(DialogPad, -y), new Vector2(w, 40));
+            float lh = Mathf.Max(40, Mathf.Ceil(_line.preferredHeight));
+            Place(_line.rectTransform, new Vector2(DialogPad, -y), new Vector2(w, lh));
+            float hh = Mathf.Max(30, Mathf.Ceil(_hint.preferredHeight));
+            _hint.rectTransform.sizeDelta = new Vector2(Mathf.Max(400, Mathf.Ceil(_hint.preferredWidth) + 4), hh);
+            var box = (RectTransform)_dialog.transform;
+            box.sizeDelta = new Vector2(DialogW, Mathf.Max(DialogMinH, y + lh + 14 + hh + 16));
         }
 
         public void Toast(string text, float seconds = 3.5f)
         {
             if (string.IsNullOrEmpty(text)) return;
             _toast.text = text;
+            var plate = (RectTransform)_toast.transform.parent;
+            plate.sizeDelta = new Vector2(ToastW, Mathf.Max(90, Mathf.Ceil(_toast.preferredHeight) + 28));
             _toast.transform.parent.gameObject.SetActive(true);
             _toastUntil = Time.unscaledTime + seconds;
         }

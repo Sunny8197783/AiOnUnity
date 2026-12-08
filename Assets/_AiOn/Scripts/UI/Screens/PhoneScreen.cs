@@ -22,7 +22,8 @@ namespace AiOn.UI
     /// </summary>
     public class PhoneScreen : UiScreen
     {
-        const float W = 440, H = 760; // a phone, not a tower: at most 760 tall on the 1080 reference
+        // a phone, not a tower; a little larger than the original 440 x 760 so its words can be 20-22 px (readability pass)
+        const float W = 480, H = 860;
 
         static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out var c) ? c : Color.magenta;
 
@@ -72,23 +73,31 @@ namespace AiOn.UI
                 UiKit.At(notch, fw / 2 - 48, 12, 96, 26);
             }
 
-            StatusBar(frame, fw);
+            float statusH = StatusBar(frame, fw);
 
             // Actions and the home bar along the bottom.
-            // up to three buttons in one row; more (the blackout's chat, FM, 절전 모드, 닫기) wrap two to a row
-            int perRow = _v.Actions.Count > 3 ? 2 : _v.Actions.Count, rows = (_v.Actions.Count + perRow - 1) / perRow;
-            const float homeH = 26, rowH = 64;
+            // up to three buttons in one row; more (the blackout's chat, FM, 절전 모드, 닫기) wrap two to a row, and a row
+            // whose words would not fit on one line at this 글자 크기 takes fewer buttons
+            int count = _v.Actions.Count;
+            int perRow = count > 3 ? 2 : Math.Max(1, count);
+            int labelPx = AiOn.Settings.SettingsMath.Scaled(22, TextScaler.Scale);
+            float gap = 10;
+            float Bw(int n) => (fw - 36 - gap * (n - 1)) / n;
+            while (perRow > 1 && WidestLabel() * labelPx * 0.95f + 28 > Bw(perRow)) perRow--;
+            int rows = (count + perRow - 1) / Math.Max(1, perRow);
+            const float homeH = 26;
+            float btnH = Mathf.Max(54, Readability.BoxHeight(labelPx, 1) + 16), rowH = btnH + 10;
             float actH = 10 + rows * rowH;
             float actY = fh - homeH - actH;
             var acts = UiKit.Box("Actions", frame, Hex("#0c1214")).rectTransform;
             UiKit.At(acts, 0, actY, fw, actH);
-            float gap = 10, bw = (fw - 36 - gap * (perRow - 1)) / perRow;
-            for (int i = 0; i < _v.Actions.Count; i++)
+            float bw = Bw(perRow);
+            for (int i = 0; i < count; i++)
             {
                 var a = _v.Actions[i];
-                var b = UiKit.Button("Act_" + i, acts, a.Label, rows > 1 ? 20 : 22, a.Primary ? UiKit.Teal : new Color(1, 1, 1, 0.08f),
+                var b = UiKit.ButtonPx("Act_" + i, acts, a.Label, 22, a.Primary ? UiKit.Teal : new Color(1, 1, 1, 0.08f),
                     a.Primary ? new Color(0.04f, 0.08f, 0.08f) : UiKit.Ink);
-                UiKit.At((RectTransform)b.transform, 18 + (i % perRow) * (bw + gap), 10 + (i / perRow) * rowH, bw, 54);
+                UiKit.At((RectTransform)b.transform, 18 + (i % perRow) * (bw + gap), 10 + (i / perRow) * rowH, bw, btnH);
                 var id = a.Id;
                 b.onClick.AddListener(() => Press(id));
                 b.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0);
@@ -100,22 +109,22 @@ namespace AiOn.UI
 
             // The screen: one scrolling column.
             var screen = UiKit.Box("Screen", frame, Hex("#101719")).rectTransform;
-            UiKit.At(screen, 0, 58, fw, actY - 58);
-            _content = UiKit.ScrollList("Apps", screen, 14);
+            UiKit.At(screen, 0, statusH, fw, actY - statusH);
+            _content = UiKit.ScrollList("Apps", screen, 16);
             _scroll = _content.parent.GetComponent<ScrollRect>();
-            _content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(10, 10, 10, 14);
+            _content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(12, 12, 12, 16);
 
             if (PhoneLogic.LowBattery(_v.Battery))
             {
                 var banner = Bubble(_content, Hex("#e5484d") * new Color(1, 1, 1, 0.18f));
-                UiKit.Label("Text", banner, $"<b>{PhoneLogic.BannerText(_v.Battery)}</b>", 19, Hex("#ffb4b6"));
+                UiKit.LabelPx("Text", banner, $"<b>{PhoneLogic.BannerText(_v.Battery)}</b>", 21, Hex("#ffb4b6"));
             }
-            if (_v.MapApp != null) MapApp(_content, fw - 32, _v.MapApp);
+            if (_v.MapApp != null) MapApp(_content, fw - 36, _v.MapApp);
 
             Heading(_content, "메시지");
             bool alone = _v.Messages.Count == 0 && _v.Posts.Count == 0 && _v.MapApp == null && !PhoneLogic.LowBattery(_v.Battery);
             if (alone) EmptyState(screen);
-            else if (_v.Messages.Count == 0) UiKit.Height(UiKit.Label("Empty", _content, "새 메시지가 없습니다.", 19, UiKit.Dim), 34);
+            else if (_v.Messages.Count == 0) UiKit.LabelPx("Empty", _content, "새 메시지가 없습니다.", Readability.Body, UiKit.Dim);
             else foreach (var m in _v.Messages) _lastMessage = Message(_content, m);
 
             if (_v.Posts.Count > 0)
@@ -126,11 +135,19 @@ namespace AiOn.UI
             SetFocus(0);
         }
 
+        /// <summary>The longest action label, in characters (for how many buttons fit a row).</summary>
+        int WidestLabel()
+        {
+            int n = 0;
+            foreach (var a in _v.Actions) n = Math.Max(n, (a.Label ?? "").Length);
+            return n;
+        }
+
         /// <summary>Nothing on the phone: the line centred on the screen under a small speech-bubble mark.</summary>
         static void EmptyState(RectTransform screen)
         {
             var box = UiKit.Rect("EmptyState", screen);
-            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f); box.sizeDelta = new Vector2(300, 110);
+            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f); box.sizeDelta = new Vector2(380, 130);
             var bubble = ScreenDecor.Rounded("Mark", box, new Color(1, 1, 1, 0.1f)).rectTransform;
             bubble.anchorMin = bubble.anchorMax = bubble.pivot = new Vector2(0.5f, 1); bubble.anchoredPosition = Vector2.zero; bubble.sizeDelta = new Vector2(56, 40);
             for (int i = 0; i < 3; i++)
@@ -138,7 +155,7 @@ namespace AiOn.UI
                 var dot = MapPainter.Disc("Dot", bubble, new Color(1, 1, 1, 0.45f)).rectTransform;
                 dot.anchorMin = dot.anchorMax = dot.pivot = new Vector2(0.5f, 0.5f); dot.anchoredPosition = new Vector2((i - 1) * 12, 0); dot.sizeDelta = new Vector2(7, 7);
             }
-            var t = UiKit.Label("Empty", box, "새 메시지가 없습니다.", 19, UiKit.Dim, TextAnchor.LowerCenter);
+            var t = UiKit.LabelPx("Empty", box, "새 메시지가 없습니다.", Readability.Body, UiKit.Dim, TextAnchor.LowerCenter);
             UiKit.Fill(t.rectTransform);
         }
 
@@ -151,19 +168,26 @@ namespace AiOn.UI
             return g != null ? AiOn.Game.GameRules.Hhmm(g.Minute) : PhoneLogic.StatusTime(messages);
         }
 
-        void StatusBar(RectTransform frame, float fw)
+        /// <summary>The status bar along the top; returns its height (the screen's list starts under it).</summary>
+        float StatusBar(RectTransform frame, float fw)
         {
             var (sigText, bars) = PhoneLogic.Signal(_v.Signal);
-            UiKit.At(UiKit.Label("Time", frame, $"<b>{ClockText(_v.Messages)}</b>", 19, UiKit.Ink).rectTransform, 30, 16, 120, 28);
+            float lineH = Readability.BoxHeight(AiOn.Settings.SettingsMath.Scaled(Readability.Small, TextScaler.Scale), 1);
+            float barH = Mathf.Max(58, 14 + lineH + 12), mid = 14 + lineH / 2;
+            var time = UiKit.LabelPx("Time", frame, $"<b>{ClockText(_v.Messages)}</b>", Readability.Small, UiKit.Ink, TextAnchor.MiddleLeft);
+            time.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiKit.At(time.rectTransform, 30, 14, 140, lineH);
 
             bool low = PhoneLogic.BatteryLowColour(_v.Battery);
             var battCol = low ? Hex("#ff8f92") : UiKit.Ink;
             float x = fw - 30;
-            var pct = UiKit.Label("Batt", frame, $"<b>{PhoneLogic.BatteryText(_v.Battery)}</b>", 18, battCol, TextAnchor.UpperRight);
-            UiKit.At(pct.rectTransform, x - 56, 17, 56, 26);
-            x -= 62;
+            var pct = UiKit.LabelPx("Batt", frame, $"<b>{PhoneLogic.BatteryText(_v.Battery)}</b>", Readability.Meta, battCol, TextAnchor.MiddleRight);
+            pct.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float pw = Mathf.Ceil(pct.preferredWidth) + 2;
+            UiKit.At(pct.rectTransform, x - pw, 14, pw, lineH);
+            x -= pw + 6;
             var shell = UiKit.Box("BattShell", frame, new Color(1, 1, 1, 0.35f)).rectTransform;
-            UiKit.At(shell, x - 26, 22, 26, 13);
+            UiKit.At(shell, x - 26, mid - 6.5f, 26, 13);
             var inner = UiKit.Box("BattIn", shell, Hex("#0a0e10")).rectTransform;
             UiKit.Fill(inner, 1.5f, 1.5f);
             var fill = UiKit.Box("BattFill", inner, battCol).rectTransform;
@@ -174,38 +198,48 @@ namespace AiOn.UI
             var note = PhoneLogic.SignalNote(bars);
             if (note != null)
             {
-                var n = UiKit.Label("SigNote", frame, note, 15, Hex("#ffd27f"), TextAnchor.UpperRight);
-                UiKit.At(n.rectTransform, x - 90, 20, 90, 24);
-                x -= 96;
+                var n = UiKit.LabelPx("SigNote", frame, note, Readability.Meta, Hex("#ffd27f"), TextAnchor.MiddleRight);
+                n.horizontalOverflow = HorizontalWrapMode.Overflow;
+                float nw = Mathf.Ceil(n.preferredWidth) + 2;
+                UiKit.At(n.rectTransform, x - nw, 14, nw, lineH);
+                x -= nw + 6;
             }
             // Four bars, lit up to the signal; the spoken text is the object's name (aria-label in the original).
             var sig = UiKit.Rect("Signal " + sigText, frame);
-            UiKit.At(sig, x - 21, 20, 21, 16);
+            UiKit.At(sig, x - 21, mid - 8, 21, 16);
             float[] hs = { 5, 9, 13, 16 };
             for (int i = 0; i < 4; i++)
                 UiKit.At(UiKit.Box("Bar", sig, i < bars ? Color.white : new Color(1, 1, 1, 0.25f)).rectTransform, i * 5.5f, 16 - hs[i], 4, hs[i]);
+            return barH;
         }
 
         static RectTransform Bubble(RectTransform parent, Color bg, int padL = 14, int padR = 14)
         {
             var box = UiKit.Box("Bubble", parent, bg).rectTransform;
             var lay = box.gameObject.AddComponent<VerticalLayoutGroup>();
-            lay.padding = new RectOffset(padL, padR, 10, 12);
-            lay.spacing = 4;
+            lay.padding = new RectOffset(padL, padR, 12, 14);
+            lay.spacing = 6;
             lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = true; lay.childForceExpandHeight = false;
             return box;
         }
 
         static void Heading(RectTransform parent, string text) =>
-            UiKit.Height(UiKit.Label("Heading", parent, $"<b>{text}</b>", 21, UiKit.Ink), 32);
+            UiKit.LabelPx("Heading", parent, $"<b>{text}</b>", Readability.Button, UiKit.Ink);
 
-        // Head line: left part, and the time pinned to the right of the same line.
+        // Head line: left part, and the time kept whole at the right of the same line (the left part wraps before it).
         static void HeadLine(RectTransform bubble, string left, string time)
         {
-            var head = UiKit.Label("Head", bubble, left, 16, Hex("#b9c6cc"));
-            var t = UiKit.Label("Time", head.transform, time ?? "", 16, Hex("#7d8a90"), TextAnchor.UpperRight);
-            UiKit.Fill(t.rectTransform);
+            var row = UiKit.Rect("HeadRow", bubble);
+            var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 10; h.childAlignment = TextAnchor.UpperLeft;
+            h.childControlWidth = true; h.childForceExpandWidth = false; h.childControlHeight = true; h.childForceExpandHeight = false;
+            var head = UiKit.LabelPx("Head", row, left, Readability.Meta, Hex("#b9c6cc"));
+            head.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            var t = UiKit.LabelPx("Time", row, time ?? "", Readability.Meta, Readability.InkMuted, TextAnchor.UpperRight);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var tle = t.gameObject.AddComponent<LayoutElement>();
+            tle.minWidth = tle.preferredWidth = Mathf.Ceil(t.preferredWidth) + 2;
         }
 
         RectTransform Message(RectTransform parent, PhoneMessage m)
@@ -242,7 +276,7 @@ namespace AiOn.UI
             }
             else left = $"<b>{head.From}</b>";
             HeadLine(b, left, head.Time);
-            UiKit.Label("Text", b, m.Text ?? "", 20, UiKit.Ink).supportRichText = false;
+            UiKit.LabelPx("Text", b, m.Text ?? "", Readability.Body, UiKit.Ink).supportRichText = false;
             // A thin coloured edge along the left for official texts (the original's border).
             var edge = b.Find("Edge") as RectTransform;
             if (edge) { edge.anchorMin = Vector2.zero; edge.anchorMax = new Vector2(0, 1); edge.pivot = new Vector2(0, 0.5f); edge.offsetMin = Vector2.zero; edge.offsetMax = new Vector2(4, 0); }
@@ -254,8 +288,8 @@ namespace AiOn.UI
         {
             var b = Bubble(parent, Hex("#1b2226"));
             HeadLine(b, $"<color=#b9c0c3>(#)</color> <b><color=#e8eded>{(string.IsNullOrEmpty(m.From) ? "SNS" : m.From)}</color></b>", m.Time);
-            UiKit.Label("Text", b, m.Text ?? "", 20, UiKit.Ink).supportRichText = false;
-            UiKit.Label("Foot", b, $"공유 {PhoneLogic.ShareCount(m.ShareKey ?? m.Text)}", 15, Hex("#7d8a90"));
+            UiKit.LabelPx("Text", b, m.Text ?? "", Readability.Body, UiKit.Ink).supportRichText = false;
+            UiKit.LabelPx("Foot", b, $"공유 {PhoneLogic.ShareCount(m.ShareKey ?? m.Text)}", Readability.Meta, Readability.InkMuted);
         }
 
         void MapApp(RectTransform parent, float width, string state)
@@ -263,6 +297,7 @@ namespace AiOn.UI
             var map = UiKit.Box("MapApp", parent, Hex("#dfe6e2")).rectTransform;
             UiKit.Height(map.GetComponent<Image>(), 192);
             map.gameObject.AddComponent<RectMask2D>();
+            float chipH = Readability.BoxHeight(AiOn.Settings.SettingsMath.Scaled(Readability.Small, TextScaler.Scale), 1) + 8;
             bool dim = state != "ok";
             Color road = dim ? new Color(0.7f, 0.72f, 0.72f, 0.5f) : Color.white;
             Color park = dim ? new Color(0.62f, 0.66f, 0.64f, 0.5f) : Hex("#bfdcc4");
@@ -280,8 +315,9 @@ namespace AiOn.UI
             if (state == "ok")
             {
                 UiKit.At(UiKit.Box("Pin", map, Hex("#5aa6ff")).rectTransform, 150, 94, 14, 14);
-                Chip(map, $"<b>{title}</b>", 12, 110);
-                Chip(map, sub, 12, 148);
+                Chip(map, $"<b>{title}</b>", 12, 104, chipH);
+                Chip(map, sub, 12, 104 + chipH + 8, chipH);
+                UiKit.Height(map.GetComponent<Image>(), Mathf.Max(192, 104 + chipH * 2 + 8 + 14));
             }
             else
             {
@@ -299,20 +335,28 @@ namespace AiOn.UI
                     var ic = UiKit.Label("Icon", map, "<b>!</b>", 30, col, TextAnchor.UpperCenter);
                     UiKit.At(ic.rectTransform, 0, 26, width, 40);
                 }
-                UiKit.At(UiKit.Label("Title", map, $"<b>{title}</b>", 21, col, TextAnchor.UpperCenter).rectTransform, 0, 76, width, 30);
-                UiKit.At(UiKit.Label("Sub", map, sub, 17, col, TextAnchor.UpperCenter).rectTransform, 0, 110, width, 26);
+                // the title and the line under it, each as tall as its words (the map grows to hold them)
+                var tt = UiKit.LabelPx("Title", map, $"<b>{title}</b>", Readability.Body, col, TextAnchor.UpperCenter);
+                UiKit.At(tt.rectTransform, 12, 76, width - 24, 30);
+                float th = Mathf.Ceil(tt.preferredHeight) + 2;
+                UiKit.At(tt.rectTransform, 12, 76, width - 24, th);
+                var st = UiKit.LabelPx("Sub", map, sub, Readability.Small, col, TextAnchor.UpperCenter);
+                UiKit.At(st.rectTransform, 12, 76 + th + 4, width - 24, 30);
+                float sh = Mathf.Ceil(st.preferredHeight) + 2;
+                UiKit.At(st.rectTransform, 12, 76 + th + 4, width - 24, sh);
+                UiKit.Height(map.GetComponent<Image>(), Mathf.Max(192, 76 + th + 4 + sh + 18));
             }
         }
 
-        static void Chip(RectTransform map, string text, float x, float y)
+        static void Chip(RectTransform map, string text, float x, float y, float h)
         {
-            var t = UiKit.Label("ChipText", map, text, 18, Hex("#121619"));
+            var t = UiKit.LabelPx("ChipText", map, text, Readability.Small, Hex("#121619"), TextAnchor.MiddleLeft);
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
-            float w = t.preferredWidth + 16;
-            var bg = UiKit.Box("Chip", map, new Color(1, 1, 1, 0.9f)).rectTransform;
-            UiKit.At(bg, x, y, w, 30);
+            float w = t.preferredWidth + 20;
+            var bg = UiKit.Box("Chip", map, new Color(1, 1, 1, 0.92f)).rectTransform;
+            UiKit.At(bg, x, y, w, h);
             t.transform.SetParent(bg, false);
-            UiKit.Fill(t.rectTransform, 8, 2);
+            UiKit.Fill(t.rectTransform, 10, 2);
         }
 
         void SetFocus(int i)
@@ -403,7 +447,8 @@ namespace AiOn.UI
 
         protected override void Build()
         {
-            _shade = Root.Find("Shade")?.GetComponent<Image>();
+            var shadeT = Root.Find("Shade"); // not ?.: Unity's fake null
+            _shade = shadeT ? shadeT.GetComponent<Image>() : null;
             if (_shade) _shade.color = new Color(22 / 255f, 8 / 255f, 10 / 255f, 0.5f); // a dim shade with a trace of red (it washed the whole room red)
             if (MinigameArt.Plate("phone") && FitsOnPhone()) BuildPhone();
             else BuildSheet();
@@ -416,8 +461,14 @@ namespace AiOn.UI
         static (float cardW, float maxText) PhoneRoom()
         {
             var (_, scr) = MinigameArt.PhoneLayout(BodyW);
-            return (scr.x - 28, scr.y - 236 - 74 - 18 - 120 - 30);
+            // under the clock: the dialog's head, the rule, the note line, 확인, their gaps (at this 글자 크기)
+            return (scr.x - 28, scr.y - 236 - HeadH() - 18 - (NoteH() + 8 + OkH() + 18 + 10) - 30);
         }
+
+        static float Room(int px) => Readability.BoxHeight(AiOn.Settings.SettingsMath.Scaled(px, TextScaler.Scale), 1);
+        static float HeadH() => Mathf.Max(74, Room(28) + 22);
+        static float NoteH() => Room(Readability.Small) + 4;
+        static float OkH() => Mathf.Max(58, Room(Readability.Button) + 16);
 
         /// <summary>
         /// Whether the alert reads at full size on the handset: its text at the 글자 크기 setting's size, never shrunk,
@@ -427,9 +478,8 @@ namespace AiOn.UI
         bool FitsOnPhone()
         {
             var (cw, maxText) = PhoneRoom();
-            var probe = UiKit.Label("Probe", Window, _text ?? "", PhoneTextSize, Color.clear, style: FontStyle.Bold);
+            var probe = UiKit.LabelPx("Probe", Window, _text ?? "", PhoneTextSize, Color.clear, style: FontStyle.Bold);
             probe.supportRichText = false;
-            probe.lineSpacing = 1.12f;
             UiKit.At(probe.rectTransform, 0, 0, cw - 44, 40);
             float th = probe.preferredHeight;
             probe.gameObject.SetActive(false);
@@ -459,7 +509,7 @@ namespace AiOn.UI
             grt.anchorMin = new Vector2(0, 0); grt.anchorMax = new Vector2(1, 0.55f); grt.offsetMin = grt.offsetMax = Vector2.zero;
             grt.localEulerAngles = new Vector3(0, 0, 180);
             string clock = ClockOf(_time) ?? ClockNow();
-            UiKit.At(UiKit.Label("SbTime", screen, $"<b>{clock}</b>", 17, Color.white).rectTransform, 30, 15, 120, 24);
+            UiKit.At(UiKit.LabelPx("SbTime", screen, $"<b>{clock}</b>", Readability.Meta, Color.white).rectTransform, 30, 13, 140, Room(Readability.Meta));
             var sig = UiKit.Rect("Signal", screen);
             UiKit.At(sig, sw - 92, 19, 21, 14);
             float[] hs = { 4, 7, 10, 13 };
@@ -469,42 +519,50 @@ namespace AiOn.UI
             UiKit.Fill(UiKit.Box("In", batt, Hex("#0b0f14")).rectTransform, 1.5f, 1.5f);
             var bf = UiKit.Box("Fill", batt, Color.white).rectTransform;
             bf.anchorMin = Vector2.zero; bf.anchorMax = new Vector2(0.62f, 1); bf.offsetMin = new Vector2(2.5f, 2.5f); bf.offsetMax = new Vector2(-1, -2.5f);
-            var big = UiKit.Label("Clock", screen, clock, 92, new Color(1, 1, 1, 0.92f), TextAnchor.UpperCenter);
-            UiKit.At(big.rectTransform, 0, 70, sw, 110);
+            // the lock-screen clock is a picture of a clock: it keeps its 92 px at every 글자 크기 (the dialog's words grow)
+            var big = UiKit.LabelPx("Clock", screen, clock, Mathf.RoundToInt(92 / Mathf.Max(1f, TextScaler.Scale)), new Color(1, 1, 1, 0.92f), TextAnchor.UpperCenter);
+            UiKit.At(big.rectTransform, 0, 70, sw, 112);
 
             // the alert dialog
             _card = ScreenDecor.Rounded("Alert", screen, Hex("#f7f8fa")).rectTransform;
             float cw = sw - 28;
             var col = LevelColor;
+            float headH = HeadH(), noteH = NoteH(), okH = OkH();
             var head = UiKit.Rect("Head", _card);
-            UiKit.At(head, 0, 0, cw, 74);
+            UiKit.At(head, 0, 0, cw, headH);
             var mark = MapPainter.Disc("Mark", head, col).rectTransform;
-            UiKit.At(mark, 20, 20, 36, 36);
-            UiKit.Fill(UiKit.Label("Icon", mark, $"<b>{(_level == "safety" ? "i" : "!")}</b>", 24, Color.white, TextAnchor.MiddleCenter).rectTransform);
-            var kind = UiKit.Label("Kind", head, $"<b>{_kind}</b>", 27, col, TextAnchor.MiddleLeft);
-            kind.resizeTextForBestFit = true; kind.resizeTextMinSize = 18; kind.resizeTextMaxSize = 27;
-            UiKit.At(kind.rectTransform, 66, 0, cw - 66 - 110, 74);
+            UiKit.At(mark, 20, headH / 2 - 18, 36, 36);
+            // the level's mark inside the 36 px disc: a glyph in a small graphic (exempt from the floor)
+            UiKit.Fill(UiKit.Print("Icon", mark, $"<b>{(_level == "safety" ? "i" : "!")}</b>", 24, Color.white, TextAnchor.MiddleCenter).rectTransform);
+            float timeW = 0;
             if (!string.IsNullOrEmpty(_time))
-                UiKit.At(UiKit.Label("Time", head, _time, 17, Hex("#5c676d"), TextAnchor.MiddleRight).rectTransform, cw - 126, 0, 108, 74);
-            UiKit.At(UiKit.Box("Rule", _card, Hex("#e1e4e8")).rectTransform, 18, 74, cw - 36, 2);
+            {
+                var tm = UiKit.LabelPx("Time", head, _time, Readability.Meta, Readability.PaperDim, TextAnchor.MiddleRight);
+                tm.horizontalOverflow = HorizontalWrapMode.Overflow;
+                timeW = Mathf.Ceil(tm.preferredWidth) + 2;
+                UiKit.At(tm.rectTransform, cw - 18 - timeW, 0, timeW, headH);
+            }
+            // the kind (위급재난문자 ...) at its full size: never shrunk to fit; it wraps before the time if it must
+            var kind = UiKit.LabelPx("Kind", head, $"<b>{_kind}</b>", 28, col, TextAnchor.MiddleLeft);
+            UiKit.At(kind.rectTransform, 66, 0, cw - 66 - 18 - (timeW > 0 ? timeW + 12 : 0), headH);
+            UiKit.At(UiKit.Box("Rule", _card, Hex("#e1e4e8")).rectTransform, 18, headH, cw - 36, 2);
 
-            var text = UiKit.Label("Text", _card, _text, PhoneTextSize, Hex("#121619"), style: FontStyle.Bold);
+            var text = UiKit.LabelPx("Text", _card, _text, PhoneTextSize, Hex("#121619"), style: FontStyle.Bold);
             text.supportRichText = false;
-            text.lineSpacing = 1.12f;
-            UiKit.At(text.rectTransform, 22, 92, cw - 44, 40);
+            UiKit.At(text.rectTransform, 22, headH + 18, cw - 44, 40);
             // at full size (FitsOnPhone sent anything longer to the sheet): never shrunk below the 글자 크기 setting
-            float th = Mathf.Max(40, text.preferredHeight);
+            float th = Mathf.Max(40, Mathf.Ceil(text.preferredHeight) + 2);
             text.rectTransform.sizeDelta = new Vector2(cw - 44, th);
-            float fy = 92 + th + 14;
-            UiKit.At(UiKit.Label("Note", _card, "게임 속 가상 문자입니다", 16, Hex("#7a858b"), TextAnchor.MiddleLeft).rectTransform, 22, fy, cw - 44, 26);
-            fy += 34;
-            var ok = UiKit.Button("Ok", _card, "확인", 24, col, Color.white);
-            UiKit.At((RectTransform)ok.transform, 18, fy, cw - 36, 58);
+            float fy = headH + 18 + th + 14;
+            UiKit.At(UiKit.LabelPx("Note", _card, "게임 속 가상 문자입니다", Readability.Small, Readability.PaperDim, TextAnchor.MiddleLeft).rectTransform, 22, fy, cw - 44, noteH);
+            fy += noteH + 8;
+            var ok = UiKit.ButtonPx("Ok", _card, "확인", Readability.Button, col, Color.white);
+            UiKit.At((RectTransform)ok.transform, 18, fy, cw - 36, okH);
             ok.onClick.AddListener(() => { if (Time.unscaledTime - OpenedAt > 0.3f) Finish(null); });
             var ring = ok.gameObject.AddComponent<Outline>(); // focused (data-autofocus)
             ring.effectColor = UiKit.Teal; ring.effectDistance = new Vector2(3, -3);
             PressFeel.On(ok);
-            float ch = fy + 58 + 18;
+            float ch = fy + okH + 18;
             _card.anchorMin = _card.anchorMax = new Vector2(0.5f, 1); _card.pivot = new Vector2(0.5f, 1);
             _card.sizeDelta = new Vector2(cw, ch);
             // under the clock when it fits, else as high as the screen allows
@@ -557,33 +615,41 @@ namespace AiOn.UI
             Window.anchorMin = Window.anchorMax = Window.pivot = new Vector2(0.5f, 1);
 
             var headCol = _level == "critical" ? Hex("#e5484d") : _level == "urgent" ? Hex("#d97a1f") : Hex("#2f3b41");
+            float headH = Mathf.Max(76, Room(30) + 20);
             var head = UiKit.Box("Head", Window, headCol).rectTransform;
-            UiKit.At(head, 0, 0, W, 76);
-            var icon = UiKit.Label("Icon", head, $"<b>{(_level == "safety" ? "i" : "!")}</b>", 30, headCol, TextAnchor.MiddleCenter);
+            UiKit.At(head, 0, 0, W, headH);
+            // the level's mark inside the 36 px badge: a glyph in a small graphic (exempt from the floor)
+            var icon = UiKit.Print("Icon", head, $"<b>{(_level == "safety" ? "i" : "!")}</b>", 26, headCol, TextAnchor.MiddleCenter);
             var iconBg = UiKit.Box("IconBg", head, Color.white).rectTransform;
-            UiKit.At(iconBg, 26, 20, 36, 36);
+            UiKit.At(iconBg, 26, headH / 2 - 18, 36, 36);
             icon.transform.SetParent(iconBg, false);
             UiKit.Fill(icon.rectTransform);
-            UiKit.At(UiKit.Label("Kind", head, $"<b>{_kind}</b>", 30, Color.white, TextAnchor.MiddleLeft).rectTransform, 78, 0, 560, 76);
+            float timeW = 0;
             if (!string.IsNullOrEmpty(_time))
-                UiKit.At(UiKit.Label("Time", head, $"<b>{_time}</b>", 24, Color.white, TextAnchor.MiddleRight).rectTransform, W - 230, 0, 200, 76);
+            {
+                var tm = UiKit.LabelPx("Time", head, $"<b>{_time}</b>", Readability.Button, Color.white, TextAnchor.MiddleRight);
+                tm.horizontalOverflow = HorizontalWrapMode.Overflow;
+                timeW = Mathf.Ceil(tm.preferredWidth) + 2;
+                UiKit.At(tm.rectTransform, W - 30 - timeW, 0, timeW, headH);
+            }
+            UiKit.At(UiKit.LabelPx("Kind", head, $"<b>{_kind}</b>", 30, Color.white, TextAnchor.MiddleLeft).rectTransform, 78, 0, W - 78 - 30 - (timeW > 0 ? timeW + 16 : 0), headH);
 
-            var text = UiKit.Label("Text", Window, _text, 32, Hex("#121619"), style: FontStyle.Bold);
+            var text = UiKit.LabelPx("Text", Window, _text, 32, Hex("#121619"), style: FontStyle.Bold);
             text.supportRichText = false;
-            text.lineSpacing = 1.15f;
-            UiKit.At(text.rectTransform, 30, 76 + 28, W - 60, 40);
-            float th = Mathf.Max(40, text.preferredHeight);
+            UiKit.At(text.rectTransform, 30, headH + 28, W - 60, 40);
+            float th = Mathf.Max(40, Mathf.Ceil(text.preferredHeight) + 2);
             text.rectTransform.sizeDelta = new Vector2(W - 60, th);
 
-            float fy = 76 + 28 + th + 22;
-            UiKit.At(UiKit.Label("Note", Window, "게임 속 가상 문자입니다", 19, Hex("#5c676d"), TextAnchor.MiddleLeft).rectTransform, 28, fy, 500, 60);
-            var ok = UiKit.Button("Ok", Window, "확인", 24, Hex("#121619"), Color.white);
-            UiKit.At((RectTransform)ok.transform, W - 28 - 170, fy, 170, 60);
+            float fy = headH + 28 + th + 22;
+            var ok = UiKit.ButtonPx("Ok", Window, "확인", Readability.Button, Hex("#121619"), Color.white);
+            float okW = Terminal.FitWidth(ok, 170), okH = Mathf.Max(60, Room(Readability.Button) + 18);
+            UiKit.At(UiKit.LabelPx("Note", Window, "게임 속 가상 문자입니다", Readability.Small, Readability.PaperDim, TextAnchor.MiddleLeft).rectTransform, 28, fy, W - 56 - okW - 20, okH);
+            UiKit.At((RectTransform)ok.transform, W - 28 - okW, fy, okW, okH);
             ok.onClick.AddListener(() => { if (Time.unscaledTime - OpenedAt > 0.3f) Finish(null); });
             var ring = ok.gameObject.AddComponent<Outline>(); // focused (data-autofocus)
             ring.effectColor = UiKit.Teal; ring.effectDistance = new Vector2(3, -3);
 
-            Window.sizeDelta = new Vector2(W, fy + 60 + 26);
+            Window.sizeDelta = new Vector2(W, fy + okH + 26);
             Window.anchoredPosition = new Vector2(0, -_targetY + 60);
         }
 

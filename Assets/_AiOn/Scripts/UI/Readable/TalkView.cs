@@ -49,8 +49,13 @@ namespace AiOn.UI.Readable
 
     sealed class TalkView
     {
-        /// <summary>The box: 1240 wide at the bottom of the screen, as tall as its line needs (never under 140).</summary>
-        public const float Width = 1240, Bottom = 50, MinH = 140, MaxH = 560, CuePad = 44;
+        /// <summary>
+        /// The box: 1080 wide at the bottom of the screen, as tall as its line needs (never under 140). With 40 px sides the
+        /// line is 1000 px: about 41 syllables at 26 px (primary reading size), inside the 30-42 a line reads comfortably at.
+        /// </summary>
+        public const float Width = 1080, Bottom = 50, MinH = 140, MaxH = 600, PadX = 40;
+        /// <summary>The talk line, the speaker and the role (px, UiKit.LabelPx); the staged plate's line and name.</summary>
+        public const int LineSize = Readability.Read + 1, SpeakerSize = 30, RoleSize = Readability.Body, StagedLineSize = 26, StagedSpeakerSize = Readability.Read - 1;
         /// <summary>The staged plate: narrower, lower, lighter.</summary>
         public const float StagedWidth = 1040, StagedBottom = 64, StagedBottomCinematic = 124, StagedMinH = 96;
         static readonly Color BoxBg = new(0.04f, 0.06f, 0.07f, 0.97f);
@@ -85,29 +90,29 @@ namespace AiOn.UI.Readable
 
         void Plain(RectTransform root, TalkOptions o)
         {
-            _accent = UiKit.Teal; _width = Width; _minH = MinH; _lineTop = 72; _lineW = Width - 68;
+            _accent = UiKit.Teal; _width = Width; _minH = MinH; _lineTop = 76; _lineW = Width - PadX * 2;
             Box = UiKit.Box("Talk", root, BoxBg).rectTransform;
             Box.anchorMin = Box.anchorMax = Box.pivot = new Vector2(0.5f, 0);
             Box.anchoredPosition = new Vector2(0, Bottom);
             Box.sizeDelta = new Vector2(Width, MinH);
-            UiKit.At(UiKit.Label("Speaker", Box, o.Speaker ?? "", 30, UiKit.Teal, style: FontStyle.Bold).rectTransform, 34, 20, Width - 300, 40);
-            _count = UiKit.Label("Count", Box, "", 20, UiKit.Dim, TextAnchor.UpperRight);
-            UiKit.At(_count.rectTransform, Width - 244, 22, 210, 30);
-            Tail(34, 28, UiKit.Ink, UiKit.Dim);
+            UiKit.At(UiKit.LabelPx("Speaker", Box, o.Speaker ?? "", SpeakerSize, UiKit.Teal, style: FontStyle.Bold).rectTransform, PadX, 22, Width - 300, 44);
+            _count = UiKit.LabelPx("Count", Box, "", Readability.Small, UiKit.Dim, TextAnchor.UpperRight);
+            UiKit.At(_count.rectTransform, Width - PadX - 210, 24, 210, 30);
+            Tail(PadX, LineSize, UiKit.Ink, UiKit.Dim);
         }
 
         /// <summary>The "계속" mark and the line with its typer: the parts StoryOverlay drives.</summary>
         void Tail(float padX, int lineSize, Color ink, Color dim)
         {
             // the "계속" mark, bottom right, while the box waits for the advance key (StoryOverlay.Advance shows and blinks it)
-            Cue = UiKit.Label("Continue", Box, ContinueCue.Text, 18, dim, TextAnchor.LowerRight);
+            Cue = UiKit.LabelPx("Continue", Box, ContinueCue.Text, Readability.Small, dim, TextAnchor.LowerRight);
             var cueRt = Cue.rectTransform;
-            cueRt.anchorMin = cueRt.anchorMax = cueRt.pivot = new Vector2(1, 0); cueRt.anchoredPosition = new Vector2(-padX, 12); cueRt.sizeDelta = new Vector2(260, 26);
+            cueRt.anchorMin = cueRt.anchorMax = cueRt.pivot = new Vector2(1, 0); cueRt.anchoredPosition = new Vector2(-padX, CueBottom); cueRt.sizeDelta = new Vector2(260, 26);
             Cue.raycastTarget = false;
             Cue.horizontalOverflow = HorizontalWrapMode.Overflow; Cue.verticalOverflow = VerticalWrapMode.Overflow; // a larger 글자 크기 grows it up and left
             Cue.gameObject.SetActive(false);
 
-            Line = UiKit.Label("Line", Box, "", lineSize, ink);
+            Line = UiKit.LabelPx("Line", Box, "", lineSize, ink); // wrapped at 1.15 line spacing
             UiKit.At(Line.rectTransform, padX, _lineTop, _lineW, 40);
             Typer = Line.gameObject.AddComponent<TalkTyper>();
         }
@@ -122,7 +127,7 @@ namespace AiOn.UI.Readable
             v._width = staged ? StagedWidth : Width;
             v._minH = staged ? StagedMinH : MinH;
             if (staged && look.Light) v.EmphasisHex = ReadableUi.Hex(look.Accent);
-            float padX = staged ? 30 : 34, top = staged ? 14 : 20;
+            float padX = staged ? 32 : PadX, top = staged ? 16 : 22;
             Color ink = staged ? look.Ink : UiKit.Ink, dim = staged ? look.Dim : UiKit.Dim;
 
             var bg = UiKit.Box("Talk", root, staged ? look.Plate : BoxBg);
@@ -146,14 +151,14 @@ namespace AiOn.UI.Readable
             // the speaker plate: the name on a chip tinted with the voice's colour
             Color under = staged ? look.Plate : BoxBg; under.a = 1;
             Image plate = string.IsNullOrEmpty(o.Speaker) ? null : ReadableUi.Rounded("SpeakerPlate", box, ScreenDecor.Over(under, v._accent, 0.16f));
-            var speaker = UiKit.Label("Speaker", box, (miss ? "△ " : "") + (o.Speaker ?? ""), staged ? 22 : 30, v._accent, style: FontStyle.Bold);
+            var speaker = UiKit.LabelPx("Speaker", box, (miss ? "△ " : "") + (o.Speaker ?? ""), staged ? StagedSpeakerSize : SpeakerSize, v._accent, style: FontStyle.Bold);
             UiKit.At(speaker.rectTransform, padX, top, nameW, 40);
-            float sh = Mathf.Max(staged ? 30 : 40, Mathf.Ceil(speaker.preferredHeight)); // a larger 글자 크기 pushes the rest down, it does not overlap it
+            float sh = Mathf.Max(staged ? 32 : 40, Mathf.Ceil(speaker.preferredHeight)); // a larger 글자 크기 pushes the rest down, it does not overlap it
             UiKit.At(speaker.rectTransform, padX, top, nameW, sh);
             float plateW = plate ? Mathf.Min(nameW, Mathf.Ceil(speaker.preferredWidth)) + 24 : 0;
             if (plate) UiKit.At(plate.rectTransform, padX - 12, top - 3, plateW, sh + 4);
             bool hasRole = !string.IsNullOrEmpty(o.Role);
-            var role = UiKit.Label("Role", box, o.Role ?? "", staged ? 18 : 21, dim);
+            var role = UiKit.LabelPx("Role", box, o.Role ?? "", staged ? Readability.Small : RoleSize, dim);
             role.gameObject.SetActive(hasRole);
             float rh = 0;
             if (staged)
@@ -169,10 +174,10 @@ namespace AiOn.UI.Readable
                 rh = hasRole ? Mathf.Max(30, Mathf.Ceil(role.preferredHeight)) : 0;
                 UiKit.At(role.rectTransform, padX, top + sh + 4, nameW, Mathf.Max(30, rh));
             }
-            v._lineTop = staged ? top + sh + 8 : hasRole ? top + sh + rh + 12 : top + sh + 12; // 102 with a role, 72 without (at 글자 크기 100 %)
+            v._lineTop = staged ? top + sh + 10 : hasRole ? top + sh + rh + 14 : top + sh + 14; // 110 with a role, 76 without (at 글자 크기 100 %)
             v._lineW = v._width - padX * 2;
 
-            v._count = UiKit.Label("Count", box, "", staged ? 18 : 20, dim, TextAnchor.UpperRight);
+            v._count = UiKit.LabelPx("Count", box, "", staged ? Readability.Meta : Readability.Small, dim, TextAnchor.UpperRight);
             UiKit.At(v._count.rectTransform, v._width - padX - 210, top + 2, 210, 30);
             if (TalkLook.Pips(lines))
             {
@@ -189,20 +194,32 @@ namespace AiOn.UI.Readable
                 }
             }
 
-            Tail(padX, staged ? 26 : 28, ink, dim);
+            Tail(padX, staged ? StagedLineSize : LineSize, ink, dim);
         }
 
         /// <summary>
         /// Shows line index of count: the box is sized from the whole line, the counter moves on, and with type the line
         /// then types itself out. progress: TalkOptions.Progress, shown when the talk has one line.
         /// </summary>
+        /// <summary>The "계속" mark's distance from the box's bottom edge.</summary>
+        const float CueBottom = 14;
+
         public void Show(int index, int count, string text, bool waits, string progress, bool type)
         {
             Typer.Complete();
+            text = Readability.Rich(text ?? "", Line.color); // its own size tags lifted, old greys brightened (once, on the line as given)
             Line.text = text;
             float lh = Mathf.Ceil(Line.preferredHeight);
             Line.rectTransform.sizeDelta = new Vector2(_lineW, lh);
-            Box.sizeDelta = new Vector2(_width, Mathf.Clamp(_lineTop + lh + (waits ? CuePad : 30), _minH, MaxH)); // room under the line for the mark
+            // the mark sized to its words (it grows with 글자 크기); the box keeps a clear row for it under the line
+            float cueH = 26;
+            if (Cue)
+            {
+                cueH = Mathf.Max(26, Mathf.Ceil(Cue.preferredHeight));
+                Cue.rectTransform.sizeDelta = new Vector2(Mathf.Max(200, Mathf.Ceil(Cue.preferredWidth) + 4), cueH);
+            }
+            float under = waits ? CueBottom + cueH + 12 : 32;
+            Box.sizeDelta = new Vector2(_width, Mathf.Clamp(_lineTop + lh + under, _minH, MaxH)); // room under the line for the mark
             if (_pips.Count > 0)
             {
                 for (int i = 0; i < _pips.Count; i++)
@@ -216,9 +233,13 @@ namespace AiOn.UI.Readable
 
     sealed class ChoiceListView
     {
-        public const float MinW = 520, MaxW = 1000, StagedMinW = 340, StagedMaxW = 720, Gap = 8;
+        public const float MinW = 560, MaxW = 1000, StagedMinW = 360, StagedMaxW = 760, Gap = 10;
+        /// <summary>A choice's label (Readability.Button) and the note under it (Readability.Small), px.</summary>
+        public const int LabelSize = Readability.Button, NoteSize = Readability.Small;
         static readonly Color RowBg = new(0.12f, 0.17f, 0.19f, 0.98f), RowOffBg = new(0.07f, 0.09f, 0.1f, 0.98f);
-        static readonly Color Taken = new(0.55f, 0.6f, 0.62f), Locked = new(0.45f, 0.49f, 0.51f);
+        // a choice that cannot be picked reads dimmer than the open ones, but never as grey on grey: the spec's muted ink
+        // for one already taken, a touch below it for a locked one (its mark and darker row say the rest)
+        static readonly Color Taken = Readability.InkMuted, Locked = new Color32(0xAE, 0xB9, 0xC4, 255);
         static readonly Color CapInk = new(0.04f, 0.08f, 0.08f);
 
         sealed class Row
@@ -267,13 +288,13 @@ namespace AiOn.UI.Readable
             for (int i = 0; i < choices.Count; i++)
             {
                 var c = choices[i];
-                var b = UiKit.Button("Choice" + i, List, (i + 1) + ". " + (c.Label ?? ""), 24, c.Disabled ? RowOffBg : RowBg, c.Disabled ? Locked : UiKit.Ink);
+                var b = UiKit.ButtonPx("Choice" + i, List, (i + 1) + ". " + (c.Label ?? ""), LabelSize, c.Disabled ? RowOffBg : RowBg, c.Disabled ? Locked : UiKit.Ink);
                 b.interactable = !c.Disabled;
-                UiKit.Height(b, Mathf.Round(60 * ReadableUi.Grow));
+                UiKit.Height(b, Mathf.Round(64 * ReadableUi.Grow));
                 int index = i;
                 b.onClick.AddListener(() => onClick(index));
             }
-            List.sizeDelta = new Vector2(760, 10);
+            List.sizeDelta = new Vector2(820, 10);
             LayoutRebuilder.ForceRebuildLayoutImmediate(List);
         }
 
@@ -302,7 +323,7 @@ namespace AiOn.UI.Readable
             ReadableUi.Col(list, 0, 0, 0, 0, Gap);
             list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            float grow = ReadableUi.Grow, cap = Mathf.Round(36 * grow), iconSize = Mathf.Round(26 * grow), widest = 0;
+            float grow = ReadableUi.Grow, cap = Mathf.Round(38 * grow), iconSize = Mathf.Round(28 * grow), widest = 0;
             // one icon column for the whole list: a row whose words match no icon keeps its cell empty, so every label
             // starts on the same line. A choice that cannot be picked keeps its text mark ("✓", "⊘") and gets no second one.
             var heads = new string[choices.Count];
@@ -322,39 +343,39 @@ namespace AiOn.UI.Readable
                 b.transition = Selectable.Transition.None; // the focus paint below is the row's whole hover / focus look
                 var nav = b.navigation; nav.mode = Navigation.Mode.None; b.navigation = nav;
                 b.interactable = !c.Disabled;
-                ReadableUi.Row(row.Bg, 12, 20, 10, 10, 14, TextAnchor.MiddleLeft);
-                ReadableUi.Element(row.Bg).minHeight = staged ? 54 : 60;
+                ReadableUi.Row(row.Bg, 14, 22, 12, 12, 16, TextAnchor.MiddleLeft);
+                ReadableUi.Element(row.Bg).minHeight = staged ? 58 : 64;
 
                 // the key that picks it
                 row.Cap = ReadableUi.Rounded("Key", row.Bg.transform, c.Disabled ? ScreenDecor.Over(v._offBg, Color.white, 0.06f) : v._capBg);
                 ReadableUi.Fixed(row.Cap, cap, cap);
-                row.Num = UiKit.Label("N", row.Cap.transform, (i + 1).ToString(), 20, c.Disabled ? lockedInk : ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+                row.Num = UiKit.LabelPx("N", row.Cap.transform, (i + 1).ToString(), Readability.Body, c.Disabled ? lockedInk : ink, TextAnchor.MiddleCenter, FontStyle.Bold);
                 UiKit.Fill(row.Num.rectTransform);
                 row.Num.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-                float fixedW = 12 + cap + 14 + 20;
+                float fixedW = 14 + cap + 16 + 22;
                 if (iconColumn)
                 {
                     if (glyphs[i] != null) ReadableUi.Fixed(IconView.Make("Icon", row.Bg.transform, glyphs[i], iconSize, v._accent), iconSize, iconSize);
                     else ReadableUi.Fixed(UiKit.Rect("Icon", row.Bg.transform), iconSize, iconSize);
-                    fixedW += iconSize + 14;
+                    fixedW += iconSize + 16;
                 }
 
                 var body = UiKit.Rect("Body", row.Bg.transform);
-                ReadableUi.Col(body, 0, 0, 0, 0, 5, stretch: false);
+                ReadableUi.Col(body, 0, 0, 0, 0, 6, stretch: false);
                 ReadableUi.Flex(body);
                 // taken: "✓" and dim; locked: "⊘", dimmer, its reason (if any) under it; open: the note (if any) under it
                 string shown = taken ? "✓ " + head : locked ? "⊘ " + head : head;
-                var label = UiKit.Label("Text", body, shown, 24, taken ? takenInk : locked ? lockedInk : ink);
-                label.lineSpacing = 1.05f;
+                var label = UiKit.LabelPx("Text", body, shown, LabelSize, taken ? takenInk : locked ? lockedInk : ink);
+                label.lineSpacing = 1.1f;
                 float textW = label.preferredWidth;
                 if (why != null)
                 {
                     // what picking it means, or why it cannot be picked: a tag under the label
                     var tag = ReadableUi.Rounded("Why", body, ScreenDecor.Over(c.Disabled ? v._offBg : v._bg, c.Disabled ? Color.white : v._accent, c.Disabled ? 0.07f : 0.16f));
-                    ReadableUi.Row(tag, 10, 10, 3, 4, 0, TextAnchor.MiddleLeft);
-                    var note = UiKit.Label("Text", tag.transform, why, 18, c.Disabled ? lockedInk : dim);
-                    textW = Mathf.Max(textW, note.preferredWidth + 20);
+                    ReadableUi.Row(tag, 12, 12, 4, 5, 0, TextAnchor.MiddleLeft);
+                    var note = UiKit.LabelPx("Text", tag.transform, why, NoteSize, c.Disabled ? lockedInk : dim);
+                    textW = Mathf.Max(textW, note.preferredWidth + 24);
                 }
                 widest = Mathf.Max(widest, fixedW + textW);
 

@@ -32,10 +32,11 @@ namespace AiOn.UI.Readable
             switch (skin)
             {
                 case "phone": return Make(skin, new Color(0.05f, 0.07f, 0.1f, 0.94f), UiKit.Ink, UiKit.Dim, Hex("#8cc2ff"));
-                case "intercom": return Make(skin, new Color(0.04f, 0.08f, 0.07f, 0.94f), Hex("#d9f2e3"), Hex("#8fb3a0"), Hex("#7fe0a0"));
-                case "desk": return Make(skin, new Color(0.11f, 0.09f, 0.07f, 0.93f), Hex("#f3ece0"), Hex("#b3a796"), UiKit.Amber);
-                case "night": return Make(skin, new Color(0.02f, 0.03f, 0.05f, 0.9f), Hex("#dfe6ee"), Hex("#8794a4"), Hex("#9db8e8"));
-                case "paper": return Make(skin, Hex("#f4f0e7", 0.97f), Hex("#1c2326"), Hex("#5b666b"), Hex("#8a4f00"), light: true);
+                // muted lines no darker than the spec's #B8C4D0 on the dark plates (a tint of each skin), paper's dim no lighter than #556068
+                case "intercom": return Make(skin, new Color(0.04f, 0.08f, 0.07f, 0.94f), Hex("#e3f5ea"), Hex("#b3d1c1"), Hex("#7fe0a0"));
+                case "desk": return Make(skin, new Color(0.11f, 0.09f, 0.07f, 0.93f), Hex("#f5efe4"), Hex("#d0c5b4"), UiKit.Amber);
+                case "night": return Make(skin, new Color(0.02f, 0.03f, 0.05f, 0.92f), Hex("#e6ecf2"), Hex("#b8c4d0"), Hex("#9db8e8"));
+                case "paper": return Make(skin, Hex("#f4f0e7", 0.97f), Readability.PaperInk, Readability.PaperDim, Hex("#8a4f00"), light: true);
                 default: return Make(null, HudTheme.SlateDense, UiKit.Ink, UiKit.Dim, UiKit.Teal);
             }
         }
@@ -114,17 +115,17 @@ namespace AiOn.UI.Readable
     {
         public static Image Build(Transform parent, string key, string tagText, Color tagColor, string text)
         {
+            // the source as an eyebrow (meta size, bold, its colour), the notice under it as secondary body, 1.15 spaced
             var bg = HudTheme.Plate(key, parent, dense: true);
-            ReadableUi.Col(bg, 18, 16, 10, 12, 3);
+            ReadableUi.Col(bg, 22, 20, 12, 14, 6);
             ReadableUi.Bar(bg.transform, tagColor, 4, 8);
             var head = UiKit.Rect("Head", bg.transform);
-            ReadableUi.Row(head, 0, 0, 0, 0, 7, TextAnchor.MiddleLeft);
-            float icon = Mathf.Round(17 * ReadableUi.Grow);
+            ReadableUi.Row(head, 0, 0, 0, 0, 8, TextAnchor.MiddleLeft);
+            float icon = Mathf.Round(19 * ReadableUi.Grow);
             ReadableUi.Fixed(IconView.Make("Icon", head, ToastLook.Icon(key), icon, tagColor, 2.2f), icon, icon);
-            UiKit.Label("Tag", head, tagText, 16, tagColor, TextAnchor.MiddleLeft, FontStyle.Bold);
-            var body = UiKit.Label("Text", bg.transform, "", 20, UiKit.Ink);
-            body.text = text ?? ""; // as given: the queue compares it with the next toast's text
-            body.lineSpacing = 1.06f;
+            UiKit.LabelPx("Tag", head, tagText, Readability.Meta, tagColor, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var body = UiKit.LabelPx("Text", bg.transform, "", Readability.Body, UiKit.Ink);
+            body.text = text ?? ""; // as given (StoryOverlay already ran the readability pass): the queue compares it with the next toast's text
             return bg;
         }
     }

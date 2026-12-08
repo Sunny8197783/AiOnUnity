@@ -14,8 +14,10 @@ namespace AiOn.UI
         /// <summary>Pretendard (the original's UI font, SIL OFL, in Resources/Fonts), else a Korean OS font.</summary>
         public static Font Font => _font ? _font : _font = Resources.Load<Font>("Fonts/Pretendard-Medium") ?? Font.CreateDynamicFontFromOSFont(FontNames, 32);
 
-        public static readonly Color Ink = new(0.91f, 0.93f, 0.93f);
-        public static readonly Color Dim = new(0.6f, 0.65f, 0.68f);
+        /// <summary>Body text on a dark panel (Readability.Ink #F1F5F9).</summary>
+        public static readonly Color Ink = Readability.Ink;
+        /// <summary>Muted text on a dark panel (Readability.InkMuted #B8C4D0; was #99A6AD, grey on grey).</summary>
+        public static readonly Color Dim = Readability.InkMuted;
         public static readonly Color Teal = new(0.24f, 0.78f, 0.71f);
         public static readonly Color Amber = new(0.95f, 0.7f, 0.24f);
         public static readonly Color Red = new(0.9f, 0.28f, 0.3f);
@@ -106,13 +108,36 @@ namespace AiOn.UI
             return img;
         }
 
+        enum Sizing { Lift, Exact, Print }
+
+        /// <summary>
+        /// A label at an authored size, made readable (Readability): the size is lifted by Readability.Size (16 -> 19,
+        /// 18 -> 20, 20 -> 22, 24+ as is), every &lt;size=N&gt; in the text likewise, old dim greys brightened on dark
+        /// plates, wrapped lines spaced 1.15; then the 글자 크기 scale. Under a world-space canvas the size is kept as
+        /// authored and not scaled (a print on a prop).
+        /// </summary>
         public static Text Label(string name, Transform parent, string text, int size, Color color, TextAnchor align = TextAnchor.UpperLeft, FontStyle style = FontStyle.Normal)
+            => MakeLabel(name, parent, text, size, color, align, style, Sizing.Lift);
+
+        /// <summary>
+        /// A label at an exact spec size (Readability.Meta/Small/Body/Read/Button/Heading/Title, HudTheme.*): drawn at
+        /// max(size, 18) times 글자 크기, rich sizes only raised to the floor; otherwise as <see cref="Label"/>.
+        /// </summary>
+        public static Text LabelPx(string name, Transform parent, string text, int size, Color color, TextAnchor align = TextAnchor.UpperLeft, FontStyle style = FontStyle.Normal)
+            => MakeLabel(name, parent, text, size, color, align, style, Sizing.Exact);
+
+        /// <summary>
+        /// Small print the floor does not lift: a numeral inside a small graphic (dial ticks, a star on a tile; keep it at
+        /// Readability.PrintFloor 14 or more) or a print on a world-space prop. Still follows 글자 크기 on screen.
+        /// </summary>
+        public static Text Print(string name, Transform parent, string text, int size, Color color, TextAnchor align = TextAnchor.MiddleCenter, FontStyle style = FontStyle.Normal)
+            => MakeLabel(name, parent, text, size, color, align, style, Sizing.Print);
+
+        static Text MakeLabel(string name, Transform parent, string text, int size, Color color, TextAnchor align, FontStyle style, Sizing sizing)
         {
             var rt = Rect(name, parent);
             var t = rt.gameObject.AddComponent<Text>();
             t.font = Font;
-            t.text = AiOn.Game.EasyKorean.Of(text); // 쉬운 한국어: the plain wording when the mode is on and one exists
-            t.fontSize = TextScaler.Register(t, size); // the 글자 크기 setting
             t.color = color;
             t.alignment = align;
             t.fontStyle = style;
@@ -120,10 +145,44 @@ namespace AiOn.UI
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;
             t.supportRichText = true;
+            var s = AiOn.Game.EasyKorean.Of(text); // 쉬운 한국어: the plain wording when the mode is on and one exists (before any tag pass: it looks the string up)
+            if (TextScaler.InWorld(parent))
+            {
+                // a print on a prop: its authored size, not the HUD's 글자 크기 (TextScaler.Apply skips world texts too)
+                t.text = s;
+                t.fontSize = size;
+                return t;
+            }
+            switch (sizing)
+            {
+                case Sizing.Lift:
+                    t.text = Readability.Rich(s, color);
+                    t.fontSize = TextScaler.Register(t, Readability.Size(size)); // the 글자 크기 setting, on the lifted base
+                    Readability.Paragraph(t);
+                    break;
+                case Sizing.Exact:
+                    t.text = Readability.RichExact(s, color);
+                    t.fontSize = TextScaler.Register(t, size > 0 ? Readability.AtLeastFloor(size) : size);
+                    Readability.Paragraph(t);
+                    break;
+                default:
+                    t.text = s;
+                    t.fontSize = TextScaler.Register(t, size);
+                    Readability.MarkExempt(t);
+                    break;
+            }
             return t;
         }
 
+        /// <summary>A button whose label is an authored size (lifted like <see cref="Label"/>).</summary>
         public static Button Button(string name, Transform parent, string text, int size, Color bg, Color fg)
+            => MakeButton(name, parent, text, size, bg, fg, Sizing.Lift);
+
+        /// <summary>A button whose label is an exact spec size (Readability.Button 24, 22-26).</summary>
+        public static Button ButtonPx(string name, Transform parent, string text, int size, Color bg, Color fg)
+            => MakeButton(name, parent, text, size, bg, fg, Sizing.Exact);
+
+        static Button MakeButton(string name, Transform parent, string text, int size, Color bg, Color fg, Sizing sizing)
         {
             var img = Box(name, parent, bg, raycast: true);
             var b = img.gameObject.AddComponent<Button>();
@@ -131,9 +190,30 @@ namespace AiOn.UI
             colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f);
             colors.pressedColor = new Color(0.85f, 0.85f, 0.85f);
             b.colors = colors;
-            var t = Label("Text", img.transform, text, size, fg, TextAnchor.MiddleCenter);
+            var t = MakeLabel("Text", img.transform, text, size, fg, TextAnchor.MiddleCenter, FontStyle.Normal, sizing);
             Fill(t.rectTransform, 12, 4);
             return b;
+        }
+
+        /// <summary>
+        /// The text's box grows to its wrapped height (ContentSizeFitter, vertical preferred size), so long lines and the
+        /// 글자 크기 setting push down instead of spilling. Not for a text whose parent's layout group sizes it (that group
+        /// already gives it its preferred height when childControlHeight is on).
+        /// </summary>
+        public static Text AutoHeight(Text t)
+        {
+            if (!t) return t;
+            if (!t.TryGetComponent(out ContentSizeFitter fit)) fit = t.gameObject.AddComponent<ContentSizeFitter>(); // not ??: Unity's fake null
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            fit.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            return t;
+        }
+
+        /// <summary>Padding (px) for a vertical or horizontal layout group (Readability.Pad 32 by default).</summary>
+        public static T Padded<T>(T group, int pad = Readability.Pad) where T : LayoutGroup
+        {
+            if (group) group.padding = new RectOffset(pad, pad, pad, pad);
+            return group;
         }
 
         /// <summary>Anchors to the parent's top-left with a fixed position and size.</summary>

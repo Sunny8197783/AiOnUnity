@@ -22,7 +22,10 @@ namespace AiOn.Story
 
         /// <summary>The letterbox bar's height on the 1080p reference (StoryOverlay's bars).</summary>
         public const float Bar = 110f;
-        public const float LineWidth = 1100f, LinePad = 22f, LineFade = 0.18f;
+        // about 37 Hangul a line at the line's 26 px (Readability: 30-42), padded like every plate (24-40)
+        public const float LineWidth = 1000f, LinePad = 28f, LineFade = 0.18f;
+        /// <summary>The line's type (px, LabelPx): the words as primary reading text, the speaker as a bold amber name.</summary>
+        public const int LineTextSize = Readability.Read + 1, LineSpeakerSize = Readability.Body;
 
         /// <summary>
         /// Where the line's plate sits: (top, y). Low in the frame above the bottom bar, or under the top bar while a talk
@@ -158,13 +161,9 @@ namespace AiOn.Story
             _linePlate = HudTheme.Plate("Line", canvas.transform, dense: true).rectTransform;
             _lineGroup = _linePlate.gameObject.AddComponent<CanvasGroup>();
             _lineGroup.alpha = 0; _lineGroup.blocksRaycasts = false; _lineGroup.interactable = false;
-            _lineSpeaker = UiKit.Label("Speaker", _linePlate, "", 22, UiKit.Amber, TextAnchor.UpperLeft, FontStyle.Bold);
-            _lineText = UiKit.Label("Text", _linePlate, "", 28, UiKit.Ink);
-            foreach (var t in new[] { _lineSpeaker, _lineText })
-            {
-                var sh = t.gameObject.AddComponent<Shadow>();
-                sh.effectColor = new Color(0, 0, 0, 0.6f); sh.effectDistance = new Vector2(1, -1);
-            }
+            _lineSpeaker = UiKit.LabelPx("Speaker", _linePlate, "", LineSpeakerSize, UiKit.Amber, TextAnchor.UpperLeft, FontStyle.Bold);
+            _lineText = UiKit.LabelPx("Text", _linePlate, "", LineTextSize, UiKit.Ink); // wrapped lines spaced 1.15 by LabelPx
+            foreach (var t in new[] { _lineSpeaker, _lineText }) HudTheme.Shadowed(t);
             _lineTop = false;
             PlaceLine(false, force: true);
         }
@@ -176,7 +175,7 @@ namespace AiOn.Story
             string shown = EasyKorean.Of(text) ?? text;
             _lineSpeaker.text = speaker ?? "";
             _lineSpeaker.gameObject.SetActive(!string.IsNullOrEmpty(speaker));
-            _lineText.text = shown;
+            Readability.Set(_lineText, shown);
             float inner = LineWidth - LinePad * 2;
             float sh = string.IsNullOrEmpty(speaker) ? 0 : Mathf.Ceil(_lineSpeaker.fontSize * 1.3f);
             UiKit.At(_lineSpeaker.rectTransform, LinePad, LinePad * 0.8f, inner, Mathf.Max(1, sh));

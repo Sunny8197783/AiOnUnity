@@ -21,7 +21,8 @@ namespace AiOn.UI.Readable
         public Color MarkOk, MarkOpen, MarkNo;
         /// <summary>The accent that numbers and units are set in (#rrggbb).</summary>
         public string EmphasisHex;
-        public int TitleSize = 34;
+        /// <summary>The card's one heading (px, UiKit.LabelPx): a screen title's size, smaller for a message, larger for a decision.</summary>
+        public int TitleSize = 36;
         /// <summary>Light sheet with dark ink: colours the story wrote for the dark card are dropped.</summary>
         public bool Paper;
         /// <summary>The body sits in a rounded bubble (a message).</summary>
@@ -44,7 +45,8 @@ namespace AiOn.UI.Readable
         public const int HeaderMetaMax = 28;
 
         static readonly Color Card = new(0.07f, 0.1f, 0.11f, 0.98f);
-        static readonly Color Paper = Hex("#f4f0e7"), PaperInk = Hex("#1c2326"), PaperDim = Hex("#5b666b"), PaperHead = Hex("#8a4f00");
+        // paper ink and its dim line as the readability spec sets them (#1C2326, never lighter than #556068)
+        static readonly Color Paper = Hex("#f4f0e7"), PaperInk = Readability.PaperInk, PaperDim = Readability.PaperDim, PaperHead = Hex("#8a4f00");
         static readonly Color Blue = Hex("#8cc2ff");
 
         static Color Hex(string s) { ColorUtility.TryParseHtmlString(s, out var c); return c; }

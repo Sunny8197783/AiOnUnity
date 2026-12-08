@@ -23,7 +23,8 @@ namespace AiOn.UI
 {
     public class QuizScreen : UiScreen
     {
-        public const float W = 1320, H = 900;
+        /// <summary>1120 wide: a body line holds about 40 Hangul at 25 px (1320 ran past 50); 1000 tall for 글자 크기 아주 크게.</summary>
+        public const float W = 1120, H = 1000;
 
         public static void Register(AiOn.Story.UnityStoryHost host) => host.Screens[QuizLogic.Screen] = Open;
 
@@ -78,7 +79,7 @@ namespace AiOn.UI
 
         float BW => W - Terminal.Inset * 2;
         float BH => H - Terminal.Inset * 2 - Terminal.HeaderH - 2;
-        const float Pad = 40;
+        const float Pad = 40; // 32-40 padding (Readability.PadMax)
 
         // ---------------------------------------------------------------- pages
 
@@ -100,6 +101,10 @@ namespace AiOn.UI
             Clear(_body);
             _nav.Clear(); _cursor = -1; _primary = -1; _scroll = null; _status = null;
             if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
+            // the key line along the bottom (meta size; two lines of room when 글자 크기 makes it wrap)
+            string keysText = KeysLine();
+            float keysH = Terminal.Room(Readability.Meta, Terminal.LinesFor(keysText.Length, Readability.Meta, BW - Pad * 2));
+            _keysY = BH - 16 - keysH;
             var spoken = new System.Text.StringBuilder();
             switch (p)
             {
@@ -108,11 +113,14 @@ namespace AiOn.UI
                 case Page.PreDone: PreDone(spoken); break;
                 default: Result(spoken); break;
             }
-            var keys = UiKit.Label("Keys", _body, KeysLine(), 16, Terminal.Muted, TextAnchor.MiddleLeft);
-            UiKit.At(keys.rectTransform, Pad, BH - 40, BW - Pad * 2, 28);
+            var keys = UiKit.LabelPx("Keys", _body, keysText, Readability.Meta, Terminal.Muted, TextAnchor.LowerLeft);
+            UiKit.At(keys.rectTransform, Pad, _keysY, BW - Pad * 2, keysH);
             if (_lowVision) Speak(spoken.ToString());
             if (slide) SlideIn();
         }
+
+        /// <summary>Top of the key line (the footer's buttons and the pages' lists sit above it).</summary>
+        float _keysY;
 
         /// <summary>The new page's content slides in from the right and fades up (not under 움직임 줄이기).</summary>
         void SlideIn()
@@ -145,17 +153,29 @@ namespace AiOn.UI
             };
         }
 
-        RectTransform Column(float x, float y, float w, float h, float spacing = 14)
+        /// <summary>
+        /// The page's column, from y down to bottom: a scrolling list (so a long question or 글자 크기 아주 크게 never
+        /// spills over the footer; the cursor scrolls its row into view). PgUp/PgDn and the right stick scroll it.
+        /// </summary>
+        RectTransform Column(float y, float bottom, float spacing = 14)
         {
-            var col = UiKit.Rect("Column", _body);
-            UiKit.At(col, x, y, w, h);
-            var v = col.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.spacing = spacing; v.childAlignment = TextAnchor.UpperLeft;
-            v.childControlWidth = true; v.childForceExpandWidth = true; v.childControlHeight = true; v.childForceExpandHeight = false;
+            var col = DebriefUi.Scroll(_body, Pad - 6, y, BW - Pad * 2 + 12, Mathf.Max(120, bottom - y), out _scroll, spacing);
+            ScrollCue.Attach(_scroll, Terminal.Bg);
             return col;
         }
 
-        Button Choice(Transform parent, string label, Action act, bool primary = false, int size = 24)
+        /// <summary>A heading at the top of the page (beside the badge when there is one); returns the y under it.</summary>
+        float PageTitle(string title, int size, float x, float y, float minH)
+        {
+            float w = BW - Pad - x;
+            var t = UiKit.LabelPx("Title", _body, title, size, Terminal.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiKit.At(t.rectTransform, x, y, w, minH);
+            float h = Mathf.Max(minH, Mathf.Ceil(t.preferredHeight) + 2);
+            t.rectTransform.sizeDelta = new Vector2(w, h);
+            return y + h;
+        }
+
+        Button Choice(Transform parent, string label, Action act, bool primary = false, int size = Readability.Button)
         {
             int n = _nav.Count + 1;
             var bg = primary ? Terminal.Tint(_phase == QuizLogic.Post ? Terminal.Emerald : Terminal.Amber, 1f) : Terminal.PlateHi;
@@ -165,12 +185,12 @@ namespace AiOn.UI
             b.targetGraphic = img;
             b.navigation = new Navigation { mode = Navigation.Mode.None };
             var lay = img.gameObject.AddComponent<VerticalLayoutGroup>();
-            lay.padding = new RectOffset(24, 24, 16, 16);
+            lay.padding = new RectOffset(28, 28, 18, 18);
             lay.childAlignment = TextAnchor.MiddleLeft;
             lay.childControlWidth = true; lay.childForceExpandWidth = true; lay.childControlHeight = true; lay.childForceExpandHeight = false;
-            img.gameObject.AddComponent<LayoutElement>().minHeight = 64;
-            string mark = n <= 9 ? $"<color={(primary ? "#0B0F19" : Terminal.Rgb(Terminal.Muted))}>{n}</color>   " : "";
-            UiKit.Label("Text", img.transform, mark + label, size, primary ? Terminal.Bg : Terminal.Ink, TextAnchor.MiddleLeft, primary ? FontStyle.Bold : FontStyle.Normal);
+            img.gameObject.AddComponent<LayoutElement>().minHeight = 68;
+            string mark = n <= 9 ? $"<b><color={(primary ? "#0B0F19" : Terminal.Rgb(Terminal.Muted))}>{n}</color></b>   " : "";
+            UiKit.LabelPx("Text", img.transform, mark + label, size, primary ? Terminal.Bg : Terminal.Ink, TextAnchor.MiddleLeft, primary ? FontStyle.Bold : FontStyle.Normal);
             var trig = img.gameObject.AddComponent<EventTrigger>();
             var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
             enter.callback.AddListener(_ => UiSound.Play("tick"));
@@ -193,16 +213,16 @@ namespace AiOn.UI
         void Intro(System.Text.StringBuilder spoken)
         {
             Color tone = _phase == QuizLogic.Post ? Terminal.Emerald : Terminal.Amber;
-            Badge(_phase == QuizLogic.Post ? "check" : "radio", tone, Pad, 56);
+            Badge(_phase == QuizLogic.Post ? "check" : "radio", tone, Pad, 40);
             string title = _phase == QuizLogic.Post ? (_pre != null ? "처음에 풀었던 내용을 다시 확인해요" : "이번 체험에서 배운 것을 확인해요") : "시작하기 전에, 지금 아는 만큼";
-            UiKit.At(UiKit.Label("Title", _body, title, 36, Terminal.Ink, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, Pad + 96, 60, BW - Pad * 2 - 96, 64);
-            var col = Column(Pad, 168, BW - Pad * 2, BH - 168 - 60, 18);
+            float y = PageTitle(title, 36, Pad + 96, 40, 72);
+            var col = Column(y + 24, _keysY - 16, 16);
             string body = QuizLogic.IntroBody(_phase, _pre != null, _qs.Count, _teacher);
-            UiKit.Label("Body", col, body, 24, Terminal.Ink).lineSpacing = 1.15f;
+            UiKit.LabelPx("Body", col, body, Readability.Read, Terminal.Ink);
             // what it asks about: neutral topic names (the labels would give answers away: "엘리베이터 대신 계단")
-            UiKit.Label("Topics", col, "다루는 것 · " + string.Join(" · ", _qs.Select(q => q.Item.Topic)), 18, Terminal.Muted);
-            UiKit.Label("Note", col, QuizLogic.IntroNote, 18, Terminal.Muted);
-            var gap = UiKit.Rect("Gap", col); gap.gameObject.AddComponent<LayoutElement>().minHeight = 16;
+            UiKit.LabelPx("Topics", col, "다루는 것 · " + string.Join(" · ", _qs.Select(q => q.Item.Topic)), Readability.Small, Terminal.Muted);
+            UiKit.LabelPx("Note", col, QuizLogic.IntroNote, Readability.Small, Terminal.Muted);
+            var gap = UiKit.Rect("Gap", col); gap.gameObject.AddComponent<LayoutElement>().minHeight = 12;
             Choice(col, "풀기 ▶", () => { _index = 0; Show(Page.Question); }, primary: true);
             Choice(col, "건너뛰기", () => Finish(Skipped()));
             spoken.Append(title).Append(". ").Append(body).Append(' ').Append(QuizLogic.IntroNote).Append(" 1번, 풀기. 2번, 건너뛰기.");
@@ -212,17 +232,21 @@ namespace AiOn.UI
         {
             var q = _qs[_index];
             int n = _qs.Count;
-            UiKit.At(UiKit.Label("Count", _body, $"문항 {_index + 1} / {n}", 20, Terminal.Muted, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, Pad, 30, 300, 28);
-            var track = UiKit.Box("Track", _body, Terminal.Rule).rectTransform; UiKit.At(track, Pad, 66, BW - Pad * 2, 6);
+            float countH = Terminal.Room(Readability.Small);
+            UiKit.At(UiKit.LabelPx("Count", _body, $"문항 {_index + 1} / {n}", Readability.Small, Terminal.Muted, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, Pad, 26, 400, countH);
+            float trackY = 26 + countH + 10;
+            var track = UiKit.Box("Track", _body, Terminal.Rule).rectTransform; UiKit.At(track, Pad, trackY, BW - Pad * 2, 6);
             var fill = UiKit.Box("Fill", track, _phase == QuizLogic.Post ? Terminal.Emerald : Terminal.Amber).rectTransform;
             float to = (_index + 1f) / n, from = Mathf.Clamp(_shownFill, 0, 1);
             fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(to, 1); fill.offsetMin = fill.offsetMax = Vector2.zero;
             if (!Still && Mathf.Abs(to - from) > 0.001f)
                 Tween.Run(fill.gameObject, 0.35f, t => { if (fill) fill.anchorMax = new Vector2(Mathf.Lerp(from, to, Ease.OutCubic(t)), 1); }, null, "fill");
             _shownFill = to;
-            var col = Column(Pad, 100, BW - Pad * 2, BH - 100 - 120, 14);
-            var prompt = UiKit.Label("Prompt", col, q.Prompt, 32, Terminal.Ink, style: FontStyle.Bold);
-            prompt.lineSpacing = 1.12f;
+            // 이전 문항 sits in the footer, above the key line (its row is kept on the first question too, so the list does not jump)
+            float btnH = Terminal.FitHeight(52), btnY = _keysY - 14 - btnH;
+            var col = Column(trackY + 6 + 22, btnY - 14, 14);
+            var prompt = UiKit.LabelPx("Prompt", col, q.Prompt, 30, Terminal.Ink, style: FontStyle.Bold);
+            prompt.lineSpacing = 1.15f;
             var gap = UiKit.Rect("Gap", col); gap.gameObject.AddComponent<LayoutElement>().minHeight = 10;
             spoken.Append($"문항 {_index + 1}. ").Append(EasyKorean.Of(q.Prompt)).Append(' ');
             string was = _answers.Pick(q.Item.Id);
@@ -230,13 +254,14 @@ namespace AiOn.UI
             foreach (var opt in q.Options)
             {
                 var id = opt.Id;
-                Choice(col, opt.Text + (was == id ? "   <color=#94A3B8>(고른 답)</color>" : ""), () => Answer(q, id), size: opt.Id == QuizLogic.Unsure ? 21 : 23);
+                Choice(col, opt.Text + (was == id ? $"   <color={Readability.InkMutedHex}>(고른 답)</color>" : ""), () => Answer(q, id), size: opt.Id == QuizLogic.Unsure ? Readability.Body : Readability.Button);
                 spoken.Append(++i).Append("번, ").Append(opt.Text).Append(". ");
             }
             if (_index > 0)
             {
                 var back = Terminal.Button(_body, "◀ 이전 문항", Terminal.Muted, false);
-                UiKit.At((RectTransform)back.transform, Pad, BH - 104, 220, 48);
+                float bw = Terminal.FitWidth(back, 220);
+                UiKit.At((RectTransform)back.transform, Pad, btnY, bw, btnH);
                 back.onClick.AddListener(Back);
             }
         }
@@ -276,14 +301,14 @@ namespace AiOn.UI
 
         void PreDone(System.Text.StringBuilder spoken)
         {
-            Badge("check", Terminal.Amber, Pad, 56);
-            UiKit.At(UiKit.Label("Title", _body, QuizLogic.PreDoneTitle, 36, Terminal.Ink, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, Pad + 96, 60, BW - Pad * 2 - 96, 64);
-            var col = Column(Pad, 168, BW - Pad * 2, BH - 168 - 60, 18);
+            Badge("check", Terminal.Amber, Pad, 40);
+            float y = PageTitle(QuizLogic.PreDoneTitle, 36, Pad + 96, 40, 72);
+            var col = Column(y + 24, _keysY - 16, 16);
             string doneBody = QuizLogic.PreDoneBody(_teacher);
-            UiKit.Label("Body", col, doneBody, 24, Terminal.Ink).lineSpacing = 1.15f;
+            UiKit.LabelPx("Body", col, doneBody, Readability.Read, Terminal.Ink);
             int unsure = _answers.Picks.Values.Count(v => v == QuizLogic.Unsure);
-            if (unsure > 0) UiKit.Label("Unsure", col, $"'잘 모르겠어요'를 고른 문항 {unsure}개 · {(_teacher ? "수업" : "이야기")} 속에서 만나게 됩니다.", 19, Terminal.Muted);
-            var gap = UiKit.Rect("Gap", col); gap.gameObject.AddComponent<LayoutElement>().minHeight = 16;
+            if (unsure > 0) UiKit.LabelPx("Unsure", col, $"'잘 모르겠어요'를 고른 문항 {unsure}개 · {(_teacher ? "수업" : "이야기")} 속에서 만나게 됩니다.", Readability.Small, Terminal.Muted);
+            var gap = UiKit.Rect("Gap", col); gap.gameObject.AddComponent<LayoutElement>().minHeight = 12;
             Choice(col, "계속 ▶", () => Finish(_answers.ToJson()), primary: true);
             spoken.Append(QuizLogic.PreDoneTitle).Append(". ").Append(doneBody);
         }
@@ -303,24 +328,44 @@ namespace AiOn.UI
         {
             var cmp = QuizLogic.Compare(_pre, _answers);
             string head = QuizLogic.Headline(cmp);
-            UiKit.At(UiKit.Label("Head", _body, head, 34, Terminal.Ink, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, Pad, 24, BW - Pad * 2, 50);
-            UiKit.At(UiKit.Label("Note", _body, QuizLogic.ResultNote, 17, Terminal.Muted, TextAnchor.MiddleLeft).rectTransform, Pad, 74, BW - Pad * 2, 26);
+            float y = PageTitle(head, 32, Pad, 24, Terminal.Room(32));
+            var note = UiKit.LabelPx("Note", _body, QuizLogic.ResultNote, Readability.Small, Terminal.Muted, TextAnchor.UpperLeft);
+            UiKit.At(note.rectTransform, Pad, y + 6, BW - Pad * 2, Terminal.Room(Readability.Small));
+            float noteH = Mathf.Max(Terminal.Room(Readability.Small), Mathf.Ceil(note.preferredHeight) + 2);
+            note.rectTransform.sizeDelta = new Vector2(BW - Pad * 2, noteH);
+            y += 6 + noteH + 18;
             spoken.Append(head).Append(". ");
+
+            // footer: the status line on the left, 기록 내보내기 and 계속 on the right, above the key line
+            float btnH = Terminal.FitHeight();
+            var export = MakeButton("기록 내보내기", false, Export);
+            var done = MakeButton("계속 ▶", true, () => Finish(_answers.ToJson()));
+            float doneW = Terminal.FitWidth(done, 220), exportW = Terminal.FitWidth(export, 240);
+            float statusW = BW - Pad * 2 - doneW - exportW - 16 - 28;
+            const string statusText = "기록 내보내기: 이 컴퓨터에 JSON·CSV 파일로만 저장합니다 (네트워크 없음, 이름 없음).";
+            float statusH = Terminal.Room(Readability.Meta, Mathf.Max(Terminal.LinesFor(statusText.Length, Readability.Meta, statusW), Terminal.LinesFor(62, Readability.Meta, statusW)));
+            float rowH = Mathf.Max(btnH, statusH), rowY = _keysY - 14 - rowH;
+            UiKit.At((RectTransform)export.transform, BW - Pad - doneW - 16 - exportW, rowY + (rowH - btnH) / 2, exportW, btnH);
+            UiKit.At((RectTransform)done.transform, BW - Pad - doneW, rowY + (rowH - btnH) / 2, doneW, btnH);
+            _status = UiKit.LabelPx("Status", _body, statusText, Readability.Meta, Terminal.Muted, TextAnchor.MiddleLeft);
+            UiKit.At(_status.rectTransform, Pad, rowY, statusW, rowH);
+
             var facts = TerminalData.Facts;
-            _content = DebriefUi.Scroll(_body, Pad - 8, 110, BW - Pad * 2 + 16, BH - 110 - 140, out _scroll, 10);
+            _content = DebriefUi.Scroll(_body, Pad - 6, y, BW - Pad * 2 + 12, Mathf.Max(120, rowY - 16 - y), out _scroll, 14);
+            ScrollCue.Attach(_scroll, Terminal.Bg);
             foreach (var row in cmp.Rows.OrderBy(r => ResultOrder(r.Change)))
             {
                 var item = QuizLogic.Item(row.Concept);
-                var card = DebriefUi.Card(_content, Terminal.Plate, 20, 14, 6);
+                var card = DebriefUi.Card(_content, Terminal.Plate, 26, 20, 10);
                 HudTheme.Round(card.GetComponent<Image>());
                 Color c = ChangeColor(row.Change);
-                UiKit.Label("Concept", card, $"<b><color={Terminal.Rgb(c)}>[{row.ChangeText}]</color></b>   <b>{row.Label}</b>", 21, Terminal.Ink);
+                UiKit.LabelPx("Concept", card, $"<b><color={Terminal.Rgb(c)}>[{row.ChangeText}]</color></b>   <b>{row.Label}</b>", Readability.Body + 2, Terminal.Ink);
                 var ask = item.Post;
                 var pick = _answers.Pick(item.Id);
                 var picked = pick == QuizLogic.Unsure ? QuizLogic.UnsureText : ask.Options.FirstOrDefault(o => o.Id == pick)?.Text ?? "—";
                 bool right = row.Post == "right";
-                UiKit.Label("Mine", card, $"<color={Terminal.Rgb(right ? Terminal.Emerald : Terminal.Red)}>{(right ? "✓" : "✕")}</color>  내 답 · {picked}", 18, Terminal.Ink);
-                if (!right) UiKit.Label("Right", card, $"<color={Terminal.Rgb(Terminal.Emerald)}>✓</color>  맞는 답 · {ask.Right?.Text}", 18, Terminal.Ink);
+                UiKit.LabelPx("Mine", card, $"<color={Terminal.Rgb(right ? Terminal.Emerald : Terminal.Red)}>{(right ? "✓" : "✕")}</color>  내 답 · {picked}", Readability.Body, Terminal.Ink);
+                if (!right) UiKit.LabelPx("Right", card, $"<color={Terminal.Rgb(Terminal.Emerald)}>✓</color>  맞는 답 · {ask.Right?.Text}", Readability.Body, Terminal.Ink);
                 spoken.Append(row.Label).Append(", ").Append(row.ChangeText).Append(". ");
                 // low vision hears the payoff too: the right answer and the fact behind it where the answer was not right
                 if (!right)
@@ -336,17 +381,15 @@ namespace AiOn.UI
                     string pub = facts.Source(f.SourceId)?.Publisher;
                     // the mode-aware wording: the ▸ prefix would keep UiKit.Label's whole-string 쉬운 한국어 lookup from matching
                     string shown = EasyKorean.FactText(facts, id) ?? f.Text;
-                    UiKit.Label("Fact", card, $"<color={Terminal.Rgb(Terminal.Amber)}>▸</color> {shown}" + (string.IsNullOrEmpty(pub) ? "" : $"   <size={AiOn.Settings.SettingsMath.Scaled(14, TextScaler.Scale)}><color={Terminal.Rgb(Terminal.Muted)}>출처 · {pub}</color></size>"), 17, Terminal.Ink);
+                    // the source on its own line under the sentence (meta size), not squeezed onto its end
+                    string src = string.IsNullOrEmpty(pub) ? "" : $"\n<size={AiOn.Settings.SettingsMath.Scaled(Readability.Meta, TextScaler.Scale)}><color={Terminal.Rgb(Terminal.Muted)}>출처 · {pub}</color></size>";
+                    UiKit.LabelPx("Fact", card, $"<color={Terminal.Rgb(Terminal.Amber)}>▸</color> {shown}" + src, FactPx, Terminal.Ink);
                 }
             }
-
-            _status = UiKit.Label("Status", _body, "기록 내보내기: 이 컴퓨터에 JSON·CSV 파일로만 저장합니다 (네트워크 없음, 이름 없음).", 15, Terminal.Muted, TextAnchor.UpperLeft);
-            UiKit.At(_status.rectTransform, Pad, BH - 120, BW - Pad * 2 - 560, 70);
-            var export = MakeButton("기록 내보내기", false, Export);
-            UiKit.At((RectTransform)export.transform, BW - Pad - 520, BH - 112, 250, 56);
-            var done = MakeButton("계속 ▶", true, () => Finish(_answers.ToJson()));
-            UiKit.At((RectTransform)done.transform, BW - Pad - 250, BH - 112, 250, 56);
         }
+
+        /// <summary>A fact sentence on the result page: primary reading text (24-26).</summary>
+        const int FactPx = Readability.Fact;
 
         Button MakeButton(string label, bool primary, Action act)
         {
@@ -428,6 +471,23 @@ namespace AiOn.UI
             if (_cursor >= 0 && _cursor < _nav.Count && _nav[_cursor].img) _nav[_cursor].img.color = _nav[_cursor].c;
             _cursor = i;
             if (_nav[i].img) _nav[i].img.color = Color.Lerp(_nav[i].c, Terminal.Amber, 0.45f);
+            if (_nav[i].b) Reveal((RectTransform)_nav[i].b.transform);
+        }
+
+        /// <summary>Scrolls the page's list so a row the cursor moved to is in view (rows outside the list are left alone).</summary>
+        void Reveal(RectTransform item)
+        {
+            if (!_scroll || !item || !_scroll.content || !_scroll.viewport || !item.IsChildOf(_scroll.content)) return;
+            var content = _scroll.content;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            var corners = new Vector3[4];
+            item.GetWorldCorners(corners);
+            float top = -content.InverseTransformPoint(corners[1]).y, bottom = -content.InverseTransformPoint(corners[0]).y; // from the content's top edge
+            float view = _scroll.viewport.rect.height, at = content.anchoredPosition.y;
+            if (top - 8 < at) at = top - 8;
+            else if (bottom + 8 > at + view) at = bottom + 8 - view;
+            at = Mathf.Clamp(at, 0, Mathf.Max(0, content.rect.height - view));
+            content.anchoredPosition = new Vector2(content.anchoredPosition.x, at);
         }
 
         // ---------------------------------------------------------------- speech (low vision)

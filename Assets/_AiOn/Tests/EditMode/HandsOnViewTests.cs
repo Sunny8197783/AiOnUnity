@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using AiOn.Game.HandsOn;
+using AiOn.UI;
 using AiOn.UI.HandsOn;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -71,6 +72,53 @@ namespace AiOn.Tests
                 Is.EqualTo("F, 몸통 잡기. 스페이스, 손잡이 쥐기"));
             Assert.That(HandsOnScreen.KeysLine(false), Does.Contain("Esc 두 번"));
             Assert.That(HandsOnScreen.KeysLine(true), Does.Contain("Enter: 마치기"));
+        }
+
+        [Test]
+        public void TheReadableLayout_FitsTheWindow_AtEveryTextSize()
+        {
+            // the picture keeps the benches' stage units (their pointer maths), the rail and footer fit round it
+            Assert.That(new Vector2(HandsOnScreen.StageW, HandsOnScreen.StageH), Is.EqualTo(RadioBench.StageUnits));
+            Assert.That(HandsOnScreen.StageW, Is.EqualTo(UtilityHandles.StageWidth));
+            Assert.That(HandsOnScreen.RailX + HandsOnScreen.RailW, Is.LessThanOrEqualTo(HandsOnScreen.StageX - 12));
+            Assert.That(HandsOnScreen.StageX + HandsOnScreen.StageW, Is.LessThanOrEqualTo(HandsOnScreen.Width - 24));
+            Assert.That(HandsOnScreen.FooterY + HandsOnScreen.FooterButtonH, Is.LessThanOrEqualTo(HandsOnScreen.Height - 24), "the footer buttons stay inside the window");
+            // the header (kicker 20 over title 36) ends above the picture at 글자 크기 아주 크게
+            float head = 24 + Readability.BoxHeight(AiOn.Settings.SettingsMath.Scaled(Readability.Small, Readability.MaxTextScale), 1) + 2
+                + Readability.BoxHeight(AiOn.Settings.SettingsMath.Scaled(36, Readability.MaxTextScale), 1);
+            Assert.That(head, Is.LessThan(HandsOnScreen.StageY), "the header never runs into the picture");
+            // the "지금" lines hold 30-42 Hangul of the 24 px note text
+            float text = HandsOnScreen.NowWidth - HandsOnScreen.NowLeft - HandsOnScreen.NowPad;
+            Assert.That(text, Is.InRange(Readability.LineWidth(24, Readability.LineCharsMin), Readability.LineWidth(24, Readability.LineCharsMax)));
+        }
+
+        [Test]
+        public void TheRail_ScrollsToTheCurrentStep_NeverPastItsEnds()
+        {
+            Assert.That(HandsOnScreen.RailScroll(500, 64, 400, 500), Is.EqualTo(0f), "a list that fits never scrolls");
+            Assert.That(HandsOnScreen.RailScroll(0, 64, 800, 500), Is.EqualTo(0f), "the first step: the top");
+            Assert.That(HandsOnScreen.RailScroll(736, 64, 800, 500), Is.EqualTo(300f), "the last step: the bottom");
+            Assert.That(HandsOnScreen.RailScroll(400, 60, 800, 500), Is.EqualTo(180f).Within(1e-3f), "a middle step: centred");
+        }
+
+        [Test]
+        public void TheActionButtons_WrapIntoRowsNoWiderThanThePicture()
+        {
+            Assert.That(HandsOnScreen.ActionRows(null, 1000, 12), Is.Empty);
+            Assert.That(HandsOnScreen.ActionRows(new List<float> { 200, 200, 200 }, 1000, 12), Is.EqualTo(new[] { 3 }));
+            Assert.That(HandsOnScreen.ActionRows(new List<float> { 400, 400, 400 }, 1000, 12), Is.EqualTo(new[] { 2, 1 }));
+            Assert.That(HandsOnScreen.ActionRows(new List<float> { 1200, 100 }, 1000, 12), Is.EqualTo(new[] { 1, 1 }), "a button wider than the row still gets one");
+        }
+
+        [Test]
+        public void TheNamePlates_GrowWithTheText_AndKeepAPlateApart()
+        {
+            float small = HandsOnOverlay.PlateHeight(HudTheme.Label);
+            float large = HandsOnOverlay.PlateHeight(AiOn.Settings.SettingsMath.Scaled(HudTheme.Label, Readability.MaxTextScale));
+            Assert.That(small, Is.GreaterThanOrEqualTo(Readability.BoxHeight(HudTheme.Label, 1)));
+            Assert.That(large, Is.GreaterThan(small));
+            Assert.That(HandsOnOverlay.SpacingFor(small), Is.GreaterThan(small).And.GreaterThanOrEqualTo(HandsOnOverlay.Spacing));
+            Assert.That(HandsOnOverlay.SpacingFor(large), Is.GreaterThan(large), "at 아주 크게 plates still never touch");
         }
 
         [Test]

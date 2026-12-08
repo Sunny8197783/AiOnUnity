@@ -25,7 +25,13 @@ namespace AiOn.UI
     /// </summary>
     public class RadioScreen : UiScreen
     {
-        const float W = 1160, H = 1010;
+        // Readability: two columns. Left, the radio (drawn at BodyScale) with its help and status; right, a reading column
+        // for what is heard (the caption, then the transcript, tall enough to scroll back through) about 30 Hangul a line.
+        const float W = 1800, H = 1010;
+        const float BodyW = 1080, BodyH = 404, BodyScale = 0.85f;
+        const float LeftW = BodyW * BodyScale;          // 918
+        const float ColTop = 140, ColBottom = H - 40;   // both columns
+        const float RightX = 40 + LeftW + 32, RightW = W - 40 - RightX; // 770
         const float FaceW = 914;                // radio face width (dial, wave)
         const float DialScale = FaceW / 720f;   // the original's 720x112 dial canvas, scaled to the face
         const float WaveW = FaceW, WaveH = 70;
@@ -47,7 +53,8 @@ namespace AiOn.UI
         readonly List<Graphic> _tickInk = new();
         readonly List<Image> _bars = new();
         readonly List<Image> _waveDots = new();
-        Text _readout, _sigText, _status, _capWho, _capText, _powerText, _antText;
+        Text _readout, _unit, _sigText, _status, _capWho, _capText, _powerText, _antText;
+        RectTransform _statusRow;
         Image _loadTrack, _loadFill;
         Button _powerBtn;
         RectTransform _transcript;
@@ -101,23 +108,34 @@ namespace AiOn.UI
         protected override void Build()
         {
             var win = Window;
-            UiKit.At(UiKit.Label("Eyebrow", win, _t.Eyebrow, 20, UiKit.Amber, style: FontStyle.Bold).rectTransform, 40, 24, 800, 28);
-            UiKit.At(UiKit.Label("Title", win, _t.Title, 36, UiKit.Ink, style: FontStyle.Bold).rectTransform, 40, 50, 900, 48);
+            UiKit.At(UiKit.LabelPx("Eyebrow", win, _t.Eyebrow, Readability.Small, UiKit.Amber, style: FontStyle.Bold).rectTransform, 40, 24, 800, 36);
+            UiKit.At(UiKit.LabelPx("Title", win, _t.Title, Readability.Title, UiKit.Ink, style: FontStyle.Bold).rectTransform, 40, 58, 1460, 74);
             if (RadioLogic.ModeText.TryGetValue(_t.Mode, out var modeText))
             {
                 var col = _t.Mode == "guided" ? UiKit.Teal : _t.Mode == "hint" ? UiKit.Amber : UiKit.Dim;
                 var chip = UiKit.Box("Mode", win, new Color(col.r, col.g, col.b, 0.14f)).rectTransform;
-                UiKit.At(chip, W - 40 - 150, 36, 150, 40);
-                UiKit.Fill(UiKit.Label("Text", chip, modeText, 20, col, TextAnchor.MiddleCenter).rectTransform);
+                chip.GetComponent<Image>().sprite = HudDraw.RoundedSprite; chip.GetComponent<Image>().type = Image.Type.Sliced;
+                UiKit.At(chip, W - 40 - 200, 34, 200, 50);
+                UiKit.Fill(UiKit.LabelPx("Text", chip, modeText, Readability.Small, col, TextAnchor.MiddleCenter).rectTransform, 10, 2);
             }
-            _help = UiKit.Rect("Help", win); UiKit.At(_help, 40, 106, W - 80, 100);
+
+            // the left column: help, the radio, the status line, stacked by their real heights
+            var left = UiKit.Rect("Left", win);
+            UiKit.At(left, 40, ColTop, LeftW, ColBottom - ColTop);
+            var lv = Stack(left, 16);
+            lv.childForceExpandHeight = false;
+            _help = UiKit.Rect("Help", left);
+            Stack(_help, 8);
             Help();
 
             // Radio body: speaker grille | face. The rendered radio (its grille, screws and recessed window) when it is
-            // there; else the flat body with drawn holes.
+            // there; else the flat body with drawn holes. Drawn at BodyScale so the words beside it get a column of their own.
+            var slot = UiKit.Rect("BodySlot", left);
+            UiKit.Height(slot, BodyH * BodyScale);
             var bodyArt = MinigameArt.Plate("radio_body");
-            var body = UiKit.Box("Body", win, bodyArt ? Color.white : BodyBg).rectTransform;
-            UiKit.At(body, 40, 214, W - 80, 404);
+            var body = UiKit.Box("Body", slot, bodyArt ? Color.white : BodyBg).rectTransform;
+            UiKit.At(body, 0, 0, BodyW, BodyH);
+            body.localScale = new Vector3(BodyScale, BodyScale, 1f);
             if (bodyArt) body.GetComponent<Image>().sprite = bodyArt;
             else
             {
@@ -133,18 +151,22 @@ namespace AiOn.UI
             // LCD: led, frequency, MHz, signal bars + word
             var lcd = UiKit.Box("Lcd", face, LcdBg).rectTransform; UiKit.At(lcd, 0, 0, FaceW, 64);
             _led = UiKit.Box("Led", lcd, Hex("#3b1a14")); UiKit.At(_led.rectTransform, 14, 27, 10, 10);
-            _readout = UiKit.Label("Freq", lcd, "", 40, AmberLcd, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiKit.At(_readout.rectTransform, 34, 4, 150, 56);
-            UiKit.At(UiKit.Label("Unit", lcd, "MHz", 20, AmberLcd, TextAnchor.MiddleLeft).rectTransform, 186, 18, 60, 36);
+            // the radio's own print (inside the 0.85 body: 22 here is about 19 on screen); the unit follows the number
+            _readout = UiKit.LabelPx("Freq", lcd, "", 38, AmberLcd, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiKit.At(_readout.rectTransform, 34, 0, 200, 64);
+            _readout.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _unit = UiKit.LabelPx("Unit", lcd, "MHz", 22, AmberLcd, TextAnchor.MiddleLeft);
+            UiKit.At(_unit.rectTransform, 186, 0, 90, 64);
+            _unit.horizontalOverflow = HorizontalWrapMode.Overflow;
             for (int i = 0; i < 5; i++)
             {
                 float bh = 22 * (i + 1) / 5f;
                 var b = UiKit.Box("Bar" + i, lcd, AmberLcd);
-                UiKit.At(b.rectTransform, FaceW - 330 + i * 7, 20 + (22 - bh), 5, bh);
+                UiKit.At(b.rectTransform, FaceW - 420 + i * 7, 20 + (22 - bh), 5, bh);
                 _bars.Add(b);
             }
-            _sigText = UiKit.Label("Signal", lcd, "", 20, Hex("#e9c27a"), TextAnchor.MiddleLeft);
-            UiKit.At(_sigText.rectTransform, FaceW - 288, 14, 280, 36);
+            _sigText = UiKit.LabelPx("Signal", lcd, "", 22, Hex("#e9c27a"), TextAnchor.MiddleLeft);
+            UiKit.At(_sigText.rectTransform, FaceW - 378, 0, 368, 64);
 
             // Waveform
             _wave = UiKit.Box("Wave", face, LcdBg).rectTransform; UiKit.At(_wave, 0, 74, WaveW, WaveH);
@@ -165,11 +187,15 @@ namespace AiOn.UI
 
             // Knob row: power, antenna, label, knob
             var row = UiKit.Rect("KnobRow", face); UiKit.At(row, 0, 300, FaceW, 68);
-            _powerBtn = Action(row, _t.PowerLabel, false, () => { _t.TogglePower(); Render(); }, 0, 6, 260, 56);
+            // the body's buttons: 24 x 0.85 on screen; wide enough for "FM 라디오 앱 켜기" at 글자 크기 150%
+            _powerBtn = Action(row, _t.PowerLabel, false, () => { _t.TogglePower(); Render(); }, 0, 4, 330, 60);
             _powerText = _powerBtn.GetComponentInChildren<Text>();
-            var ant = Action(row, _t.AntennaLabel, false, () => { _t.ToggleAntenna(); Render(); }, 274, 6, 220, 56);
+            var ant = Action(row, _t.AntennaLabel, false, () => { _t.ToggleAntenna(); Render(); }, 344, 4, 240, 60);
             _antText = ant.GetComponentInChildren<Text>();
-            UiKit.At(UiKit.Label("TuningLabel", row, "TUNING · 돌리기", 18, Hex("#8d9296"), TextAnchor.MiddleRight).rectTransform, FaceW - 330, 14, 250, 40);
+            // grows to the left at a large 글자 크기 (one line, right-aligned), into the free space before the knob
+            var tuning = UiKit.LabelPx("TuningLabel", row, "TUNING · 돌리기", 22, Hex("#b4b9bd"), TextAnchor.MiddleRight);
+            UiKit.At(tuning.rectTransform, FaceW - 330, 4, 240, 60);
+            tuning.horizontalOverflow = HorizontalWrapMode.Overflow;
             var knobArt = MinigameArt.Plate("radio_knob");
             _knob = UiKit.Box("Knob", row, knobArt ? Color.white : Hex("#45494d"), raycast: true);
             _knobRt = _knob.rectTransform;
@@ -191,31 +217,49 @@ namespace AiOn.UI
             knobInput.Turn = d => { _t.KnobTurn(d); Render(); };
             knobInput.Up = () => { _t.KnobUp(); Render(); };
 
-            // Status (with the battery-loading bar), caption, transcript
-            _status = UiKit.Label("Status", win, "", 22, Hex("#ffd58a"), TextAnchor.MiddleLeft);
-            UiKit.At(_status.rectTransform, 40, 626, 700, 34);
-            _loadTrack = UiKit.Box("LoadTrack", win, Ghost);
-            UiKit.At(_loadTrack.rectTransform, 420, 638, 180, 10);
+            // Status (with the battery-loading bar just after its words), under the radio
+            _statusRow = UiKit.Rect("StatusRow", left);
+            _status = UiKit.LabelPx("Status", _statusRow, "", Readability.Body, Hex("#ffd58a"), TextAnchor.MiddleLeft);
+            UiKit.Fill(_status.rectTransform);
+            _status.horizontalOverflow = HorizontalWrapMode.Overflow; // one line; the bar moves along after it
+            UiKit.Height(_statusRow, Mathf.Ceil(_status.fontSize * Readability.LineHeightEm) + 12);
+            _loadTrack = UiKit.Box("LoadTrack", _statusRow, Ghost);
+            var lt = _loadTrack.rectTransform;
+            lt.anchorMin = lt.anchorMax = lt.pivot = new Vector2(0, 0.5f);
+            lt.sizeDelta = new Vector2(180, 10); lt.anchoredPosition = new Vector2(380, 0);
             _loadFill = UiKit.Box("Fill", _loadTrack.transform, UiKit.Amber);
             _loadFill.rectTransform.anchorMin = Vector2.zero; _loadFill.rectTransform.anchorMax = new Vector2(0, 1);
             _loadFill.rectTransform.offsetMin = _loadFill.rectTransform.offsetMax = Vector2.zero;
 
-            var cap = UiKit.Box("Caption", win, new Color(0, 0, 0, 0.45f)).rectTransform;
-            UiKit.At(cap, 40, 664, W - 80, 100);
-            _capWho = UiKit.Label("Who", cap, "", 19, UiKit.Dim);
-            UiKit.At(_capWho.rectTransform, 16, 10, W - 112, 28);
-            _capText = UiKit.Label("Text", cap, "", 25, UiKit.Ink);
-            UiKit.At(_capText.rectTransform, 16, 40, W - 112, 58);
+            // the right column: what is heard now, then everything heard (it takes the rest), the keys and the way out
+            var right = UiKit.Rect("Right", win);
+            UiKit.At(right, RightX, ColTop, RightW, ColBottom - ColTop);
+            var rv = Stack(right, 12);
+            rv.childForceExpandHeight = false;
 
-            UiKit.At(UiKit.Label("SubHead", win, "들은 내용", 22, UiKit.Ink, style: FontStyle.Bold).rectTransform, 40, 772, 400, 30);
-            var trBox = UiKit.Rect("TranscriptBox", win); UiKit.At(trBox, 40, 806, W - 80, 116);
-            _transcript = UiKit.ScrollList("Transcript", trBox, 6);
+            var cap = UiKit.Box("Caption", right, new Color(0, 0, 0, 0.45f));
+            cap.sprite = HudDraw.RoundedSprite; cap.type = Image.Type.Sliced;
+            var cv = Stack(cap.rectTransform, 8);
+            cv.padding = new RectOffset(20, 20, 16, 18);
+            cap.gameObject.AddComponent<LayoutElement>().minHeight = 150; // room for two lines before anything is heard
+            _capWho = UiKit.LabelPx("Who", cap.transform, "", Readability.Small, UiKit.Dim);
+            _capText = UiKit.LabelPx("Text", cap.transform, "", Readability.Read, UiKit.Ink);
+
+            UiKit.LabelPx("SubHead", right, "들은 내용", Readability.Heading - 2, UiKit.Ink, style: FontStyle.Bold);
+            var trBox = UiKit.Rect("TranscriptBox", right);
+            var tle = trBox.gameObject.AddComponent<LayoutElement>();
+            tle.minHeight = 140; tle.flexibleHeight = 1;
+            _transcript = UiKit.ScrollList("Transcript", trBox, 8);
             _transcriptScroll = trBox.GetComponentInChildren<ScrollRect>();
 
-            // Footer
-            UiKit.At(UiKit.Label("Keys", win, RadioLogic.KeysHint, 17, UiKit.Dim, TextAnchor.MiddleLeft).rectTransform, 40, 938, W - 340, 52);
-            var off = UiKit.Button("Off", win, _t.OffLabel, 24, PrimaryBg, PrimaryFg);
-            UiKit.At((RectTransform)off.transform, W - 40 - 240, 934, 240, 58);
+            // Footer: the keys (muted) and the primary way out
+            UiKit.LabelPx("Keys", right, RadioLogic.KeysHint, Readability.Meta, UiKit.Dim);
+            var offRow = UiKit.Rect("OffRow", right);
+            UiKit.Height(offRow, 64);
+            var off = UiKit.ButtonPx("Off", offRow, _t.OffLabel, Readability.Button, PrimaryBg, PrimaryFg);
+            var ort = (RectTransform)off.transform;
+            ort.anchorMin = ort.anchorMax = ort.pivot = new Vector2(1, 0.5f);
+            ort.anchoredPosition = Vector2.zero; ort.sizeDelta = new Vector2(280, 64);
             off.onClick.AddListener(Close);
 
             // Buttons: no arrow-key navigation (arrows tune the dial), Enter/Space still press the selected one.
@@ -247,15 +291,18 @@ namespace AiOn.UI
                 _tickInk.Add(tick);
                 if (major)
                 {
-                    var l = UiKit.Label("Num", _dialArea, RadioLogic.FreqText(f), 19, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-                    UiKit.At(l.rectTransform, x - 40, 44, 80, 26);
+                    // numerals on the dial: print (the dial is drawn x1.27, the body x0.85: 19 here is about 20.5 on screen)
+                    var l = UiKit.Print("Num", _dialArea, RadioLogic.FreqText(f), 19, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                    UiKit.At(l.rectTransform, x - 40, 42, 80, 30);
+                    l.horizontalOverflow = HorizontalWrapMode.Overflow;
                     _tickInk.Add(l);
                 }
             }
-            var fm = UiKit.Label("FM", _dialArea, "FM", 15, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiKit.At(fm.rectTransform, 8, 84, 60, 22); _tickInk.Add(fm);
-            var mhz = UiKit.Label("MHz", _dialArea, "MHz", 15, Color.white, TextAnchor.MiddleRight, FontStyle.Bold);
-            UiKit.At(mhz.rectTransform, dw - 68, 84, 60, 22); _tickInk.Add(mhz);
+            var fm = UiKit.Print("FM", _dialArea, "FM", 16, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiKit.At(fm.rectTransform, 8, 84, 60, 24); _tickInk.Add(fm);
+            var mhz = UiKit.Print("MHz", _dialArea, "MHz", 16, Color.white, TextAnchor.MiddleRight, FontStyle.Bold);
+            UiKit.At(mhz.rectTransform, dw - 68, 84, 60, 24); _tickInk.Add(mhz);
+            fm.horizontalOverflow = mhz.horizontalOverflow = HorizontalWrapMode.Overflow;
             UiKit.At(UiKit.Box("Base", _dialArea, new Color(1, 1, 1, 0.12f)).rectTransform, 30, 81, dw - 60, 2);
             _needle = UiKit.Box("Needle", _dialArea, Needle);
             UiKit.At(_needle.rectTransform, 0, 8, 3, dh - 16);
@@ -266,23 +313,41 @@ namespace AiOn.UI
         {
             Clear(_help);
             if (_t.Mode != "guided" && _t.Mode != "hint") return;
-            float y = 0;
             if (_t.Mode == "hint")
             {
-                var b = UiKit.Button("HintToggle", _help, _helpOpen ? "힌트 닫기" : "힌트 보기", 20, Ghost, UiKit.Ink);
-                UiKit.At((RectTransform)b.transform, 0, 0, 150, 40);
+                var holder = UiKit.Rect("ToggleRow", _help);
+                var b = UiKit.ButtonPx("HintToggle", holder, _helpOpen ? "힌트 닫기" : "힌트 보기", Readability.Button, Ghost, UiKit.Ink);
+                // as wide and tall as its label at the 글자 크기 (24 px, the button size)
+                var bl = b.GetComponentInChildren<Text>();
+                float bw = Mathf.Max(190, Mathf.Ceil(bl.preferredWidth) + 44), bh = Mathf.Max(48, Mathf.Ceil(bl.preferredHeight) + 18);
+                UiKit.Height(holder, bh);
+                UiKit.At((RectTransform)b.transform, 0, 0, bw, bh);
                 b.navigation = new Navigation { mode = Navigation.Mode.None };
                 b.onClick.AddListener(() => { _helpOpen = !_helpOpen; Help(); });
                 PressFeel.On(b); // rebuilt on every toggle: the new button keeps the radio's press feel
-                y = 46;
             }
             if (!_helpOpen) return;
+            // the hint: the step at body size, the why under it muted; the box takes their wrapped height
             var lines = _t.HelpLines();
             var box = UiKit.Box("Note", _help, new Color(0.24f, 0.78f, 0.71f, 0.08f)).rectTransform;
-            UiKit.At(box, 0, y, W - 80, 100 - y);
-            UiKit.At(UiKit.Box("Edge", box, UiKit.Teal).rectTransform, 0, 0, 3, 100 - y);
-            var text = UiKit.Label("Text", box, $"{lines[0]}\n<size=17><color=#9aa6ad>{lines[1]}</color></size>", y > 0 ? 17 : 20, UiKit.Ink);
-            UiKit.Fill(text.rectTransform, 14, 6);
+            var nv = Stack(box, 4);
+            nv.padding = new RectOffset(22, 18, 12, 14);
+            var edge = UiKit.Box("Edge", box, UiKit.Teal).rectTransform;
+            edge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            edge.anchorMin = Vector2.zero; edge.anchorMax = new Vector2(0, 1); edge.pivot = new Vector2(0, 0.5f);
+            edge.offsetMin = Vector2.zero; edge.offsetMax = new Vector2(3, 0);
+            UiKit.LabelPx("Text", box, lines[0], Readability.Body, UiKit.Ink);
+            UiKit.LabelPx("Why", box, lines[1], Readability.Small, UiKit.Dim);
+        }
+
+        /// <summary>A vertical stack on rt whose children take their preferred (wrapped) heights and the full width.</summary>
+        static VerticalLayoutGroup Stack(RectTransform rt, float spacing)
+        {
+            var v = rt.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.spacing = spacing;
+            v.childControlWidth = true; v.childForceExpandWidth = true;
+            v.childControlHeight = true; v.childForceExpandHeight = false;
+            return v;
         }
 
         void SelectPower()
@@ -297,6 +362,9 @@ namespace AiOn.UI
             if (_t == null || _t.Closed) return;
             bool on = _t.Power;
             _readout.text = _t.Readout;
+            // the unit sits just after the number (its width grows with 글자 크기)
+            float ux = 34f + Mathf.Ceil(_readout.preferredWidth) + 10f;
+            if (!Mathf.Approximately(_unit.rectTransform.anchoredPosition.x, ux)) _unit.rectTransform.anchoredPosition = new Vector2(ux, _unit.rectTransform.anchoredPosition.y);
             _led.color = on ? Hex("#ff5a3c") : Hex("#3b1a14");
             for (int i = 0; i < _bars.Count; i++) _bars[i].color = _t.BarOn(i) ? AmberLcd : new Color(1f, 0.78f, 0.38f, 0.2f);
             _sigText.text = _t.SignalText;
@@ -360,7 +428,7 @@ namespace AiOn.UI
             bool loading = _t.LoadingSeconds > 0;
             _loadTrack.gameObject.SetActive(loading);
             if (!loading) return;
-            float x = Mathf.Min(40f + Mathf.Ceil(_status.preferredWidth) + 12f, W - 40f - 180f);
+            float x = Mathf.Min(Mathf.Ceil(_status.preferredWidth) + 12f, LeftW - 180f);
             var rt = _loadTrack.rectTransform;
             if (!Mathf.Approximately(rt.anchoredPosition.x, x)) rt.anchoredPosition = new Vector2(x, rt.anchoredPosition.y);
         }
@@ -372,21 +440,23 @@ namespace AiOn.UI
 
         void AddTranscriptRow(RadioHeard h)
         {
+            // a row: the line (its station's frequency first, small and amber) beside its 메모 button; both take their
+            // real sizes, so a long line wraps and the button grows with 글자 크기 instead of covering the words
             var row = UiKit.Box("Line", _transcript, UiKit.Row);
-            var fit = row.gameObject.AddComponent<VerticalLayoutGroup>();
-            fit.padding = new RectOffset(12, 150, 8, 8);
-            fit.childControlWidth = true; fit.childForceExpandWidth = true;
+            var fit = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            fit.padding = new RectOffset(16, 10, 10, 10); fit.spacing = 14;
+            fit.childAlignment = TextAnchor.MiddleLeft;
+            fit.childControlWidth = true; fit.childForceExpandWidth = false;
             fit.childControlHeight = true; fit.childForceExpandHeight = false;
-            UiKit.Label("Text", row.transform, $"<size={AiOn.Settings.SettingsMath.Scaled(17, TextScaler.Scale)}><color=#ffc861>{RadioLogic.FreqText(h.Station.Freq)}MHz</color></size>   {h.Text}", 21, UiKit.Ink);
-            var memo = UiKit.Button("Memo", row.transform, "✎ 메모", 18, Ghost, UiKit.Ink);
+            var line = UiKit.LabelPx("Text", row.transform, $"<size={AiOn.Settings.SettingsMath.Scaled(Readability.Meta + 1, TextScaler.Scale)}><color=#ffc861>{RadioLogic.FreqText(h.Station.Freq)}MHz</color></size>   {h.Text}", Readability.Body, UiKit.Ink);
+            line.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            var memo = UiKit.ButtonPx("Memo", row.transform, "✎ 메모", Readability.Small, Ghost, UiKit.Ink);
             memo.navigation = new Navigation { mode = Navigation.Mode.None };
             PressFeel.On(memo);
-            var mrt = (RectTransform)memo.transform;
-            memo.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            mrt.anchorMin = mrt.anchorMax = mrt.pivot = new Vector2(1, 0.5f);
-            mrt.anchoredPosition = new Vector2(-10, 0);
-            mrt.sizeDelta = new Vector2(126, 38);
             var label = memo.GetComponentInChildren<Text>();
+            var mle = memo.gameObject.AddComponent<LayoutElement>();
+            mle.minWidth = mle.preferredWidth = Mathf.Ceil(label.fontSize * 5f) + 32; // "✓ 메모함" and its padding
+            mle.minHeight = mle.preferredHeight = Mathf.Max(44, Mathf.Ceil(label.fontSize * 1.2f) + 12);
             var bg = memo.GetComponent<Image>();
             memo.onClick.AddListener(() =>
             {

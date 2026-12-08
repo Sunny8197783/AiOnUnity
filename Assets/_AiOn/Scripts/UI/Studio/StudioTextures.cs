@@ -1,5 +1,6 @@
 // Procedural, tiling surface maps for the minigame studios (no image files in the repository): concrete, a woven straw
-// mat, a plain weave fabric, painted plaster, wood grain, a steel door's brushed paint, cardboard. Each is a colour map
+// mat, a plain weave fabric, painted plaster, wood grain, a steel door's brushed paint, cardboard, floor tiles, the
+// shelter's green epoxy parking floor and a woven plastic picnic mat. Each is a colour map
 // and a normal map made from the same height field, built on first use (StudioMath noise) and kept until StudioShared
 // lets go of them. Every noise term repeats a whole number of times over the map in each direction, so the maps tile
 // without a seam (EditMode tests compare the height fields and colours across both edges).
@@ -29,6 +30,52 @@ namespace AiOn.UI.Studio
         /// <summary>Square floor tiles (현관 / balcony), 4 x 4 per tile of the texture.</summary>
         public static Texture2D Tile { get { Make(ref _tile, ref _tileN, TileH, TileC, 3f); return _tile; } }
         public static Texture2D TileNormal { get { Make(ref _tile, ref _tileN, TileH, TileC, 3f); return _tileN; } }
+
+        static Texture2D _epoxy, _epoxyN, _picnic, _picnicN;
+
+        /// <summary>
+        /// The shelter's parking-level floor (2장 대피소, as the level's own floor reads): green epoxy paint over
+        /// concrete, mottled and roller-streaked, worn toward the bare concrete along two wheel lanes, faint rubber arcs
+        /// where cars turned, the scrubber's pale swirls, a few dark spots, specks, and the saw-cut joints at the map's
+        /// edges. One map is about 3 m of floor (EpoxyPixels over it, so the close CPR framings stay sharp).
+        /// </summary>
+        public static Texture2D Epoxy { get { MakeEpoxy(); return _epoxy; } }
+        public static Texture2D EpoxyNormal { get { MakeEpoxy(); return _epoxyN; } }
+
+        // while the epoxy maps are built: the tyre marks and the joints per texel, worked out once in the height pass and
+        // read back in the colour pass (each is the dearest part of a texel, and both passes need them)
+        static float[] _epoxyTyres, _epoxyJoints;
+
+        static void MakeEpoxy()
+        {
+            if (_epoxy && _epoxyN) return;
+            _epoxyTyres = new float[EpoxyPixels * EpoxyPixels];
+            _epoxyJoints = new float[EpoxyPixels * EpoxyPixels];
+            try { Make(ref _epoxy, ref _epoxyN, EpoxyHBuild, EpoxyCBuild, 1.6f, EpoxyPixels); }
+            finally { _epoxyTyres = _epoxyJoints = null; }
+        }
+
+        static int EpoxyTexel(float u, float v) =>
+            Mathf.Clamp(Mathf.FloorToInt(v * EpoxyPixels), 0, EpoxyPixels - 1) * EpoxyPixels + Mathf.Clamp(Mathf.FloorToInt(u * EpoxyPixels), 0, EpoxyPixels - 1);
+
+        static float EpoxyHBuild(float u, float v)
+        {
+            int i = EpoxyTexel(u, v);
+            float tyres = _epoxyTyres[i] = EpoxyTyres(u, v), joint = _epoxyJoints[i] = EpoxyJoint(u, v);
+            return EpoxyH(u, v, joint, tyres);
+        }
+
+        static Color EpoxyCBuild(float u, float v, float h)
+        {
+            int i = EpoxyTexel(u, v);
+            return EpoxyC(u, v, h, _epoxyTyres[i], _epoxyJoints[i]);
+        }
+        /// <summary>A woven plastic picnic mat (비닐 돗자리): flat strips over and under in a blue, green, red and white check.</summary>
+        public static Texture2D PicnicMat { get { Make(ref _picnic, ref _picnicN, PicnicH, PicnicC, 3f); return _picnic; } }
+        public static Texture2D PicnicMatNormal { get { Make(ref _picnic, ref _picnicN, PicnicH, PicnicC, 3f); return _picnicN; } }
+
+        /// <summary>The epoxy floor's map size (texels a side): 384 over about 3 m, under 8 mm a texel.</summary>
+        public const int EpoxyPixels = 384;
 
         static Texture2D _sole, _leaves;
 
@@ -235,15 +282,163 @@ namespace AiOn.UI.Studio
             return h < 0.3f ? grout : tile * (0.9f + 0.15f * StudioMath.Fbm(u * 16, v * 16, 16, 3, 73));
         }
 
+        // the shelter's epoxy floor (u, v over about 3 m). Every mark is placed on the torus (Wrap), so it tiles.
+
+        /// <summary>x folded into -0.5..0.5 about the nearest whole number (a distance on the repeating map).</summary>
+        static float Wrap(float x) => x - Mathf.Round(x);
+
+        /// <summary>1 on the line <paramref name="at"/> (repeating every 1), falling to 0 at <paramref name="half"/> either side.</summary>
+        static float Band(float x, float at, float half) => Mathf.Clamp01(1f - Mathf.Abs(Wrap(x - at)) / half);
+
+        /// <summary>The saw-cut joints at the map's edges (every 3 m of floor), a little ragged where the cut chipped.</summary>
+        static float EpoxyJoint(float u, float v)
+        {
+            float chipU = 0.0028f + 0.0016f * StudioMath.Noise(v * 48, 0.5f, 48, 0, 121);
+            float chipV = 0.0028f + 0.0016f * StudioMath.Noise(u * 48, 0.5f, 48, 0, 122);
+            return Mathf.Max(Band(u, 0f, chipU), Band(v, 0f, chipV));
+        }
+
+        // rubber arcs where cars turned: centre (x, y), radius, start angle (radians); each sweeps EpoxyArcSweep of a turn
+        static readonly Vector4[] EpoxyArcs =
+        {
+            new(0.18f, 0.70f, 0.41f, 4.9f), new(0.80f, 0.22f, 0.37f, 1.6f), new(0.55f, 0.95f, 0.30f, 5.6f),
+            new(0.05f, 0.18f, 0.33f, 0.2f), new(0.62f, 0.48f, 0.44f, 3.3f), new(0.35f, 0.30f, 0.26f, 2.4f),
+        };
+        const float EpoxyArcSweep = 0.32f;
+
+        /// <summary>How much rubber is on the floor here, 0..1: soft-edged arcs with tread bars across, fading at their ends.</summary>
+        static float EpoxyTyres(float u, float v)
+        {
+            float m = 0f;
+            foreach (var a in EpoxyArcs)
+            {
+                float dx = Wrap(u - a.x), dy = Wrap(v - a.y);
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                float ring = 1f - Mathf.Abs(d - a.z) / 0.02f;
+                if (ring <= 0f) continue;
+                float t = Mathf.Repeat((Mathf.Atan2(dy, dx) - a.w) / (Mathf.PI * 2f), 1f) / EpoxyArcSweep;
+                if (t >= 1f) continue;
+                float ends = Mathf.Sin(t * Mathf.PI); // fades in and out along the arc
+                float smear = 0.55f + 0.45f * StudioMath.Noise(t * 12f, a.z * 40f, 0, 0, 113); // patchy, as rubber is laid
+                float tread = 0.9f + 0.1f * Mathf.Sin(t * EpoxyArcSweep * Mathf.PI * 2f * a.z * 300f);
+                m = Mathf.Max(m, ring * ring * (3f - 2f * ring) * ends * smear * tread);
+            }
+            return m;
+        }
+
+        // the scrubber's swirls (pale rings) and spots (oil, a spilt drink): centre (x, y), radius, strength
+        static readonly Vector4[] EpoxySwirls =
+        {
+            new(0.42f, 0.12f, 0.07f, 1f), new(0.48f, 0.16f, 0.05f, 0.7f), new(0.86f, 0.62f, 0.09f, 0.9f), new(0.22f, 0.44f, 0.06f, 0.8f),
+            new(0.70f, 0.83f, 0.08f, 0.8f), new(0.12f, 0.92f, 0.05f, 0.6f),
+        };
+        static readonly Vector4[] EpoxySpots =
+        {
+            new(0.31f, 0.58f, 0.022f, 1f), new(0.74f, 0.07f, 0.016f, 0.8f), new(0.90f, 0.40f, 0.03f, 0.6f), new(0.52f, 0.76f, 0.012f, 0.9f),
+        };
+
+        static float EpoxySwirl(float u, float v)
+        {
+            float m = 0f;
+            foreach (var s in EpoxySwirls)
+            {
+                float dx = Wrap(u - s.x), dy = Wrap(v - s.y);
+                float ring = 1f - Mathf.Abs(Mathf.Sqrt(dx * dx + dy * dy) - s.z) / 0.004f;
+                if (ring > 0f) m = Mathf.Max(m, ring * s.w);
+            }
+            return m;
+        }
+
+        static float EpoxySpot(float u, float v)
+        {
+            float m = 0f;
+            foreach (var s in EpoxySpots)
+            {
+                float dx = Wrap(u - s.x), dy = Wrap(v - s.y) * 1.4f; // a little long, as a drip spreads
+                float k = 1f - Mathf.Sqrt(dx * dx + dy * dy) / s.z;
+                if (k > 0f) m = Mathf.Max(m, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k * 2.5f)) * s.w);
+            }
+            return m;
+        }
+
+        static float EpoxyH(float u, float v) => EpoxyH(u, v, EpoxyJoint(u, v), EpoxyTyres(u, v));
+
+        static float EpoxyH(float u, float v, float joint, float tyres)
+        {
+            float h = 0.5f + (StudioMath.Fbm(u * 6, v * 6, 6, 3, 101) - 0.5f) * 0.3f;   // the slab's gentle wave under the coat
+            h += (StudioMath.Noise(u * 160, v * 160, 160, 103) - 0.5f) * 0.1f;            // orange peel in the paint
+            h -= joint * 0.7f;                                                             // the cut joints
+            h -= tyres * 0.03f;
+            return h;
+        }
+
+        static Color EpoxyC(float u, float v, float h) => EpoxyC(u, v, h, EpoxyTyres(u, v), EpoxyJoint(u, v));
+
+        static Color EpoxyC(float u, float v, float h, float tyres, float joint)
+        {
+            var paint = new Color(0.36f, 0.49f, 0.415f); // the level's floor green
+            float mottle = StudioMath.Fbm(u * 4, v * 4, 4, 4, 105) - 0.5f;
+            float roller = StudioMath.Noise(u * 36, v * 3, 36, 3, 107) - 0.5f;
+            var c = paint * (1f + mottle * 0.18f + roller * 0.06f);
+            // worn toward the bare concrete along the two wheel lanes (ragged), and lightly everywhere
+            float sway = (StudioMath.Noise(0.5f, v * 5, 0, 5, 115) - 0.5f) * 0.06f; // the lanes wander a little
+            float lane = Mathf.Max(Band(u + sway, 0.3f, 0.08f), Band(u + sway, 0.7f, 0.08f));
+            float wear = Mathf.Clamp01((lane * 0.55f + StudioMath.Fbm(u * 10, v * 10, 10, 4, 109) - 0.82f) * 2.5f);
+            c = Color.Lerp(c, new Color(0.53f, 0.56f, 0.53f), wear * 0.4f);
+            c = Color.Lerp(c, new Color(0.15f, 0.17f, 0.16f), tyres * 0.3f);
+            c = Color.Lerp(c, new Color(0.58f, 0.68f, 0.62f), EpoxySwirl(u, v) * 0.14f);
+            c = Color.Lerp(c, new Color(0.19f, 0.23f, 0.2f), EpoxySpot(u, v) * 0.45f);
+            float speck = StudioMath.Noise(u * 192, v * 192, 192, 111);
+            c *= speck > 0.84f ? 1.07f : speck < 0.12f ? 0.94f : 1f;
+            c = Color.Lerp(c, new Color(0.11f, 0.13f, 0.12f), joint * 0.85f);
+            c.a = 1f;
+            return c;
+        }
+
+        // the picnic mat: 24 plastic strips each way, over and under, each strip one colour of a 12-strip check: the
+        // usual blue mat with thin white, red and green lines
+        static readonly Color[] PicnicStripes =
+        {
+            new(0.16f, 0.32f, 0.62f), new(0.16f, 0.32f, 0.62f), new(0.16f, 0.32f, 0.62f), new(0.16f, 0.32f, 0.62f),
+            new(0.86f, 0.86f, 0.83f), new(0.16f, 0.32f, 0.62f), new(0.12f, 0.24f, 0.5f), new(0.12f, 0.24f, 0.5f),
+            new(0.16f, 0.32f, 0.62f), new(0.72f, 0.2f, 0.18f), new(0.2f, 0.5f, 0.33f), new(0.86f, 0.86f, 0.83f),
+        };
+
+        static float PicnicH(float u, float v)
+        {
+            const int cells = 24;
+            float x = u * cells, y = v * cells;
+            int cx = Mathf.FloorToInt(x), cy = Mathf.FloorToInt(y);
+            bool horiz = ((cx + cy) & 1) == 0;
+            float across = horiz ? y - cy : x - cx, along = horiz ? x - cx : y - cy;
+            float rib = Mathf.Sin(across * Mathf.PI);                    // each strip a little rounded
+            float bend = Mathf.Sin(along * Mathf.PI) * 0.25f;            // up over the crossing strip
+            float gap = across < 0.06f || across > 0.94f ? -0.3f : 0f;  // the slit between strips
+            return rib * 0.4f + bend + gap;
+        }
+
+        static Color PicnicC(float u, float v, float h)
+        {
+            const int cells = 24;
+            int cx = Mathf.FloorToInt(u * cells), cy = Mathf.FloorToInt(v * cells);
+            bool horiz = ((cx + cy) & 1) == 0;
+            int k = horiz ? cy : cx; // the strip on top: a row runs along u, a column along v
+            k = ((k % PicnicStripes.Length) + PicnicStripes.Length) % PicnicStripes.Length;
+            var c = PicnicStripes[k] * (0.8f + 0.28f * Mathf.Clamp01(h + 0.3f));
+            c.a = 1f;
+            return c;
+        }
+
         // ------------------------------------------------------------------ building
 
         /// <summary>The surfaces (for tests: each height field and colour must tile).</summary>
-        public enum Surface { Concrete, Straw, Fabric, Plaster, Wood, Cardboard, Tile }
+        public enum Surface { Concrete, Straw, Fabric, Plaster, Wood, Cardboard, Tile, Epoxy, Picnic }
 
         public static float HeightOf(Surface s, float u, float v) => s switch
         {
             Surface.Concrete => ConcreteH(u, v), Surface.Straw => StrawH(u, v), Surface.Fabric => FabricH(u, v),
-            Surface.Plaster => PlasterH(u, v), Surface.Wood => WoodH(u, v), Surface.Cardboard => CardH(u, v), _ => TileH(u, v),
+            Surface.Plaster => PlasterH(u, v), Surface.Wood => WoodH(u, v), Surface.Cardboard => CardH(u, v),
+            Surface.Epoxy => EpoxyH(u, v), Surface.Picnic => PicnicH(u, v), _ => TileH(u, v),
         };
 
         public static Color ColourOf(Surface s, float u, float v)
@@ -252,33 +447,40 @@ namespace AiOn.UI.Studio
             return s switch
             {
                 Surface.Concrete => ConcreteC(u, v, h), Surface.Straw => StrawC(u, v, h), Surface.Fabric => FabricC(u, v, h),
-                Surface.Plaster => PlasterC(u, v, h), Surface.Wood => WoodC(u, v, h), Surface.Cardboard => CardC(u, v, h), _ => TileC(u, v, h),
+                Surface.Plaster => PlasterC(u, v, h), Surface.Wood => WoodC(u, v, h), Surface.Cardboard => CardC(u, v, h),
+                Surface.Epoxy => EpoxyC(u, v, h), Surface.Picnic => PicnicC(u, v, h), _ => TileC(u, v, h),
             };
         }
 
-        static void Make(ref Texture2D color, ref Texture2D normal, Func<float, float, float> height, Func<float, float, float, Color> paint, float strength)
+        /// <summary>
+        /// Builds a colour and a normal map (<paramref name="size"/> texels a side) from one height field. The normal's
+        /// slope is per texel, so <paramref name="strength"/> is given for the usual 256 and scaled with the size.
+        /// </summary>
+        static void Make(ref Texture2D color, ref Texture2D normal, Func<float, float, float> height, Func<float, float, float, Color> paint, float strength, int size = N)
         {
             if (color && normal) return;
-            var h = new float[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                    h[y * N + x] = height((x + 0.5f) / N, (y + 0.5f) / N);
-            var c = new Color32[N * N];
-            var n = new Color32[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            int n0 = Mathf.Max(16, size);
+            float k = strength * n0 / N;
+            var h = new float[n0 * n0];
+            for (int y = 0; y < n0; y++)
+                for (int x = 0; x < n0; x++)
+                    h[y * n0 + x] = height((x + 0.5f) / n0, (y + 0.5f) / n0);
+            var c = new Color32[n0 * n0];
+            var n = new Color32[n0 * n0];
+            for (int y = 0; y < n0; y++)
+                for (int x = 0; x < n0; x++)
                 {
-                    float hv = h[y * N + x];
-                    c[y * N + x] = paint((x + 0.5f) / N, (y + 0.5f) / N, hv);
-                    float dx = h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N];
-                    float dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x];
-                    var nv = new Vector3(-dx * strength, -dy * strength, 1f).normalized;
-                    n[y * N + x] = new Color32((byte)((nv.x * 0.5f + 0.5f) * 255), (byte)((nv.y * 0.5f + 0.5f) * 255), (byte)((nv.z * 0.5f + 0.5f) * 255), 255);
+                    float hv = h[y * n0 + x];
+                    c[y * n0 + x] = paint((x + 0.5f) / n0, (y + 0.5f) / n0, hv);
+                    float dx = h[y * n0 + (x + 1) % n0] - h[y * n0 + (x + n0 - 1) % n0];
+                    float dy = h[((y + 1) % n0) * n0 + x] - h[((y + n0 - 1) % n0) * n0 + x];
+                    var nv = new Vector3(-dx * k, -dy * k, 1f).normalized;
+                    n[y * n0 + x] = new Color32((byte)((nv.x * 0.5f + 0.5f) * 255), (byte)((nv.y * 0.5f + 0.5f) * 255), (byte)((nv.z * 0.5f + 0.5f) * 255), 255);
                 }
-            color = StudioShared.Keep(new Texture2D(N, N, TextureFormat.RGBA32, true, false) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 4 }, "Color");
+            color = StudioShared.Keep(new Texture2D(n0, n0, TextureFormat.RGBA32, true, false) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 4 }, "Color");
             color.SetPixels32(c);
             color.Apply(true, true);
-            normal = StudioShared.Keep(new Texture2D(N, N, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 4 }, "Normal");
+            normal = StudioShared.Keep(new Texture2D(n0, n0, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 4 }, "Normal");
             normal.SetPixels32(n);
             normal.Apply(true, true);
         }

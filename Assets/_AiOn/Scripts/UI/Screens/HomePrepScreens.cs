@@ -27,7 +27,7 @@ namespace AiOn.UI
     {
         public static readonly Color Paper = Color.white;
         public static readonly Color Ink = Terminal.Hex("#1C2326");
-        public static readonly Color Dim = Terminal.Hex("#5B666B");
+        public static readonly Color Dim = Readability.PaperDim; // #556068: the dim ink on paper, no lighter
         public static readonly Color Rule = Terminal.Hex("#C5CED1");
         public static readonly Color Band = Terminal.Hex("#0F5D57");
         public static readonly Color Head = Terminal.Hex("#0F5D57");
@@ -321,7 +321,9 @@ namespace AiOn.UI
     // =====================================================================================================
     public class HomePrepScreen : UiScreen
     {
-        public const float W = 1500, H = 760;
+        // Readability pass: wider, and taller at the larger 글자 크기 (the tiles' words then need the room)
+        public const float W = 1600;
+        public static float H => Mathf.Round(Mathf.Lerp(720, 980, Mathf.Clamp01((TextScaler.Scale - 1f) / 0.5f)));
         public const string Heading = "우리 집 안전 준비";
 
         public static void Register(UnityStoryHost host) => host.Screens[FamilyCard.Screen] = Open;
@@ -350,10 +352,28 @@ namespace AiOn.UI
         {
             var body = Terminal.Frame(Window, Heading, "게임 밖 · 실제 우리 집", Terminal.Emerald);
             float bw = W - Terminal.Inset * 2, bh = H - Terminal.Inset * 2 - Terminal.HeaderH - 2;
-            const float pad = 36, gap = 20;
-            var intro = UiKit.Label("Intro", body, "게임 속 준비를 실제 우리 집에서 해 봅니다. 모두 이 컴퓨터 안에서만 쓰고, 인터넷에 접속하지 않습니다.", 21, Terminal.Ink, TextAnchor.MiddleLeft);
-            UiKit.At(intro.rectTransform, pad, 22, bw - pad * 2, 56);
-            float tw = (bw - pad * 2 - gap * 2) / 3, th = 360, ty = 96;
+            const float pad = 36, gap = 22;
+            var intro = UiKit.LabelPx("Intro", body, "게임 속 준비를 실제 우리 집에서 해 봅니다. 모두 이 컴퓨터 안에서만 쓰고, 인터넷에 접속하지 않습니다.", Readability.Button, Terminal.Ink);
+            UiKit.At(intro.rectTransform, pad, 26, bw - pad * 2, 40);
+            float introH = Mathf.Ceil(intro.preferredHeight) + 2;
+            intro.rectTransform.sizeDelta = new Vector2(bw - pad * 2, introH);
+
+            // the foot: the promise and the keys on the left, 닫기 on the right
+            var close = Terminal.Button(body, "닫기  ·  Esc", Terminal.Emerald, false);
+            float closeW = Terminal.FitWidth(close, 240), closeH = Terminal.FitHeight(56);
+            float footW = bw - pad * 2 - closeW - 32;
+            var promise = UiKit.LabelPx("Promise", body, "적거나 체크한 내용은 게임에 저장되지 않습니다. '이미지로 저장'을 누를 때만 이 컴퓨터에 이미지 파일이 생깁니다.", Readability.Small, Terminal.Muted);
+            UiKit.At(promise.rectTransform, pad, 0, footW, 30);
+            float promiseH = Mathf.Ceil(promise.preferredHeight) + 2;
+            var keys = UiKit.LabelPx("Keys", body, "1~3 또는 ←→ + Enter · 클릭 · 패드 A 고르기   Esc·B 닫기", Readability.Meta, Terminal.Muted);
+            UiKit.At(keys.rectTransform, pad, 0, footW, 30);
+            float keysH = Mathf.Ceil(keys.preferredHeight) + 2;
+            float footH = Mathf.Max(closeH, promiseH + 8 + keysH), footY = bh - 26 - footH;
+            UiKit.At(promise.rectTransform, pad, footY, footW, promiseH);
+            UiKit.At(keys.rectTransform, pad, footY + promiseH + 8, footW, keysH);
+            UiKit.At((RectTransform)close.transform, bw - pad - closeW, footY + (footH - closeH) / 2, closeW, closeH);
+
+            float tw = (bw - pad * 2 - gap * 2) / 3, ty = 26 + introH + 22, th = footY - 26 - ty;
             for (int i = 0; i < Tiles.Length; i++)
             {
                 int k = i;
@@ -361,12 +381,6 @@ namespace AiOn.UI
                 UiKit.At(rt, pad + i * (tw + gap), ty, tw, th);
                 UiAppear.On(rt.gameObject, 0.06f + i * 0.05f);
             }
-            var promise = UiKit.Label("Promise", body, "적거나 체크한 내용은 게임에 저장되지 않습니다. '이미지로 저장'을 누를 때만 이 컴퓨터에 이미지 파일이 생깁니다.", 17, Terminal.Muted, TextAnchor.MiddleLeft);
-            UiKit.At(promise.rectTransform, pad, ty + th + 24, bw - pad * 2 - 280, 50);
-            var keys = UiKit.Label("Keys", body, "1~3 또는 ←→ + Enter · 클릭 · 패드 A 고르기   Esc·B 닫기", 16, Terminal.Muted, TextAnchor.MiddleLeft);
-            UiKit.At(keys.rectTransform, pad, bh - 56, 700, 30);
-            var close = Terminal.Button(body, "닫기  ·  Esc", Terminal.Emerald, false);
-            UiKit.At((RectTransform)close.transform, bw - pad - 240, bh - 70, 240, 50);
             close.onClick.AddListener(() => { if (!_child) Finish("close"); });
             SetCursor(0);
             _voice.Say(Heading + ". " + string.Join(". ", Tiles.Select((t, i) => $"{i + 1}번, {t.title}. {t.line}")) + " 숫자로 고릅니다.");
@@ -377,17 +391,22 @@ namespace AiOn.UI
             var img = UiKit.Box(t.id, parent, Terminal.Plate, raycast: true);
             HudTheme.Round(img);
             var rt = img.rectTransform;
-            UiKit.At(UiKit.Box("Tone", rt, Terminal.Emerald).rectTransform, 14, 0, w - 28, 3);
-            var badge = UiKit.Box("Badge", rt, Terminal.Tint(Terminal.Emerald, 0.16f)); badge.sprite = HudDraw.DiscSprite;
-            UiKit.At(badge.rectTransform, 28, 30, 76, 76);
+            var tone = UiKit.Box("Tone", rt, Terminal.Emerald).rectTransform;
+            tone.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            UiKit.At(tone, 14, 0, w - 28, 3);
+            // badge row, the title, its line, and 열기 at the foot: stacked, so the words push down instead of overlapping
+            Terminal.VStack(img, 30, 30, 26, 14);
+            var top = UiKit.Rect("Top", rt);
+            Terminal.Size(top, minH: 76, prefH: 76);
+            var badge = UiKit.Box("Badge", top, Terminal.Tint(Terminal.Emerald, 0.16f)); badge.sprite = HudDraw.DiscSprite;
+            UiKit.At(badge.rectTransform, 0, 0, 76, 76);
             var ic = Terminal.Icon(badge.transform, t.icon, Terminal.Emerald, 40);
             var irt = ic.rectTransform; irt.anchorMin = irt.anchorMax = irt.pivot = new Vector2(0.5f, 0.5f); irt.anchoredPosition = Vector2.zero;
-            UiKit.At(UiKit.Label("No", rt, (_tiles.Count + 1).ToString(), 18, Terminal.Muted, TextAnchor.MiddleRight, FontStyle.Bold).rectTransform, w - 70, 30, 44, 28);
-            UiKit.At(UiKit.Label("Title", rt, t.title, 27, Terminal.Ink, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform, 28, 128, w - 56, 76);
-            var line = UiKit.Label("Line", rt, t.line, 19, Terminal.Muted);
-            line.lineSpacing = 1.1f;
-            UiKit.At(line.rectTransform, 28, 208, w - 56, 90);
-            UiKit.At(UiKit.Label("Open", rt, "열기 ▶", 19, Terminal.Emerald, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform, 28, h - 52, 200, 30);
+            UiKit.At(UiKit.LabelPx("No", top, (_tiles.Count + 1).ToString(), Readability.Small, Terminal.Muted, TextAnchor.UpperRight, FontStyle.Bold).rectTransform, w - 60 - 80, 0, 80, 40);
+            UiKit.LabelPx("Title", rt, t.title, Readability.Heading, Terminal.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            UiKit.LabelPx("Line", rt, t.line, Readability.Body, Terminal.Muted);
+            Terminal.Size(UiKit.Rect("Space", rt), flexH: 1);
+            UiKit.LabelPx("Open", rt, "열기 ▶", Readability.Body, Terminal.Emerald, TextAnchor.MiddleLeft, FontStyle.Bold);
             var b = img.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
             b.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -458,7 +477,10 @@ namespace AiOn.UI
     // =====================================================================================================
     public class FamilyCardScreen : UiScreen
     {
-        public const float W = 1760, H = 1000;
+        // Readability pass: the form's five rows need more height at the larger 글자 크기; the window grows with it (and
+        // UiScreen scales a window taller than the screen down as a whole, so it is never cut off)
+        public const float W = 1760;
+        public static float H => Mathf.Round(Mathf.Lerp(1000, 1300, Mathf.Clamp01((TextScaler.Scale - 1f) / 0.5f)));
 
         public static async Task<JToken> Open(JObject _)
         {
@@ -498,11 +520,12 @@ namespace AiOn.UI
 
             // ---- right: the live A6 preview (the same drawing the PNG gets) ----
             var (pw, ph) = PrintLayout.A6Pixels();
-            float scale = (BH - 64 - 24) / ph, viewW = pw * scale;
+            float headH = Terminal.Room(Readability.Small), previewY = 18 + headH + 10;
+            float scale = Mathf.Min((BH - previewY - 24) / ph, 600f / pw), viewW = pw * scale;
             float rx = BW - Pad - viewW;
-            UiKit.At(UiKit.Label("PreviewHead", body, "미리 보기 · A6 (105×148mm)", 16, Terminal.Muted, TextAnchor.MiddleLeft).rectTransform, rx, 18, viewW, 28);
+            UiKit.At(UiKit.LabelPx("PreviewHead", body, "미리 보기 · A6 (105×148mm)", Readability.Small, Terminal.Muted, TextAnchor.MiddleLeft).rectTransform, rx, 18, viewW, headH);
             var frame = UiKit.Box("PreviewFrame", body, Terminal.Tint(Color.black, 0.5f));
-            UiKit.At(frame.rectTransform, rx - 4, 56, viewW + 8, ph * scale + 8);
+            UiKit.At(frame.rectTransform, rx - 4, previewY, viewW + 8, ph * scale + 8);
             var art = UiKit.Rect("Preview", frame.transform);
             UiKit.At(art, 4, 4, pw, ph);
             art.localScale = new Vector3(scale, scale, 1);
@@ -512,70 +535,77 @@ namespace AiOn.UI
             float lw = rx - Pad * 2 - 16;
             var notice = UiKit.Box("Notice", body, Terminal.Tint(Terminal.Amber, 0.14f));
             HudTheme.Round(notice);
-            UiKit.At(notice.rectTransform, Pad, 16, lw, 70);
             var nic = Terminal.Icon(notice.transform, "warn", Terminal.Amber, 26);
-            UiKit.At(nic.rectTransform, 18, 22, 26, 26);
-            UiKit.At(UiKit.Label("Promise", notice.transform, FamilyCard.NotSaved, 21, Terminal.Ink, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform, 58, 9, lw - 72, 28);
-            UiKit.At(UiKit.Label("PromiseMore", notice.transform, FamilyCard.NotSavedMore, 16, Terminal.Muted).rectTransform, 58, 40, lw - 72, 24);
+            UiKit.At(nic.rectTransform, 20, 18, 26, 26);
+            var p1 = UiKit.LabelPx("Promise", notice.transform, FamilyCard.NotSaved, Readability.Body, Terminal.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            UiKit.At(p1.rectTransform, 60, 14, lw - 80, 30);
+            float p1h = Mathf.Ceil(p1.preferredHeight) + 2;
+            UiKit.At(p1.rectTransform, 60, 14, lw - 80, p1h);
+            var p2 = UiKit.LabelPx("PromiseMore", notice.transform, FamilyCard.NotSavedMore, Readability.Small, Terminal.Muted);
+            UiKit.At(p2.rectTransform, 60, 14 + p1h + 4, lw - 80, 30);
+            float p2h = Mathf.Ceil(p2.preferredHeight) + 2;
+            UiKit.At(p2.rectTransform, 60, 14 + p1h + 4, lw - 80, p2h);
+            float noticeH = 14 + p1h + 4 + p2h + 14;
+            UiKit.At(notice.rectTransform, Pad, 16, lw, noticeH);
 
-            float y = 104, g = 14, rowStep = 80;
+            float y = 16 + noticeH + 18, g = 14;
             float Col(float share, int n) => (lw - g * (n - 1)) * share;
             // row 1: 이름 · 혈액형 · 복용약
-            Field("name", Pad, y, Col(0.26f, 3)); Field("blood", Pad + Col(0.26f, 3) + g, y, Col(0.2f, 3));
-            Field("meds", Pad + Col(0.46f, 3) + g * 2, y, Col(0.54f, 3));
-            y += rowStep;
+            y = Row(y, ("name", Pad, Col(0.26f, 3)), ("blood", Pad + Col(0.26f, 3) + g, Col(0.2f, 3)), ("meds", Pad + Col(0.46f, 3) + g * 2, Col(0.54f, 3)));
             // rows 2-3: 가족 셋 (two per row), then 집·직장 전화 beside 가족 3
             float nameW = Col(0.29f, 4), phoneW = Col(0.21f, 4), quarter = Col(0.25f, 4);
-            Field("fam1", Pad, y, nameW); Field("fam1Phone", Pad + nameW + g, y, phoneW);
-            Field("fam2", Pad + nameW + phoneW + g * 2, y, nameW); Field("fam2Phone", Pad + nameW * 2 + phoneW + g * 3, y, phoneW);
-            y += rowStep;
-            Field("fam3", Pad, y, nameW); Field("fam3Phone", Pad + nameW + g, y, phoneW);
+            y = Row(y, ("fam1", Pad, nameW), ("fam1Phone", Pad + nameW + g, phoneW),
+                ("fam2", Pad + nameW + phoneW + g * 2, nameW), ("fam2Phone", Pad + nameW * 2 + phoneW + g * 3, phoneW));
             float px0 = Pad + nameW + phoneW + g * 2, placeW = (lw - (px0 - Pad) - g) / 2;
-            Field("placeHome", px0, y, placeW); Field("placeWork", px0 + placeW + g, y, placeW);
-            y += rowStep;
+            y = Row(y, ("fam3", Pad, nameW), ("fam3Phone", Pad + nameW + g, phoneW), ("placeHome", px0, placeW), ("placeWork", px0 + placeW + g, placeW));
             // row 4: 학교 전화, then 만남의 장소 1·2·3차; row 5: 대피소
-            Field("placeSchool", Pad, y, quarter);
-            for (int i = 0; i < 3; i++) Field($"meet{i + 1}", Pad + (i + 1) * (quarter + g), y, quarter);
-            y += rowStep;
-            Field("shelter", Pad, y, lw);
-            y += rowStep + 4;
+            y = Row(y, ("placeSchool", Pad, quarter), ("meet1", Pad + (quarter + g), quarter), ("meet2", Pad + 2 * (quarter + g), quarter), ("meet3", Pad + 3 * (quarter + g), quarter));
+            y = Row(y, ("shelter", Pad, lw));
+            y += 4;
 
-            _status = UiKit.Label("Status", body, "", 18, Terminal.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiKit.At(_status.rectTransform, Pad, y, lw, 30);
-            y += 40;
+            _status = UiKit.LabelPx("Status", body, "", Readability.Small, Terminal.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
+            float statusH = Terminal.Room(Readability.Small) + 4;
+            UiKit.At(_status.rectTransform, Pad, y, lw, statusH);
+            y += statusH + 12;
+
+            // the foot: buttons, and the saved line (two lines) above them
+            float btnH = Terminal.FitHeight(56), btnY = BH - 24 - btnH;
+            float savedH = Terminal.Room(Readability.Small, 2), savedY = btnY - 12 - savedH;
 
             // the guidance the fields come from, word for word, with who published it
             var facts = TerminalData.Facts;
             var plate = UiKit.Box("Why", body, Terminal.Plate);
             HudTheme.Round(plate);
-            float plateH = BH - 92 - 52 - y;
+            float plateH = Mathf.Max(80, savedY - 14 - y);
             UiKit.At(plate.rectTransform, Pad, y, lw, plateH);
             // a scrolling column: the head, six facts and the two-line note already ran past the fixed plate at 글자 크기
             // 1.0 and, larger, over the saved line and the buttons below it
             var col = DebriefUi.Scroll(plate.rectTransform, 12, 6, lw - 24, plateH - 12, out var whyScroll, 6);
             ScrollCue.Attach(whyScroll, Terminal.Plate);
-            UiKit.Label("Head", col, "이 카드에 적는 것 · 국민안전24 「비상사태 행동요령」", 16, Terminal.Amber, style: FontStyle.Bold);
+            UiKit.LabelPx("Head", col, "이 카드에 적는 것 · 국민안전24 「비상사태 행동요령」", Readability.Small, Terminal.Amber, style: FontStyle.Bold);
             foreach (var id in FamilyCard.Facts)
             {
                 var f = facts.Fact(id);
                 if (f == null) continue;
-                UiKit.Label("Fact", col, $"<color={Terminal.Rgb(Terminal.Emerald)}>✓</color>  {f.Text}", 16, Terminal.Ink);
+                UiKit.LabelPx("Fact", col, $"<color={Terminal.Rgb(Terminal.Emerald)}>✓</color>  {f.Text}", Readability.Fact, Terminal.Ink);
             }
-            UiKit.Label("Official", col, FamilyCard.NotOfficial, 14, Terminal.Muted);
+            UiKit.LabelPx("Official", col, FamilyCard.NotOfficial, Readability.Meta, Terminal.Muted);
 
             // buttons
             var save = Terminal.Button(body, "이미지로 저장 (PNG)", Terminal.Amber, true);
-            UiKit.At((RectTransform)save.transform, Pad, BH - 78, 300, 54);
+            float saveW = Terminal.FitWidth(save, 300);
+            UiKit.At((RectTransform)save.transform, Pad, btnY, saveW, btnH);
             save.onClick.AddListener(Save);
             _folder = Terminal.Button(body, "폴더 열기", Terminal.Amber, false);
-            UiKit.At((RectTransform)_folder.transform, Pad + 316, BH - 78, 170, 54);
+            UiKit.At((RectTransform)_folder.transform, Pad + saveW + 16, btnY, Terminal.FitWidth(_folder, 170), btnH);
             _folder.onClick.AddListener(HomePrepFiles.OpenFolder);
             _folder.gameObject.SetActive(false);
             var close = Terminal.Button(body, "닫기", Terminal.Amber, false);
-            UiKit.At((RectTransform)close.transform, Pad + lw - 170, BH - 78, 170, 54);
+            float closeW = Terminal.FitWidth(close, 170);
+            UiKit.At((RectTransform)close.transform, Pad + lw - closeW, btnY, closeW, btnH);
             close.onClick.AddListener(TryClose);
-            _saved = UiKit.Label("Saved", body, KeysHint, 15, Terminal.Muted, TextAnchor.MiddleLeft);
-            UiKit.At(_saved.rectTransform, Pad, BH - 92 - 46, lw, 44);
+            _saved = UiKit.LabelPx("Saved", body, KeysHint, Readability.Small, Terminal.Muted, TextAnchor.MiddleLeft);
+            UiKit.At(_saved.rectTransform, Pad, savedY, lw, savedH);
 
             UpdateStatus();
             _voice.Say("우리 가족 비상연락카드. " + FamilyCard.NotSaved + " " + FamilyCard.NotSavedMore + " Tab 키로 칸을 옮깁니다.");
@@ -586,25 +616,49 @@ namespace AiOn.UI
 
         static string HotNote() => TerminalData.Facts.Text(FamilyCard.HotlineNoteFact);
 
-        void Field(string id, float x, float y, float w)
+        /// <summary>
+        /// One row of fields at y: each field's label over its box, the labels as tall as the tallest of the row (a label
+        /// that wraps at the larger 글자 크기 pushes the boxes down together). Returns the next row's y.
+        /// </summary>
+        float Row(float y, params (string id, float x, float w)[] cells)
+        {
+            var made = new List<(Text label, Image box, float x, float w)>();
+            float lh = 0;
+            foreach (var c in cells)
+            {
+                var (label, box) = Field(c.id, c.x, c.w);
+                lh = Mathf.Max(lh, Mathf.Ceil(label.preferredHeight) + 2);
+                made.Add((label, box, c.x, c.w));
+            }
+            float boxH = Mathf.Max(48, Terminal.Room(Readability.Body) + 18);
+            foreach (var (label, box, x, w) in made)
+            {
+                UiKit.At(label.rectTransform, x, y, w, lh);
+                UiKit.At(box.rectTransform, x, y + lh + 4, w, boxH);
+            }
+            return y + lh + 4 + boxH + 12;
+        }
+
+        (Text label, Image box) Field(string id, float x, float w)
         {
             var f = FamilyCard.Get(id);
             var parent = _body;
-            var label = UiKit.Label("Label_" + id, parent, f.Section == "meet" ? "만남의 장소 · " + f.Label : f.Label, 16, Terminal.Muted, TextAnchor.MiddleLeft);
-            UiKit.At(label.rectTransform, x, y, w, 22);
+            var label = UiKit.LabelPx("Label_" + id, parent, f.Section == "meet" ? "만남의 장소 · " + f.Label : f.Label, Readability.Small, Terminal.Muted, TextAnchor.LowerLeft);
+            UiKit.At(label.rectTransform, x, 0, w, 30);
             var bg = UiKit.Box("Field_" + id, parent, Terminal.PlateHi, raycast: true);
             HudTheme.Round(bg);
-            UiKit.At(bg.rectTransform, x, y + 24, w, 46);
+            UiKit.At(bg.rectTransform, x, 0, w, 48);
+            bg.gameObject.AddComponent<RectMask2D>(); // a long entry or hint scrolls inside its box, never over the next field
             var ring = bg.gameObject.AddComponent<Outline>();
             ring.effectColor = Terminal.Tint(Terminal.Amber, 0f); ring.effectDistance = new Vector2(2, -2);
-            var text = UiKit.Label("Text", bg.transform, "", 20, Terminal.Ink, TextAnchor.MiddleLeft);
+            var text = UiKit.LabelPx("Text", bg.transform, "", Readability.Body, Terminal.Ink, TextAnchor.MiddleLeft);
             text.supportRichText = false;
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.Fill(text.rectTransform, 12, 4);
-            var hint = UiKit.Label("Hint", bg.transform, f.Hint, 17, Terminal.Tint(Terminal.Muted, 0.7f), TextAnchor.MiddleLeft);
+            UiKit.Fill(text.rectTransform, 14, 4);
+            var hint = UiKit.LabelPx("Hint", bg.transform, f.Hint, Readability.Small, Terminal.Tint(Terminal.Muted, 0.75f), TextAnchor.MiddleLeft);
             hint.supportRichText = false;
             hint.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiKit.Fill(hint.rectTransform, 12, 4);
+            UiKit.Fill(hint.rectTransform, 14, 4);
             var input = bg.gameObject.AddComponent<InputField>();
             input.textComponent = text;
             input.placeholder = hint;
@@ -625,6 +679,7 @@ namespace AiOn.UI
             });
             input.onEndEdit.AddListener(_ => EndEdit(index));
             _inputs.Add((f, input, ring));
+            return (label, bg);
         }
 
         void Changed(string id, string val)
@@ -673,7 +728,7 @@ namespace AiOn.UI
         {
             if (i < 0 || i >= _inputs.Count) return;
             var input = _inputs[i].input;
-            EventSystem.current?.SetSelectedGameObject(input.gameObject);
+            if (EventSystem.current) EventSystem.current.SetSelectedGameObject(input.gameObject);
             input.Select();
             input.ActivateInputField();
         }
@@ -818,27 +873,37 @@ namespace AiOn.UI
         protected override void Build()
         {
             var body = Terminal.Frame(Window, HomeChecklist.Title, HomeChecklist.Subtitle, Terminal.Emerald);
-            float rightW = 420, listW = BW - Pad * 3 - rightW;
-            UiKit.At(UiKit.Label("Lead", body, "하나씩 직접 보고 눌러 표시하세요. 누를 때마다 아직 → 확인함 → (고칠 것) → (우리 집엔 없음) 으로 바뀝니다. 괄호는 해당하는 항목만.", 18, Terminal.Muted, TextAnchor.MiddleLeft).rectTransform, Pad, 12, listW, 34);
-            var content = DebriefUi.Scroll(body, Pad - 6, 52, listW + 12, BH - 52 - 56, out _scroll, 10);
+            // Readability pass: the list (left) a little narrower for its 36-Hangul lines, the side plate wider, every
+            // block placed by its measured height
+            float rightW = 480, listW = BW - Pad * 3 - rightW;
+            var lead = UiKit.LabelPx("Lead", body, "하나씩 직접 보고 눌러 표시하세요. 누를 때마다 아직 → 확인함 → (고칠 것) → (우리 집엔 없음) 으로 바뀝니다. 괄호는 해당하는 항목만.", Readability.Small, Terminal.Muted);
+            UiKit.At(lead.rectTransform, Pad, 16, listW, 30);
+            float leadH = Mathf.Ceil(lead.preferredHeight) + 2;
+            UiKit.At(lead.rectTransform, Pad, 16, listW, leadH);
+            float listY = 16 + leadH + 12;
+            var keys = UiKit.LabelPx("Keys", body, "↑↓ 고르기 · Space/Enter 표시 · 1~9 바로 표시 · 클릭   Esc 닫기", Readability.Meta, Terminal.Muted, TextAnchor.MiddleLeft);
+            UiKit.At(keys.rectTransform, Pad, 0, listW, 30);
+            float keysH = Mathf.Ceil(keys.preferredHeight) + 2;
+            UiKit.At(keys.rectTransform, Pad, BH - 18 - keysH, listW, keysH);
+            var content = DebriefUi.Scroll(body, Pad - 6, listY, listW + 12, BH - 18 - keysH - 12 - listY, out _scroll, 12);
             var facts = TerminalData.Facts;
             int n = 0;
             foreach (var item in HomeChecklist.Items)
             {
                 int idx = n++;
-                var card = DebriefUi.Card(content, Terminal.Plate, 22, 14, 5);
+                var card = DebriefUi.Card(content, Terminal.Plate, 26, 18, 8);
                 var img = card.GetComponent<Image>();
                 HudTheme.Round(img);
                 img.raycastTarget = true;
-                var head = UiKit.Label("Head", card, "", 22, Terminal.Ink);
-                UiKit.Label("How", card, item.How, 18, Terminal.Ink).lineSpacing = 1.06f;
-                if (!string.IsNullOrEmpty(item.Where)) UiKit.Label("Where", card, $"찾는 곳 · {item.Where}", 17, Terminal.Sky);
+                var head = UiKit.LabelPx("Head", card, "", Readability.Button, Terminal.Ink);
+                UiKit.LabelPx("How", card, item.How, Readability.Body, Terminal.Ink);
+                if (!string.IsNullOrEmpty(item.Where)) UiKit.LabelPx("Where", card, $"찾는 곳 · {item.Where}", Readability.Small, Terminal.Sky);
                 foreach (var id in item.Facts)
                 {
                     var f = facts.Fact(id);
                     if (f == null) continue;
                     string pub = facts.Source(f.SourceId)?.Publisher;
-                    UiKit.Label("Fact", card, $"<color={Terminal.Rgb(Terminal.Amber)}>▸</color> {f.Text}" + (string.IsNullOrEmpty(pub) ? "" : $"  <color={Terminal.Rgb(Terminal.Muted)}>· {pub}</color>"), 15, Terminal.Muted);
+                    UiKit.LabelPx("Fact", card, $"<color={Terminal.Rgb(Terminal.Amber)}>▸</color> {f.Text}" + (string.IsNullOrEmpty(pub) ? "" : $"  <color={Terminal.Rgb(Terminal.Muted)}>· {pub}</color>"), Readability.Fact, Terminal.Ink);
                 }
                 var b = card.gameObject.AddComponent<Button>();
                 b.targetGraphic = img;
@@ -846,31 +911,29 @@ namespace AiOn.UI
                 b.onClick.AddListener(() => { SetCursor(idx, false); Toggle(idx); });
                 _rows.Add((img, head));
             }
-            UiKit.At(UiKit.Label("Keys", body, "↑↓ 고르기 · Space/Enter 표시 · 1~9 바로 표시 · 클릭   Esc 닫기", 16, Terminal.Muted, TextAnchor.MiddleLeft).rectTransform, Pad, BH - 44, listW, 30);
-
-            // right: the tally, the note, save
-            float rx = BW - Pad - rightW;
+            // right: the tally, the note and the saved line (scrolling at the larger 글자 크기), the buttons at the foot
+            float rx = BW - Pad - rightW, plateY = listY, plateH = BH - 18 - plateY;
             var plate = UiKit.Box("Side", body, Terminal.Plate); HudTheme.Round(plate);
-            UiKit.At(plate.rectTransform, rx, 52, rightW, BH - 52 - 24);
-            _summary = UiKit.Label("Summary", plate.transform, "", 34, Terminal.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiKit.At(_summary.rectTransform, 24, 20, rightW - 48, 46);
-            _summaryRest = UiKit.Label("SummaryRest", plate.transform, "", 19, Terminal.Muted, TextAnchor.MiddleLeft);
-            UiKit.At(_summaryRest.rectTransform, 24, 68, rightW - 48, 28);
-            var note = UiKit.Label("Note", plate.transform, HomeChecklist.Note, 17, Terminal.Muted);
-            note.lineSpacing = 1.1f;
-            UiKit.At(note.rectTransform, 24, 116, rightW - 48, 110);
-            var save = Terminal.Button(plate.transform, "점검표 이미지로 저장", Terminal.Emerald, true);
-            UiKit.At((RectTransform)save.transform, 24, 244, rightW - 48, 56);
-            save.onClick.AddListener(Save);
+            UiKit.At(plate.rectTransform, rx, plateY, rightW, plateH);
+            float btnH = Terminal.FitHeight(56), inner = rightW - 48;
+            var close = Terminal.Button(plate.transform, "닫기  ·  Esc", Terminal.Emerald, false);
+            UiKit.At((RectTransform)close.transform, 24, plateH - 24 - btnH, inner, btnH);
+            close.onClick.AddListener(() => Finish("close"));
             _folder = Terminal.Button(plate.transform, "폴더 열기", Terminal.Emerald, false);
-            UiKit.At((RectTransform)_folder.transform, 24, 312, rightW - 48, 48);
+            UiKit.At((RectTransform)_folder.transform, 24, plateH - 24 - btnH * 2 - 12, inner, btnH);
             _folder.onClick.AddListener(HomePrepFiles.OpenFolder);
             _folder.gameObject.SetActive(false);
-            _saved = UiKit.Label("Saved", plate.transform, "A6 한 장(105×148mm)으로 인쇄됩니다. 표시하지 않은 칸은 손으로 체크할 수 있게 비워 둡니다. '고칠 것'은 ! 로 인쇄됩니다.", 16, Terminal.Muted);
-            UiKit.At(_saved.rectTransform, 24, 374, rightW - 48, 120);
-            var close = Terminal.Button(plate.transform, "닫기  ·  Esc", Terminal.Emerald, false);
-            UiKit.At((RectTransform)close.transform, 24, BH - 52 - 24 - 80, rightW - 48, 54);
-            close.onClick.AddListener(() => Finish("close"));
+            var save = Terminal.Button(plate.transform, "점검표 이미지로 저장", Terminal.Emerald, true);
+            UiKit.At((RectTransform)save.transform, 24, plateH - 24 - btnH * 3 - 24, inner, btnH);
+            save.onClick.AddListener(Save);
+            float textH = plateH - 24 - btnH * 3 - 24 - 16 - 12;
+            var side = DebriefUi.Scroll(plate.rectTransform, 18, 12, rightW - 30, textH, out var sideScroll, 12);
+            ScrollCue.Attach(sideScroll, Terminal.Plate);
+            _summary = UiKit.LabelPx("Summary", side, "", 34, Terminal.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _summaryRest = UiKit.LabelPx("SummaryRest", side, "", Readability.Body, Terminal.Muted);
+            UiKit.Height(UiKit.Rect("Gap", side), 2);
+            UiKit.LabelPx("Note", side, HomeChecklist.Note, Readability.Small, Terminal.Muted);
+            _saved = UiKit.LabelPx("Saved", side, "A6 한 장(105×148mm)으로 인쇄됩니다. 표시하지 않은 칸은 손으로 체크할 수 있게 비워 둡니다. '고칠 것'은 ! 로 인쇄됩니다.", Readability.Small, Terminal.Muted);
 
             Render();
             _voice.Say(HomeChecklist.Title + ". 아홉 가지를 직접 보고 표시합니다. " + HomeChecklist.Note);
@@ -999,7 +1062,8 @@ namespace AiOn.UI
     // =====================================================================================================
     public class TrainingScreen : UiScreen
     {
-        public const float W = 1560, H = 800;
+        // Readability pass: a larger window; the guide cards two by two in a scrolling list that grows with their words
+        public const float W = 1640, H = 920;
 
         public static async Task<JToken> Open(JObject _)
         {
@@ -1013,39 +1077,60 @@ namespace AiOn.UI
         {
             var body = Terminal.Frame(Window, "안전체험관 안내", "실제로 배우기 · 기관 누리집", Terminal.Emerald);
             float bw = W - Terminal.Inset * 2, bh = H - Terminal.Inset * 2 - Terminal.HeaderH - 2;
-            const float pad = 32, gap = 18;
-            UiKit.At(UiKit.Label("Lead", body, "게임 속 심폐소생술과 소화기는 연습일 뿐입니다. 실제 마네킹과 소화기로 한 번 배워 보세요.", 20, Terminal.Ink, TextAnchor.MiddleLeft).rectTransform, pad, 14, bw - pad * 2, 40);
+            const float pad = 32, gap = 20;
+            var lead = UiKit.LabelPx("Lead", body, "게임 속 심폐소생술과 소화기는 연습일 뿐입니다. 실제 마네킹과 소화기로 한 번 배워 보세요.", Readability.Button, Terminal.Ink);
+            UiKit.At(lead.rectTransform, pad, 20, bw - pad * 2, 30);
+            float leadH = Mathf.Ceil(lead.preferredHeight) + 2;
+            UiKit.At(lead.rectTransform, pad, 20, bw - pad * 2, leadH);
+
+            // the foot: the note (two lines) beside 닫기
+            var close = Terminal.Button(body, "닫기  ·  Esc", Terminal.Emerald, false);
+            float closeW = Terminal.FitWidth(close, 240), closeH = Terminal.FitHeight(56);
+            var note = UiKit.LabelPx("Note", body, TrainingGuide.Note + "\n" + TrainingGuide.CheckedLine, Readability.Small, Terminal.Muted, TextAnchor.UpperLeft);
+            float noteW = bw - pad * 2 - closeW - 32;
+            UiKit.At(note.rectTransform, pad, 0, noteW, 30);
+            float noteH = Mathf.Ceil(note.preferredHeight) + 2, footH = Mathf.Max(closeH, noteH), footY = bh - 22 - footH;
+            UiKit.At(note.rectTransform, pad, footY, noteW, noteH);
+            UiKit.At((RectTransform)close.transform, bw - pad - closeW, footY + (footH - closeH) / 2, closeW, closeH);
+
             var facts = TerminalData.Facts;
             var spoken = new StringBuilder("안전체험관 안내. ");
-            float cw = (bw - pad * 2 - gap) / 2, ch = (bh - 64 - 140 - gap) / 2;
+            float listY = 20 + leadH + 16;
+            var list = DebriefUi.Scroll(body, pad - 6, listY, bw - pad * 2 + 12, footY - 16 - listY, out var scroll, gap);
+            ScrollCue.Attach(scroll, Terminal.Bg);
+            float cw = (bw - pad * 2 - gap) / 2;
+            RectTransform pair = null;
             for (int i = 0; i < TrainingGuide.Entries.Length; i++)
             {
                 var e = TrainingGuide.Entries[i];
-                var plate = UiKit.Box(e.Id, body, Terminal.Plate); HudTheme.Round(plate);
+                if (i % 2 == 0)
+                {
+                    pair = UiKit.Rect("Pair", list);
+                    var ph = Terminal.HStack(pair, gap);
+                    ph.childForceExpandHeight = true; // the two cards of a row stand as tall as each other
+                }
+                var plate = UiKit.Box(e.Id, pair, Terminal.Plate); HudTheme.Round(plate);
                 var rt = plate.rectTransform;
-                UiKit.At(rt, pad + (i % 2) * (cw + gap), 64 + (i / 2) * (ch + gap), cw, ch);
-                UiKit.At(UiKit.Box("Tone", rt, Terminal.Emerald).rectTransform, 14, 0, cw - 28, 3);
-                var col = UiKit.Rect("Col", rt); UiKit.Fill(col, 24, 16);
-                var v = col.gameObject.AddComponent<VerticalLayoutGroup>();
-                v.spacing = 6; v.childControlWidth = true; v.childForceExpandWidth = true; v.childControlHeight = true; v.childForceExpandHeight = false;
-                UiKit.Label("Agency", col, e.Agency, 17, Terminal.Amber, style: FontStyle.Bold);
-                UiKit.Label("Title", col, e.Title, 25, Terminal.Ink, style: FontStyle.Bold);
-                UiKit.Label("What", col, e.What, 18, Terminal.Ink);
-                foreach (var w in e.Where) UiKit.Label("Where", col, "▸ " + w, 18, Terminal.Sky);
+                Terminal.Size(plate, minW: cw, prefW: cw);
+                var tone = UiKit.Box("Tone", rt, Terminal.Emerald).rectTransform;
+                tone.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                UiKit.At(tone, 14, 0, cw - 28, 3);
+                var col = rt;
+                Terminal.VStack(plate, 26, 22, 24, 10);
+                UiKit.LabelPx("Agency", col, e.Agency, Readability.Small, Terminal.Amber, style: FontStyle.Bold);
+                UiKit.LabelPx("Title", col, e.Title, Readability.Heading, Terminal.Ink, style: FontStyle.Bold);
+                UiKit.LabelPx("What", col, e.What, Readability.Body, Terminal.Ink);
+                foreach (var w in e.Where) UiKit.LabelPx("Where", col, "▸ " + w, 21, Terminal.Sky);
                 foreach (var id in e.Facts)
                 {
                     var f = facts.Fact(id);
                     if (f == null) continue;
                     string pub = facts.Source(f.SourceId)?.Publisher;
-                    UiKit.Label("Fact", col, f.Text + (string.IsNullOrEmpty(pub) ? "" : $"  · {pub}"), 15, Terminal.Muted);
+                    UiKit.LabelPx("Fact", col, f.Text + (string.IsNullOrEmpty(pub) ? "" : $"  <color={Terminal.Rgb(Terminal.Muted)}>· {pub}</color>"), Readability.Fact, Terminal.Ink);
                 }
                 spoken.Append($"{e.Title}. {e.Agency}. {e.What} ");
                 UiAppear.On(rt.gameObject, 0.06f + i * 0.05f);
             }
-            var note = UiKit.Label("Note", body, TrainingGuide.Note + "\n" + TrainingGuide.CheckedLine, 16, Terminal.Muted, TextAnchor.UpperLeft);
-            UiKit.At(note.rectTransform, pad, bh - 128, bw - pad * 2 - 280, 60);
-            var close = Terminal.Button(body, "닫기  ·  Esc", Terminal.Emerald, false);
-            UiKit.At((RectTransform)close.transform, bw - pad - 240, bh - 78, 240, 50);
             close.onClick.AddListener(() => Finish("close"));
             spoken.Append(TrainingGuide.Note);
             new HomePrepVoice().Say(spoken.ToString());

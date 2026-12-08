@@ -255,7 +255,8 @@ namespace AiOn.UI
         public Action<List<AiOn.Levels.LevelLayout.SolidBox>> MapExtraSolids;
         readonly List<AiOn.Levels.LevelLayout.SolidBox> _mapExtra = new();
 
-        const float MapSize = 240, MapTop = 84, ToastTop = 84, ChapterMinW = 230, ChapterPad = 14;
+        // the chips are 52 tall from 24 px down: the minimap and the toasts start under them
+        const float MapSize = 240, MapTop = 88, ToastTop = 88, ToastW = 600, ChapterMinW = 240, ChapterMaxW = 600, ChapterPad = 16;
         static readonly Color StaminaOk = Hex("#7fe0a0"), StaminaWinded = Hex("#ff8a6a");
 
         void Awake()
@@ -289,7 +290,22 @@ namespace AiOn.UI
         readonly List<ModalScope> _scopes = new(4);
 
         static readonly Color ObjBody = Hex("#c9d2d6");
-        const float ObjX = 22, ObjW = 420;
+        // the goal plate: 540 wide, so a 22 px step line holds about 24 syllables before it wraps
+        const float ObjX = 24, ObjW = 500, ObjPlateW = ObjX + ObjW + 16;
+        Text _objEyebrow;
+        RectTransform _clockBg;
+        float _objY = 134;
+        // the top-right chips (battery, torch, bag): 52 tall, as wide as their words
+        const float ChipH = 52, ChipGap = 10, BatteryMinW = 180, BagMinW = 240;
+        // the smoke hint's parts, laid out to their words (LayoutSmokeHint)
+        RectTransform _smokeKey;
+        Text _smokeKeyText, _smokeText;
+
+        /// <summary>
+        /// The top edge of the vitals plate (bottom-left), in canvas units from the bottom of the screen; 0 while it is not
+        /// shown. 도우미 모드's chip sits above it.
+        /// </summary>
+        public float VitalsTop => _stats && _stats.activeInHierarchy && _statsRt ? HudTheme.Edge + _statsRt.sizeDelta.y : 0;
 
         // ---------- layout ----------
 
@@ -315,33 +331,36 @@ namespace AiOn.UI
             _hudGroup.blocksRaycasts = false; _hudGroup.interactable = false;
 
             // Top-left: chapter, clock, objective.
-            var tl = UiKit.Rect("TopLeft", _hud); UiKit.At(tl, 28, 24, 560, 520);
+            var tl = UiKit.Rect("TopLeft", _hud); UiKit.At(tl, 28, 24, ChapterMaxW, 560);
             _topLeft = tl.gameObject;
-            // A soft dark plate behind the chapter lines: the shadow alone left them ghostly over a pale ceiling.
+            // A soft dark plate behind the chapter lines: the shadow alone left them ghostly over a pale ceiling. The
+            // chapter number is the eyebrow (amber, small), the chapter's name the heading under it. LayoutTopLeft stacks
+            // them, the clock and the goal by their measured heights, so a larger 글자 크기 pushes down instead of overlapping.
             _chapterBg = HudTheme.Plate("ChapterBg", tl).rectTransform;
-            UiKit.At(_chapterBg, 0, -4, ChapterMinW, 70); // one left edge with the clock and objective, never narrower than the clock
-            _chapterNo = UiKit.Label("ChapterNo", tl, "", HudTheme.Eyebrow + 1, UiKit.Amber, style: FontStyle.Bold);
-            UiKit.At(_chapterNo.rectTransform, ChapterPad, 5, 560 - ChapterPad, 24);
-            _chapterTitle = UiKit.Label("ChapterTitle", tl, "", 22, HudTheme.Text, style: FontStyle.Bold);
-            UiKit.At(_chapterTitle.rectTransform, ChapterPad, 28, 560 - ChapterPad, 34);
+            UiKit.At(_chapterBg, 0, 0, ChapterMinW, 74); // one left edge with the clock and objective, never narrower than the clock
+            _chapterNo = UiKit.LabelPx("ChapterNo", tl, "", Readability.Small, UiKit.Amber, style: FontStyle.Bold);
+            _chapterTitle = UiKit.LabelPx("ChapterTitle", tl, "", Readability.Button, HudTheme.Text, style: FontStyle.Bold);
             foreach (var t in new[] { _chapterNo, _chapterTitle }) // readable over a bright wall or sky
             {
                 var sh = t.gameObject.AddComponent<Shadow>();
                 sh.effectColor = new Color(0, 0, 0, 0.75f); sh.effectDistance = new Vector2(1.5f, -1.5f);
             }
-            var clockBg = HudTheme.Plate("Clock", tl).rectTransform; UiKit.At(clockBg, 0, 72, ChapterMinW, 40);
-            _clock = HudTheme.Shadowed(UiKit.Label("Text", clockBg, "", 20, HudTheme.Text, TextAnchor.MiddleCenter));
+            var clockBg = _clockBg = HudTheme.Plate("Clock", tl).rectTransform; UiKit.At(clockBg, 0, 82, ChapterMinW, 40);
+            _clock = HudTheme.Shadowed(UiKit.LabelPx("Text", clockBg, "", HudTheme.Value, HudTheme.Text, TextAnchor.MiddleCenter));
+            _clock.horizontalOverflow = HorizontalWrapMode.Overflow; // one line; the plate grows to it (SizeClock)
             UiKit.Fill(_clock.rectTransform);
             // The mission: the one thing on the HUD set in the title size. A teal bar down its left edge marks it out.
-            var obj = HudTheme.Plate("Objective", tl).rectTransform; UiKit.At(obj, 0, 124, 460, 230);
+            var obj = HudTheme.Plate("Objective", tl).rectTransform; UiKit.At(obj, 0, _objY, ObjPlateW, 230);
             _objective = obj.gameObject;
             var accent = UiKit.Box("Accent", obj, HudTheme.Accent).rectTransform;
             accent.anchorMin = new Vector2(0, 0); accent.anchorMax = new Vector2(0, 1); accent.pivot = new Vector2(0, 0.5f);
             accent.offsetMin = new Vector2(0, 10); accent.offsetMax = new Vector2(4, -10);
-            UiKit.At(UiKit.Label("Eyebrow", obj, "현재 목표", HudTheme.Eyebrow, HudTheme.Accent, style: FontStyle.Bold).rectTransform, ObjX, 12, 200, 22);
-            _objTitle = HudTheme.Shadowed(UiKit.Label("Title", obj, "", HudTheme.Title, HudTheme.Text, style: FontStyle.Bold)); UiKit.At(_objTitle.rectTransform, ObjX, 34, ObjW, 38);
-            _objBody = HudTheme.Shadowed(UiKit.Label("Body", obj, "", HudTheme.Body, ObjBody)); UiKit.At(_objBody.rectTransform, ObjX, 74, ObjW, 56);
-            _objSteps = HudTheme.Shadowed(UiKit.Label("Steps", obj, "", HudTheme.Body, HudTheme.Text)); UiKit.At(_objSteps.rectTransform, ObjX, 130, ObjW, 96);
+            // eyebrow, the goal as the heading, a short body, then the steps (LayoutObjective stacks them by height)
+            _objEyebrow = UiKit.LabelPx("Eyebrow", obj, "현재 목표", Readability.Small, HudTheme.Accent, style: FontStyle.Bold);
+            UiKit.At(_objEyebrow.rectTransform, ObjX, 14, ObjW, 24);
+            _objTitle = HudTheme.Shadowed(UiKit.LabelPx("Title", obj, "", HudTheme.Title, HudTheme.Text, style: FontStyle.Bold)); UiKit.At(_objTitle.rectTransform, ObjX, 42, ObjW, 38);
+            _objBody = HudTheme.Shadowed(UiKit.LabelPx("Body", obj, "", HudTheme.Body, ObjBody)); UiKit.At(_objBody.rectTransform, ObjX, 84, ObjW, 56);
+            _objSteps = HudTheme.Shadowed(UiKit.LabelPx("Steps", obj, "", HudTheme.Body, HudTheme.Text)); UiKit.At(_objSteps.rectTransform, ObjX, 140, ObjW, 96);
             // The amber border that flashes twice when the goal changes (style.css .hud-objective.flash).
             var fl = UiKit.Rect("Flash", obj); UiKit.Fill(fl, -3, -3);
             _objFlash = fl.gameObject.AddComponent<CanvasGroup>(); _objFlash.alpha = 0; _objFlash.blocksRaycasts = false;
@@ -355,29 +374,32 @@ namespace AiOn.UI
                 bar.anchorMin = a0; bar.anchorMax = a1; bar.offsetMin = o0; bar.offsetMax = o1;
             }
             _objective.SetActive(false);
+            LayoutTopLeft();
 
-            // Top-right: battery and bag chips, toasts under them.
-            _batteryChip = Chip("Battery", -28, 24, 170, out _battery);
-            _bagChip = Chip("Bag", -210, 24, 250, out _bag);
+            // Top-right: battery and bag chips, toasts under them (LayoutChips sizes them to their words, right to left).
+            _batteryChip = Chip("Battery", BatteryMinW, out _battery);
+            _bagChip = Chip("Bag", BagMinW, out _bag);
+            _bag.rectTransform.offsetMin = new Vector2(_bag.rectTransform.offsetMin.x, 14); // the words above the load meter
             var meter = UiKit.Box("Meter", _bagChip.transform, new Color(1, 1, 1, 0.12f)).rectTransform;
             meter.anchorMin = new Vector2(0, 0); meter.anchorMax = new Vector2(1, 0); meter.pivot = new Vector2(0.5f, 0);
-            meter.offsetMin = new Vector2(14, 6); meter.offsetMax = new Vector2(-14, 12);
+            meter.offsetMin = new Vector2(16, 7); meter.offsetMax = new Vector2(-16, 13);
             _bagFill = UiKit.Box("Fill", meter, UiKit.Teal);
             _bagFill.rectTransform.anchorMin = Vector2.zero; _bagFill.rectTransform.anchorMax = new Vector2(0, 1);
             _bagFill.rectTransform.offsetMin = _bagFill.rectTransform.offsetMax = Vector2.zero;
             _batteryChip.SetActive(false); _bagChip.SetActive(false);
             // The torch glyph left of the battery chip while the phone light is on (SetTorch).
             var torch = HudTheme.Plate("Torch", _hud).rectTransform;
-            torch.anchorMin = torch.anchorMax = torch.pivot = new Vector2(1, 1); torch.anchoredPosition = new Vector2(-206, -24); torch.sizeDelta = new Vector2(44, 44);
-            var ti = UiKit.Icon("Glyph", torch, "\U0001F526", 22, UiKit.Amber); UiKit.Fill(ti.rectTransform, 8, 8);
+            torch.anchorMin = torch.anchorMax = torch.pivot = new Vector2(1, 1); torch.anchoredPosition = new Vector2(-28 - BatteryMinW - ChipGap, -24); torch.sizeDelta = new Vector2(ChipH, ChipH);
+            var ti = UiKit.Icon("Glyph", torch, "\U0001F526", 24, UiKit.Amber); UiKit.Fill(ti.rectTransform, 10, 10);
             _torchChip = torch.gameObject;
             _torchChip.SetActive(false);
+            LayoutChips();
 
             _toasts = UiKit.Rect("Toasts", _hud);
             _toasts.anchorMin = _toasts.anchorMax = _toasts.pivot = new Vector2(1, 1);
-            _toasts.anchoredPosition = new Vector2(-28, -84); _toasts.sizeDelta = new Vector2(560, 600);
+            _toasts.anchoredPosition = new Vector2(-28, -ToastTop); _toasts.sizeDelta = new Vector2(ToastW, 600);
             var v = _toasts.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.spacing = 8; v.childAlignment = TextAnchor.UpperRight; v.childControlHeight = true; v.childControlWidth = true; v.childForceExpandHeight = false;
+            v.spacing = 10; v.childAlignment = TextAnchor.UpperRight; v.childControlHeight = true; v.childControlWidth = true; v.childForceExpandHeight = false;
 
             // Bottom-left: vitals. Health and stamina as meters, smoke exposure only while there is smoke, then the slow
             // needs (thirst, fatigue, tension) as coloured words.
@@ -392,7 +414,7 @@ namespace AiOn.UI
             _statsRule = UiKit.Box("Rule", st, HudTheme.Hairline).rectTransform;
             for (int i = 1; i < StatRows.Length; i++)
             {
-                var t = UiKit.Label(StatRows[i].key, st, "", HudTheme.Eyebrow, HudTheme.Muted, TextAnchor.MiddleLeft);
+                var t = UiKit.LabelPx(StatRows[i].key, st, "", HudTheme.Label, HudTheme.Muted, TextAnchor.MiddleLeft);
                 _miniStats[StatRows[i].key] = t;
             }
             LayoutVitals(false);
@@ -401,21 +423,25 @@ namespace AiOn.UI
             BuildBanner();
 
             // Caption: bottom centre, above the prompt.
+            // a subtitle: the speaker as a small amber eyebrow, the words at reading size, about 40 syllables a line
             var cap = HudTheme.Plate("Caption", _root, dense: true).rectTransform;
-            cap.anchorMin = cap.anchorMax = cap.pivot = new Vector2(0.5f, 0); cap.anchoredPosition = new Vector2(0, 300); cap.sizeDelta = new Vector2(1100, 86);
+            cap.anchorMin = cap.anchorMax = cap.pivot = new Vector2(0.5f, 0); cap.anchoredPosition = new Vector2(0, 300); cap.sizeDelta = new Vector2(CaptionW, 90);
             _caption = cap.gameObject;
-            _captionSpeaker = UiKit.Label("Speaker", cap, "", 20, UiKit.Amber, style: FontStyle.Bold); UiKit.At(_captionSpeaker.rectTransform, 24, 10, 1052, 26);
-            _captionText = UiKit.Label("Text", cap, "", 24, UiKit.Ink); UiKit.At(_captionText.rectTransform, 24, 38, 1052, 44);
+            _captionSpeaker = UiKit.LabelPx("Speaker", cap, "", Readability.Small, UiKit.Amber, style: FontStyle.Bold); UiKit.At(_captionSpeaker.rectTransform, CaptionPad, 14, CaptionW - CaptionPad * 2, 26);
+            _captionText = UiKit.LabelPx("Text", cap, "", CaptionSize, UiKit.Ink); UiKit.At(_captionText.rectTransform, CaptionPad, 42, CaptionW - CaptionPad * 2, 44);
             foreach (var t in new[] { _captionSpeaker, _captionText }) { var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.6f); sh.effectDistance = new Vector2(1, -1); }
             _caption.SetActive(false);
 
             // The smoke escape's key hint (original hud.js smokeHint): why to get low, while the smoke grade is up.
             var hint = HudTheme.Plate("SmokeHint", _hud, dense: true).rectTransform;
-            hint.anchorMin = hint.anchorMax = hint.pivot = new Vector2(0.5f, 0); hint.anchoredPosition = new Vector2(0, 164); hint.sizeDelta = new Vector2(400, 48);
-            var hintKey = UiKit.Box("Key", hint, new Color(1, 1, 1, 0.14f)).rectTransform; UiKit.At(hintKey, 12, 8, 32, 32);
-            UiKit.Fill(UiKit.Label("K", hintKey, "C", 20, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform);
-            UiKit.At(UiKit.Label("Text", hint, "몸을 낮추면 연기를 덜 마신다", 20, UiKit.Ink, TextAnchor.MiddleLeft).rectTransform, 56, 4, 336, 40);
+            hint.anchorMin = hint.anchorMax = hint.pivot = new Vector2(0.5f, 0); hint.anchoredPosition = new Vector2(0, 164); hint.sizeDelta = new Vector2(420, 52);
+            _smokeKey = UiKit.Box("Key", hint, new Color(1, 1, 1, 0.14f)).rectTransform;
+            _smokeKeyText = UiKit.LabelPx("K", _smokeKey, "C", Readability.Small, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UiKit.Fill(_smokeKeyText.rectTransform);
+            _smokeText = UiKit.LabelPx("Text", hint, "몸을 낮추면 연기를 덜 마신다", Readability.Body, UiKit.Ink, TextAnchor.MiddleLeft);
+            _smokeText.horizontalOverflow = HorizontalWrapMode.Overflow; // one line; the plate grows to it
             _smokeHint = hint.gameObject;
+            LayoutSmokeHint();
             _smokeHint.SetActive(false);
 
             _fade = UiKit.Box("Fade", _root, new Color(0, 0, 0, 0));
@@ -453,8 +479,11 @@ namespace AiOn.UI
             {
                 var b = UiKit.Box("Badge" + t, _mapRoot, new Color32(8, 12, 15, 217));
                 b.sprite = HudDraw.DiscSprite;
-                var rt = b.rectTransform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f); rt.anchoredPosition = new Vector2(x, y); rt.sizeDelta = new Vector2(24, 24);
-                UiKit.Fill(UiKit.Label("T", rt, t, 16, north ? Hex("#ff5a4a") : Hex("#e8eef0"), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform);
+                var rt = b.rectTransform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f); rt.anchoredPosition = new Vector2(x, y); rt.sizeDelta = new Vector2(26, 26);
+                // a letter inside a small disc: print size (exempt from the 18 px floor, never under 14)
+                var letter = UiKit.Print("T", rt, t, 16, north ? Hex("#ff5a4a") : Hex("#e8eef0"), TextAnchor.MiddleCenter, FontStyle.Bold);
+                letter.horizontalOverflow = HorizontalWrapMode.Overflow; letter.verticalOverflow = VerticalWrapMode.Overflow;
+                UiKit.Fill(letter.rectTransform);
             }
             _mapRoot.gameObject.SetActive(false);
 
@@ -464,25 +493,27 @@ namespace AiOn.UI
             plate.sprite = HudDraw.RoundedSprite; plate.type = Image.Type.Sliced;
             var pr = plate.rectTransform; pr.anchorMin = pr.anchorMax = pr.pivot = new Vector2(1, 0); pr.anchoredPosition = new Vector2(-28, 24);
             var ph = plate.gameObject.AddComponent<HorizontalLayoutGroup>();
-            ph.padding = new RectOffset(16, 16, 10, 10); ph.childControlWidth = true; ph.childControlHeight = true; ph.childForceExpandWidth = false; ph.childForceExpandHeight = false;
+            ph.padding = new RectOffset(20, 20, 12, 12); ph.childControlWidth = true; ph.childControlHeight = true; ph.childForceExpandWidth = false; ph.childForceExpandHeight = false;
             var pf = plate.gameObject.AddComponent<ContentSizeFitter>();
             pf.horizontalFit = ContentSizeFitter.FitMode.PreferredSize; pf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            var keys = UiKit.Label("Text", plate.transform, UiKeys.StripText(6), 16, new Color(0.72f, 0.77f, 0.8f), TextAnchor.LowerRight);
+            // the keys in near-white bold (the strip's own tags), their words in the muted ink: 20 px, rows 1.25 apart
+            var keys = UiKit.LabelPx("Text", plate.transform, UiKeys.StripText(6), Readability.Small, HudTheme.Muted, TextAnchor.LowerRight);
             _keysText = keys;
-            keys.lineSpacing = 1.15f;
+            keys.lineSpacing = 1.25f;
             keys.horizontalOverflow = HorizontalWrapMode.Overflow; // three fixed rows: a key never parts from its word
             _keysGroup = plate.gameObject.AddComponent<CanvasGroup>(); _keysGroup.alpha = 0; _keysGroup.blocksRaycasts = false;
             _keys = plate.gameObject;
             _keys.SetActive(false);
         }
 
-        const float VitalsW = 304, VitalsPad = 14, MeterH = 26, MeterGap = 2;
+        // the vitals plate: 344 wide; a meter row is as tall as its label needs (at least 28), 4 apart
+        const float VitalsW = 344, VitalsPad = 16, MeterH = 28, MeterGap = 4;
 
         MeterRow Meter(RectTransform parent, string name, string label)
         {
             var row = UiKit.Rect(name, parent);
             float w = VitalsW - VitalsPad * 2;
-            var lab = HudTheme.Shadowed(UiKit.Label("Label", row, label, HudTheme.Label, HudTheme.Muted, TextAnchor.MiddleLeft));
+            var lab = HudTheme.Shadowed(UiKit.LabelPx("Label", row, label, HudTheme.Label, HudTheme.Muted, TextAnchor.MiddleLeft));
             UiKit.At(lab.rectTransform, 0, 0, 84, MeterH);
             var track = UiKit.Box("Track", row, HudTheme.Track).rectTransform; UiKit.At(track, 88, 10, w - 88 - 62, 6);
             var trail = UiKit.Box("Trail", track, new Color(1, 1, 1, 0.6f));
@@ -493,7 +524,7 @@ namespace AiOn.UI
                 im.rectTransform.anchorMin = Vector2.zero; im.rectTransform.anchorMax = Vector2.one;
                 im.rectTransform.offsetMin = im.rectTransform.offsetMax = Vector2.zero;
             }
-            var word = UiKit.Label("Word", row, "", HudTheme.Label, HudTheme.Text, TextAnchor.MiddleRight, FontStyle.Bold); // no shadow: it smears small bold text
+            var word = UiKit.LabelPx("Word", row, "", HudTheme.Label, HudTheme.Text, TextAnchor.MiddleRight, FontStyle.Bold); // no shadow: it smears small bold text
             UiKit.At(word.rectTransform, w - 58, 0, 58, MeterH);
             return new MeterRow { Root = row, Fill = fill, Trail = trail, Word = word, Label = lab, Track = track };
         }
@@ -501,36 +532,42 @@ namespace AiOn.UI
         /// <summary>Stacks the vitals rows; the exposure meter takes a row only while there is smoke.</summary>
         void LayoutVitals(bool exposure)
         {
-            float w = VitalsW - VitalsPad * 2, y = 12;
+            float w = VitalsW - VitalsPad * 2, y = 14;
             // The label column fits the widest label (연기 노출 at 글자 크기 150% is wider than 84 px and wrapped onto the
-            // rows around it); the track gives up the difference.
-            float labelW = 84;
+            // rows around it); the track gives up the difference. Rows and the word column grow with the text size.
+            float labelW = 84, rowH = MeterH;
             foreach (var row in new[] { _healthRow, _staminaRow, _exposureRow })
-                if (row.Label) labelW = Mathf.Max(labelW, Mathf.Ceil(row.Label.preferredWidth) + 2);
-            labelW = Mathf.Min(labelW, w - 62 - 40);
+                if (row.Label)
+                {
+                    labelW = Mathf.Max(labelW, Mathf.Ceil(row.Label.preferredWidth) + 2);
+                    rowH = Mathf.Max(rowH, Mathf.Ceil(row.Label.preferredHeight) + 4);
+                }
+            float wordW = Mathf.Max(62, Mathf.Ceil((_healthRow.Word ? _healthRow.Word.fontSize : HudTheme.Label) * 2.2f) + 6); // two syllables (좋음, 숨참)
+            labelW = Mathf.Min(labelW, w - wordW - 40);
             _vitalsFont = _healthRow.Label ? _healthRow.Label.fontSize : 0;
             foreach (var row in new[] { _healthRow, _staminaRow, _exposureRow })
             {
-                if (row.Label) UiKit.At(row.Label.rectTransform, 0, 0, labelW, MeterH);
-                if (row.Track) UiKit.At(row.Track, labelW + 4, 10, w - labelW - 4 - 62, 6);
+                if (row.Label) UiKit.At(row.Label.rectTransform, 0, 0, labelW, rowH);
+                if (row.Track) UiKit.At(row.Track, labelW + 6, Mathf.Round((rowH - 6) / 2), w - labelW - 6 - wordW - 6, 6);
+                if (row.Word) UiKit.At(row.Word.rectTransform, w - wordW, 0, wordW, rowH);
                 bool on = row != _exposureRow || exposure;
                 SetActive(row.Root.gameObject, on);
                 if (!on) continue;
-                UiKit.At(row.Root, VitalsPad, y, w, MeterH);
-                y += MeterH + MeterGap;
+                UiKit.At(row.Root, VitalsPad, y, w, rowH);
+                y += rowH + MeterGap;
             }
             y += 4;
             UiKit.At(_statsRule, VitalsPad, y, w, 1);
-            y += 7;
+            y += 9;
             int i = 0;
-            float cellH = 24; // a word that wraps in its third (마음  조금 불안, or any of them at 글자 크기 150%) grows the row, not past the plate
+            float cellH = 26; // a word that wraps in its third (마음  조금 불안, or any of them at 글자 크기 150%) grows the row, not past the plate
             foreach (var t in _miniStats.Values)
             {
-                UiKit.At(t.rectTransform, VitalsPad + i++ * (w / 3f), y, w / 3f, 24);
+                UiKit.At(t.rectTransform, VitalsPad + i++ * (w / 3f), y, w / 3f, 26);
                 if (!string.IsNullOrEmpty(t.text)) cellH = Mathf.Max(cellH, Mathf.Ceil(t.preferredHeight));
             }
             foreach (var t in _miniStats.Values) t.rectTransform.sizeDelta = new Vector2(w / 3f, cellH);
-            _statsRt.sizeDelta = new Vector2(VitalsW, y + cellH + 10);
+            _statsRt.sizeDelta = new Vector2(VitalsW, y + cellH + 12);
         }
 
         static void SetMeter(MeterRow row, float k, Color color, string word)
@@ -572,10 +609,10 @@ namespace AiOn.UI
             pool.sprite = HudDraw.SoftSprite;
             var pr = pool.rectTransform; pr.anchorMin = pr.anchorMax = pr.pivot = new Vector2(0.5f, 0.5f); pr.anchoredPosition = new Vector2(0, -4); pr.sizeDelta = new Vector2(700, 200);
             _bannerBacking = pr;
-            _bannerNo = UiKit.Label("No", b, "", 22, UiKit.Amber, TextAnchor.UpperCenter, FontStyle.Bold);
+            _bannerNo = UiKit.LabelPx("No", b, "", Readability.Button, UiKit.Amber, TextAnchor.UpperCenter, FontStyle.Bold);
             UiKit.At(_bannerNo.rectTransform, 0, 0, 1400, 32);
-            _bannerTitle = UiKit.Label("Title", b, "", 52, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold);
-            UiKit.At(_bannerTitle.rectTransform, 0, 36, 1400, 72);
+            _bannerTitle = UiKit.LabelPx("Title", b, "", 52, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold);
+            UiKit.At(_bannerTitle.rectTransform, 0, 38, 1400, 72);
             foreach (var t in new[] { _bannerNo, _bannerTitle })
             {
                 var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.85f); sh.effectDistance = new Vector2(2, -2);
@@ -589,17 +626,92 @@ namespace AiOn.UI
 
         void SizeBannerBacking()
         {
+            // the title under the number by their measured heights (a larger 글자 크기 does not run them together)
+            float noH = Mathf.Max(32, Mathf.Ceil(_bannerNo.preferredHeight));
+            UiKit.At(_bannerNo.rectTransform, 0, 0, 1400, noH);
+            UiKit.At(_bannerTitle.rectTransform, 0, noH + 6, 1400, 72);
+            float th = Mathf.Max(72, Mathf.Ceil(_bannerTitle.preferredHeight));
+            UiKit.At(_bannerTitle.rectTransform, 0, noH + 6, 1400, th);
+            ((RectTransform)_banner.transform).sizeDelta = new Vector2(1400, noH + 6 + th);
             float w = Mathf.Max(_bannerNo.preferredWidth, _bannerTitle.preferredWidth);
             _bannerBacking.sizeDelta = new Vector2(Mathf.Clamp(w * 1.5f + 120, 360, 1100), 200);
         }
 
-        GameObject Chip(string name, float x, float y, float w, out Text text)
+        GameObject Chip(string name, float w, out Text text)
         {
             var c = HudTheme.Plate(name, _hud).rectTransform;
-            c.anchorMin = c.anchorMax = c.pivot = new Vector2(1, 1); c.anchoredPosition = new Vector2(x, -y); c.sizeDelta = new Vector2(w, 44);
-            text = HudTheme.Shadowed(UiKit.Label("Text", c, "", HudTheme.Value, HudTheme.Text, TextAnchor.MiddleCenter));
-            UiKit.Fill(text.rectTransform, 10, 4);
+            c.anchorMin = c.anchorMax = c.pivot = new Vector2(1, 1); c.anchoredPosition = new Vector2(-28, -24); c.sizeDelta = new Vector2(w, ChipH);
+            text = HudTheme.Shadowed(UiKit.LabelPx("Text", c, "", HudTheme.Value, HudTheme.Text, TextAnchor.MiddleCenter));
+            text.horizontalOverflow = HorizontalWrapMode.Overflow; // one line: the chip grows to it (LayoutChips)
+            UiKit.Fill(text.rectTransform, 14, 4);
             return c.gameObject;
+        }
+
+        /// <summary>
+        /// The top-right chips from the right edge: the phone chip, the torch glyph (while the light is on), then the bag,
+        /// each as wide as its words need at the current 글자 크기 (never narrower than before), 10 px apart.
+        /// </summary>
+        void LayoutChips()
+        {
+            if (!_battery || !_bag || !_torchChip) return;
+            float x = -28;
+            var b = (RectTransform)_batteryChip.transform;
+            float bw = Mathf.Max(BatteryMinW, Mathf.Ceil(_battery.preferredWidth) + 32);
+            b.anchoredPosition = new Vector2(x, -24); b.sizeDelta = new Vector2(bw, ChipH);
+            x -= bw + ChipGap;
+            var t = (RectTransform)_torchChip.transform;
+            t.anchoredPosition = new Vector2(x, -24); t.sizeDelta = new Vector2(ChipH, ChipH);
+            if (_torchOn) x -= ChipH + ChipGap;
+            var g = (RectTransform)_bagChip.transform;
+            g.anchoredPosition = new Vector2(x, -24); g.sizeDelta = new Vector2(Mathf.Max(BagMinW, Mathf.Ceil(_bag.preferredWidth) + 36), ChipH);
+            _chipFont = _battery.fontSize;
+        }
+
+        int _chipFont;
+
+        /// <summary>The smoke hint's key cap and line, sized to the words at the current 글자 크기.</summary>
+        void LayoutSmokeHint()
+        {
+            if (!_smokeKey || !_smokeText) return;
+            float key = Mathf.Max(34, Mathf.Ceil(_smokeKeyText.preferredHeight) + 8);
+            float textW = Mathf.Ceil(_smokeText.preferredWidth) + 4, textH = Mathf.Ceil(_smokeText.preferredHeight);
+            float h = Mathf.Max(52, Mathf.Max(key, textH) + 16);
+            UiKit.At(_smokeKey, 14, Mathf.Round((h - key) / 2), key, key);
+            UiKit.At(_smokeText.rectTransform, 14 + key + 12, 0, textW, h);
+            ((RectTransform)_smokeHint.transform).sizeDelta = new Vector2(14 + key + 12 + textW + 20, h);
+        }
+
+        /// <summary>
+        /// The chapter plate, the clock and the goal stacked from the top by their measured heights: the eyebrow (chapter
+        /// number), the chapter's name, then the clock plate and the goal plate under it, 8 and 12 px apart.
+        /// </summary>
+        void LayoutTopLeft()
+        {
+            if (!_chapterNo || !_chapterTitle || !_clockBg) return;
+            float w = ChapterMaxW - ChapterPad * 2;
+            UiKit.At(_chapterNo.rectTransform, ChapterPad, 8, w, 24);
+            float noH = Mathf.Max(24, Mathf.Ceil(_chapterNo.preferredHeight));
+            UiKit.At(_chapterNo.rectTransform, ChapterPad, 8, w, noH);
+            float titleY = 8 + noH + 2;
+            UiKit.At(_chapterTitle.rectTransform, ChapterPad, titleY, w, 30);
+            float titleH = Mathf.Max(30, Mathf.Ceil(_chapterTitle.preferredHeight));
+            UiKit.At(_chapterTitle.rectTransform, ChapterPad, titleY, w, titleH);
+            float bgH = titleY + titleH + 10;
+            float textW = Mathf.Max(_chapterNo.preferredWidth, _chapterTitle.preferredWidth);
+            _chapterBg.gameObject.SetActive(textW > 0);
+            UiKit.At(_chapterBg, 0, 0, Mathf.Clamp(Mathf.Ceil(textW) + ChapterPad * 2, ChapterMinW, ChapterMaxW), bgH);
+            float clockY = bgH + 8, clockH = Mathf.Max(40, Mathf.Ceil(_clock.preferredHeight) + 14);
+            UiKit.At(_clockBg, 0, clockY, ChapterMinW, clockH);
+            SizeClock();
+            _objY = clockY + clockH + 12;
+            LayoutObjective();
+        }
+
+        /// <summary>The clock plate as wide as its words (never narrower than the chapter plate's least).</summary>
+        void SizeClock()
+        {
+            if (!_clockBg || !_clock) return;
+            _clockBg.sizeDelta = new Vector2(Mathf.Max(ChapterMinW, Mathf.Ceil(_clock.preferredWidth) + 32), _clockBg.sizeDelta.y);
         }
 
         static void Anchor(RectTransform rt, Vector2 min, Vector2 max, float x, float h)
@@ -626,7 +738,7 @@ namespace AiOn.UI
 
         // ---------- IStoryHud ----------
 
-        public void SetClock(string text) { if (_clock) _clock.text = text ?? ""; } // a story step can land while the app quits
+        public void SetClock(string text) { if (_clock) { _clock.text = text ?? ""; SizeClock(); } } // a story step can land while the app quits
 
         bool _mind;
         Stats _lastStats;
@@ -671,6 +783,7 @@ namespace AiOn.UI
             int p = (int)Math.Floor(PhoneLogic.ClampBattery(percent) + 0.5); // the phone screen's rounding (JS Math.round), so both read the same %
             _battery.text = $"휴대폰 {p}%";
             _battery.color = p <= 15 ? Red : p <= 30 ? UiKit.Amber : UiKit.Ink;
+            LayoutChips();
         }
 
         /// <summary>Hides the stats panel until the next SetStats (someone else's POV: not their health or fatigue).</summary>
@@ -693,6 +806,7 @@ namespace AiOn.UI
             ShowPart(_bagChip, weightKg.HasValue && !_hidden);
             if (!weightKg.HasValue) return;
             _bag.text = $"가방 {BagDrill.FormatKg(weightKg.Value)} / {BagDrill.FormatKg(limitKg)}";
+            LayoutChips();
             float k = (float)(weightKg.Value / Math.Max(0.01, limitKg));
             _bagFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(k), 1);
             _bagFill.color = k > 1 ? Red : k > 0.8f ? UiKit.Amber : UiKit.Teal;
@@ -748,7 +862,11 @@ namespace AiOn.UI
             var plate = UiKit.Box("Plate", go.transform, new Color(0.05f, 0.08f, 0.09f, 0.94f)).rectTransform;
             plate.anchorMin = plate.anchorMax = plate.pivot = new Vector2(0.5f, 1);
             plate.anchoredPosition = new Vector2(0, -36); plate.sizeDelta = new Vector2(820, 64);
-            UiKit.Fill(UiKit.Label("Text", plate, EasyKorean.Of(text), 24, UiKit.Ink, TextAnchor.MiddleCenter).rectTransform);
+            var line = UiKit.LabelPx("Text", plate, EasyKorean.Of(text), Readability.Button, UiKit.Ink, TextAnchor.MiddleCenter);
+            // the plate fits the line: wider for a long one (to 1400), taller when it wraps or the text is larger
+            plate.sizeDelta = new Vector2(Mathf.Clamp(Mathf.Ceil(line.preferredWidth) + 72, 820, 1400), 64);
+            UiKit.Fill(line.rectTransform, 32, 0);
+            plate.sizeDelta = new Vector2(plate.sizeDelta.x, Mathf.Max(64, Mathf.Ceil(line.preferredHeight) + 24));
             Read(text); // low vision: said as well
             _notice = go;
             _ = DropNotice(go, ms / 1000f);
@@ -768,6 +886,7 @@ namespace AiOn.UI
             var key = label != null && Labels.ContainsKey(label) ? label : "self";
             var (tagText, tagColor) = Labels[key];
             text = EasyKorean.Of(text); // 쉬운 한국어: the plain wording when there is one
+            text = Readability.Rich(text, UiKit.Ink); // the readability pass once, here: the view shows it as given and the queue compares it
             // At most two official notices on screen: the oldest one makes way.
             _toastLabels.Clear(); _toastTexts.Clear();
             for (int i = 0; i < _toasts.childCount; i++)
@@ -803,15 +922,20 @@ namespace AiOn.UI
         {
             int token = ++_captionToken;
             _caption.SetActive(!string.IsNullOrEmpty(text));
-            _captionSpeaker.text = speaker ?? "";
+            Readability.Set(_captionSpeaker, speaker ?? "");
             text = EasyKorean.Of(text);
-            _captionText.text = text ?? "";
-            // The plate fits its lines: a long caption (or any at 글자 크기 150%) wraps inside it, not onto the scene.
-            float sh = Mathf.Max(26, Mathf.Ceil(_captionSpeaker.preferredHeight));
-            float th = Mathf.Max(44, Mathf.Ceil(_captionText.preferredHeight));
-            UiKit.At(_captionSpeaker.rectTransform, 24, 10, 1052, sh);
-            UiKit.At(_captionText.rectTransform, 24, 10 + sh + 2, 1052, th);
-            ((RectTransform)_caption.transform).sizeDelta = new Vector2(1100, 10 + sh + 2 + th + 4);
+            Readability.Set(_captionText, text ?? "");
+            // The plate fits its lines: a long caption (or any at 글자 크기 150%) wraps inside it, not onto the scene. No
+            // speaker: no empty row above the words.
+            float w = CaptionW - CaptionPad * 2;
+            UiKit.At(_captionText.rectTransform, CaptionPad, 0, w, 44);
+            bool named = !string.IsNullOrEmpty(speaker);
+            float sh = named ? Mathf.Max(26, Mathf.Ceil(_captionSpeaker.preferredHeight)) : 0;
+            float th = Mathf.Max(32, Mathf.Ceil(_captionText.preferredHeight));
+            float ty = 14 + (named ? sh + 6 : 0);
+            UiKit.At(_captionSpeaker.rectTransform, CaptionPad, 14, w, Mathf.Max(1, sh));
+            UiKit.At(_captionText.rectTransform, CaptionPad, ty, w, th);
+            ((RectTransform)_caption.transform).sizeDelta = new Vector2(CaptionW, ty + th + 16);
             int wait = ms ?? Math.Min(7000, 1500 + (text?.Length ?? 0) * 60);
             await Wait(wait / 1000f);
             if (token == _captionToken) _caption.SetActive(false);
@@ -819,15 +943,19 @@ namespace AiOn.UI
 
         public void ClearCaption() { _captionToken++; _caption.SetActive(false); }
 
+        /// <summary>The caption plate's width and side padding (984 px of line: about 40 syllables at 26 px) and its text size.</summary>
+        const float CaptionW = 1040, CaptionPad = 28;
+        const int CaptionSize = Readability.Read + 1;
+
         public void SetObjective(string title, string body, IReadOnlyList<ObjectiveStep> steps)
         {
             Companion.SetObjective(title, body, steps); // 도우미 모드's hint reads the goal as the story set it
             _objectiveEasy = EasyKorean.On;
             title = EasyKorean.Of(title); body = EasyKorean.Of(body); steps = EasyKorean.Steps(steps);
             _objective.SetActive(!string.IsNullOrEmpty(title) && !_hidden);
-            _objTitle.text = title ?? "";
-            _objBody.text = body ?? "";
-            _objSteps.text = StepsText(steps);
+            Readability.Set(_objTitle, title ?? "");
+            Readability.Set(_objBody, body ?? "");
+            Readability.Set(_objSteps, StepsText(steps)); // the done steps' grey lifted to the muted ink on the dark plate
             LayoutObjective();
             // A new goal or a step ticked: the plate's border flashes amber twice (hud.js .flash).
             var key = string.IsNullOrEmpty(title) ? null : title + "\n" + _objSteps.text;
@@ -842,16 +970,19 @@ namespace AiOn.UI
         void LayoutObjective()
         {
             _objFont = _objTitle.fontSize;
-            UiKit.At(_objTitle.rectTransform, ObjX, 34, ObjW, 38); // measure at the full width
-            float titleH = Mathf.Max(38, Mathf.Ceil(_objTitle.preferredHeight));
-            UiKit.At(_objTitle.rectTransform, ObjX, 34, ObjW, titleH);
-            float bodyY = 34 + titleH + 2;
+            float eyH = _objEyebrow ? Mathf.Max(24, Mathf.Ceil(_objEyebrow.preferredHeight)) : 24;
+            if (_objEyebrow) UiKit.At(_objEyebrow.rectTransform, ObjX, 14, ObjW, eyH);
+            float titleY = 14 + eyH + 4;
+            UiKit.At(_objTitle.rectTransform, ObjX, titleY, ObjW, 38); // measure at the full width
+            float titleH = Mathf.Max(36, Mathf.Ceil(_objTitle.preferredHeight));
+            UiKit.At(_objTitle.rectTransform, ObjX, titleY, ObjW, titleH);
+            float bodyY = titleY + titleH + 4;
             float bodyH = string.IsNullOrEmpty(_objBody.text) ? 0 : Mathf.Ceil(_objBody.preferredHeight);
             float stepsH = string.IsNullOrEmpty(_objSteps.text) ? 0 : Mathf.Ceil(_objSteps.preferredHeight);
-            float y = bodyY + bodyH + (bodyH > 0 ? 8 : 0);
+            float y = bodyY + bodyH + (bodyH > 0 ? 12 : 0); // a paragraph's gap between the body and the steps
             UiKit.At(_objBody.rectTransform, ObjX, bodyY, ObjW, Mathf.Max(1, bodyH));
             UiKit.At(_objSteps.rectTransform, ObjX, y, ObjW, Mathf.Max(1, stepsH));
-            UiKit.At((RectTransform)_objective.transform, 0, 124, 460, y + stepsH + 16);
+            UiKit.At((RectTransform)_objective.transform, 0, _objY, ObjPlateW, y + stepsH + 18);
         }
 
         /// <summary>
@@ -881,8 +1012,7 @@ namespace AiOn.UI
         {
             _chapterNo.text = title ?? ""; _chapterTitle.text = subtitle ?? "";
             var w = Mathf.Max(_chapterNo.preferredWidth, _chapterTitle.preferredWidth);
-            _chapterBg.gameObject.SetActive(w > 0);
-            _chapterBg.sizeDelta = new Vector2(Mathf.Clamp(Mathf.Ceil(w) + ChapterPad * 2, ChapterMinW, 560), _chapterBg.sizeDelta.y);
+            LayoutTopLeft(); // the plate fits the lines; the clock and the goal follow under it
             // A new chapter: the centred banner (hud.js setChapter). While the HUD is hidden it waits for Show().
             var key = (title ?? "") + "|" + (subtitle ?? "");
             if (key == _lastChapter || w <= 0) return;
@@ -899,9 +1029,7 @@ namespace AiOn.UI
             if (!_torchChip) return;
             _torchOn = on;
             ShowPart(_torchChip, on && !_hidden);
-            // the bag chip moves over to make room
-            var bag = (RectTransform)_bagChip.transform;
-            bag.anchoredPosition = new Vector2(on ? -262 : -210, bag.anchoredPosition.y);
+            LayoutChips(); // the bag chip moves over to make room
         }
 
         /// <summary>A HUD part on/off; during a cinematic only remembered for when the letterbox lifts.</summary>
@@ -1038,7 +1166,8 @@ namespace AiOn.UI
             // Vitals: the exposure meter while there is smoke, the health trail draining after a loss.
             if (smoke != _exposureOn) { _exposureOn = smoke; LayoutVitals(smoke); }
             else if (_healthRow.Label && _healthRow.Label.fontSize != _vitalsFont) LayoutVitals(_exposureOn); // 글자 크기 changed
-            if (_objTitle.fontSize != _objFont) LayoutObjective();
+            if (_objTitle.fontSize != _objFont) LayoutTopLeft(); // the chapter plate, clock and goal (it ends with LayoutObjective)
+            if (_battery && _battery.fontSize != _chipFont) { LayoutChips(); LayoutSmokeHint(); }
             if (smoke)
             {
                 float lv = AiOn.Levels.EnvironmentController.SmokeLevel;
@@ -1074,7 +1203,7 @@ namespace AiOn.UI
             if (map != _mapRoot.gameObject.activeSelf)
             {
                 _mapRoot.gameObject.SetActive(map);
-                _toasts.anchoredPosition = new Vector2(-28, -(map ? MapTop + MapSize + 18 : ToastTop)); // toasts go under the map
+                _toasts.anchoredPosition = new Vector2(-28, -(map ? MapTop + MapSize + 20 : ToastTop)); // toasts go under the map
             }
             if (map && _mapDirty && _lastMap != null && (level == null || (string)_lastMap["level"] == level)) DrawMap(_lastMap);
 
@@ -1433,35 +1562,50 @@ namespace AiOn.UI
                 {
                     var rt = gr.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.pivot = new Vector2(0.5f, 1); rt.sizeDelta = new Vector2(w, h); return rt;
                 }
-                var when = UiKit.Label("When", shade, $"<color=#9aa6ad>{from}</color>   →   <b>{to}</b>", 32, UiKit.Ink, TextAnchor.MiddleCenter);
+                // when (the old time muted, the new one bold) as the heading, the line under it at the talk's size, about
+                // 40 syllables a line
+                var when = UiKit.LabelPx("When", shade, $"<color=#9aa6ad>{from}</color>   →   <b>{to}</b>", 32, UiKit.Ink, TextAnchor.MiddleCenter);
                 var whenRt = Top(when, 1400, 48);
-                var body = UiKit.Label("Text", shade, "", 27, UiKit.Ink, TextAnchor.UpperCenter);
-                var bodyRt = Top(body, 1200, 40);
+                var body = UiKit.LabelPx("Text", shade, "", TalkView.LineSize, UiKit.Ink, TextAnchor.UpperCenter);
+                var bodyRt = Top(body, SkipBodyW, 40);
                 // the original's .skip-progress: 260 x 3, a faint track the accent fills over the delay
                 var track = UiKit.Box("Progress", shade, ScreenDecor.Over(Color.black, Color.white, 0.14f));
                 var trackRt = Top(track, 260, 3);
                 var fill = UiKit.Box("Fill", track.transform, UiKit.Teal).rectTransform;
                 fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(0, 1); fill.offsetMin = fill.offsetMax = Vector2.zero;
                 // dialog.js: btn('계속', { iconName: 'arrow', ghost: true }); any click on the screen continues, this included
-                var cont = UiKit.Button("Continue", shade, "계속  →", 20, ScreenDecor.Over(Color.black, Color.white, 0.08f), UiKit.Dim);
+                var cont = UiKit.ButtonPx("Continue", shade, "계속  →", Readability.Body, ScreenDecor.Over(Color.black, Color.white, 0.08f), UiKit.Dim);
+                var contText = cont.GetComponentInChildren<Text>();
                 var contRt = (RectTransform)cont.transform;
-                contRt.anchorMin = contRt.anchorMax = new Vector2(0.5f, 0.5f); contRt.pivot = new Vector2(0.5f, 1); contRt.sizeDelta = new Vector2(132, 42);
+                contRt.anchorMin = contRt.anchorMax = new Vector2(0.5f, 0.5f); contRt.pivot = new Vector2(0.5f, 1); contRt.sizeDelta = new Vector2(140, 46);
                 var contImg = cont.GetComponent<Image>(); contImg.sprite = ScreenDecor.Pill; contImg.type = Image.Type.Sliced;
                 void Layout()
                 {
+                    float whenH = Mathf.Max(48, Mathf.Ceil(when.preferredHeight));
+                    whenRt.sizeDelta = new Vector2(1400, whenH);
+                    // the ghost button fits its words at the current 글자 크기
+                    float contH = 46;
+                    if (contText)
+                    {
+                        contH = Mathf.Max(46, Mathf.Ceil(contText.preferredHeight) + 16);
+                        contRt.sizeDelta = new Vector2(Mathf.Max(140, Mathf.Ceil(contText.preferredWidth) + 48), contH);
+                    }
                     float bodyH = string.IsNullOrEmpty(body.text) ? 0 : Mathf.Ceil(body.preferredHeight);
-                    var ys = StoryScreens.SkipLayout(48, bodyH, 3, 42);
+                    var ys = StoryScreens.SkipLayout(whenH, bodyH, 3, contH);
                     whenRt.anchoredPosition = new Vector2(0, ys[0]);
-                    bodyRt.anchoredPosition = new Vector2(0, ys[1]); bodyRt.sizeDelta = new Vector2(1200, Mathf.Max(1, bodyH));
+                    bodyRt.anchoredPosition = new Vector2(0, ys[1]); bodyRt.sizeDelta = new Vector2(SkipBodyW, Mathf.Max(1, bodyH));
                     trackRt.anchoredPosition = new Vector2(0, ys[2]);
                     contRt.anchoredPosition = new Vector2(0, ys[3]);
                 }
                 if (text == null || text.Count == 0) { Layout(); await SkipLine("", fill); return; }
                 bool firstLine = true;
-                foreach (var raw in text) { var t = EasyKorean.Of(raw); body.text = t; Layout(); Read(OverlaySpeech.Skip(to, t, firstLine)); firstLine = false; await SkipLine(t, fill); }
+                foreach (var raw in text) { var t = EasyKorean.Of(raw); Readability.Set(body, t); Layout(); Read(OverlaySpeech.Skip(to, t, firstLine)); firstLine = false; await SkipLine(t, fill); }
             }
             finally { Destroy(shade.gameObject); }
         }
+
+        /// <summary>The time skip's line width: about 40 syllables at the talk's 28 px.</summary>
+        const float SkipBodyW = 1100;
 
         /// <summary>One time-skip line: fills the bar over the line's reading time, ending early on any key or click.</summary>
         static async Task SkipLine(string line, RectTransform fill)

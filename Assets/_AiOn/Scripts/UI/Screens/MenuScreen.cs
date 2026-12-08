@@ -82,78 +82,123 @@ namespace AiOn.UI
             BuildFront(front);
         }
 
+        // Two columns that flow top to bottom (layout groups, so a larger 글자 크기 pushes down instead of overlapping):
+        // the hero copy, actions and fiction note on the left; the chapters and the key hints on the right. A column that
+        // grows past the screen at 글자 크기 아주 크게 is scaled down as a whole (MenuBits.FitHeight), never clipped.
+        const float ColTop = 104, LeftX = 120, LeftW = 1020, RightX = 1196, RightW = 624, ColBottom = 1080 - 36;
+        static readonly Color SoftTeal = MenuBits.Hex("#7fd8cc");
+
         void BuildFront(RectTransform Window)
         {
+            // ---- left column: eyebrow, title, pitch, the loop, actions, fiction note
+            var hero = UiKit.Rect("Hero", Window);
+            UiKit.At(hero, LeftX, ColTop, LeftW, 0);
+            var hv = MenuBits.Stack(hero, 0);
+            hv.childForceExpandWidth = false; // a text is as wide as it needs (up to the column), so a capped note stays capped
+            hero.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            // hero
-            MenuBits.Label(Window, "Eyebrow", $"<color=#3cc6b5>●</color>  {MenuLogic.LandingEyebrow}", 22, UiKit.Dim, 120, 132, 1000, 32);
-            MenuBits.Label(Window, "Title", $"<color=#9aa6ad>〈</color>{MenuLogic.LandingTitleKo}<color=#9aa6ad>〉</color>", 104, UiKit.Ink, 112, 170, 1000, 130, style: FontStyle.Bold);
-            MenuBits.Label(Window, "TitleEn", MenuLogic.LandingTitleEn, 30, UiKit.Amber, 124, 300, 600, 40);
-            MenuBits.Label(Window, "Pitch", MenuLogic.LandingPitch, 34, UiKit.Ink, 120, 362, 1000, 46, style: FontStyle.Bold);
-            MenuBits.Label(Window, "Sub", MenuLogic.LandingSub, 24, UiKit.Dim, 120, 418, 960, 70);
+            UiKit.LabelPx("Eyebrow", hero, $"<color=#3cc6b5>●</color>  {MenuLogic.LandingEyebrow}", Readability.Body, UiKit.Dim);
+            Space(hero, 10);
+            var title = UiKit.LabelPx("Title", hero, $"<color=#9aa6ad>〈</color>{MenuLogic.LandingTitleKo}<color=#9aa6ad>〉</color>", 104, UiKit.Ink, style: FontStyle.Bold);
+            title.fontSize = Mathf.Min(title.fontSize, 112); // display type: already 104 px, it does not need to grow with 글자 크기
+            UiKit.LabelPx("TitleEn", hero, MenuLogic.LandingTitleEn, 30, UiKit.Amber);
+            Space(hero, 22);
+            UiKit.LabelPx("Pitch", hero, MenuLogic.LandingPitch, 34, UiKit.Ink, style: FontStyle.Bold);
+            Space(hero, 12);
+            var sub = UiKit.LabelPx("Sub", hero, MenuLogic.LandingSub, Readability.Read, UiKit.Dim);
+            MenuBits.Fixed(sub, w: Mathf.Min(LeftW, Readability.LineWidth(MenuBits.Sc(Readability.Read), 42)));
+            Space(hero, 24);
+
+            // the loop: four chips in a row
+            var loop = UiKit.Rect("Loop", hero);
+            var lh = loop.gameObject.AddComponent<HorizontalLayoutGroup>();
+            lh.spacing = 14; lh.childControlWidth = lh.childControlHeight = true; lh.childForceExpandWidth = lh.childForceExpandHeight = false;
+            float chipH = MenuBits.LineH(Readability.Body) + 18;
             for (int i = 0; i < MenuLogic.LandingLoop.Length; i++)
             {
-                var chip = ScreenDecor.Rounded("Loop" + i, Window, new Color(0.05f, 0.08f, 0.1f, ScreenDecor.A(0.8f))).rectTransform;
-                UiKit.At(chip, 120 + i * 170, 488, 150, 44);
-                UiKit.Fill(UiKit.Label("Text", chip, $"<color=#3cc6b5><b>{i + 1}</b></color>  {MenuLogic.LandingLoop[i]}", 22, UiKit.Ink, TextAnchor.MiddleCenter).rectTransform);
+                var chip = ScreenDecor.Rounded("Loop" + i, loop, new Color(0.05f, 0.08f, 0.1f, ScreenDecor.A(0.85f)));
+                var ct = UiKit.LabelPx("Text", chip.transform, $"<color=#3cc6b5><b>{i + 1}</b></color>  {MenuLogic.LandingLoop[i]}", Readability.Body, UiKit.Ink, TextAnchor.MiddleCenter);
+                UiKit.Fill(ct.rectTransform);
+                MenuBits.Fixed(chip, Mathf.Max(150, Mathf.Ceil(ct.preferredWidth) + 40), chipH);
             }
+            Space(hero, 34);
 
-            // actions: the big ones in a row, the ghost ones below, three per row
+            // actions: the big ones in a row, the ghost ones below them in a grid of three
+            var bigRow = UiKit.Rect("Actions", hero);
+            var bh = bigRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            bh.spacing = 20; bh.childControlWidth = bh.childControlHeight = true; bh.childForceExpandWidth = bh.childForceExpandHeight = false;
+            Space(hero, 16);
+            var grid = UiKit.Rect("More", hero);
+            var g = grid.gameObject.AddComponent<GridLayoutGroup>();
+            g.spacing = new Vector2(16, 12);
+            g.cellSize = new Vector2((LeftW - 2 * 16) / 3f, Mathf.Max(58, MenuBits.LineH(Readability.Body) + 18));
+            g.constraint = GridLayoutGroup.Constraint.FixedColumnCount; g.constraintCount = 3;
+            g.startAxis = GridLayoutGroup.Axis.Horizontal; g.childAlignment = TextAnchor.UpperLeft;
+            float bigH = Mathf.Max(76, MenuBits.LineH(28) + 20);
+
             var buttons = MenuLogic.LandingButtons(_hasSave, _endings, _challenges, Challenges.All.Count);
-            int big = 0, ghost = 0;
             Button focus = null;
             foreach (var mb in buttons)
             {
                 var id = mb.Id;
                 // 손으로 익히기 opens over the landing (no story is needed); every other pick goes back to the title loop
                 Action pick = id == AiOn.UI.HandsOn.HandsOnGalleryLogic.MenuId ? OpenHandsOn : () => { if (_handsOn) return; MenuBits.Cue(); Finish(id); };
-                var b = MenuBits.Btn(Window, mb.Label, mb.Primary, mb.Ghost, pick, mb.Ghost ? 22 : 28);
-                var rt = (RectTransform)b.transform;
-                if (!mb.Primary) b.GetComponent<Image>().color = new Color(0.03f, 0.05f, 0.07f, ScreenDecor.A(mb.Ghost ? 0.75f : 0.85f)); // dark fill: the skyline never reads through
+                var b = MenuBits.BtnPx(mb.Ghost ? grid : bigRow, mb.Label, mb.Primary, mb.Ghost, pick, mb.Ghost ? Readability.Body : 28);
+                if (!mb.Primary) b.GetComponent<Image>().color = new Color(0.03f, 0.05f, 0.07f, ScreenDecor.A(mb.Ghost ? 0.8f : 0.88f)); // dark fill: the skyline never reads through
                 if (id == "scenes" || id == "teacher" || id == FamilyCard.Screen || id == Archive.Screen || id == AiOn.UI.HandsOn.HandsOnGalleryLogic.MenuId)
                 {
                     // the judge / classroom / learning entries read as their own row: a teal-tinted fill and teal text
-                    b.GetComponent<Image>().color = new Color(0.05f, 0.13f, 0.13f, ScreenDecor.A(0.85f));
+                    b.GetComponent<Image>().color = new Color(0.05f, 0.13f, 0.13f, ScreenDecor.A(0.88f));
                     var t = b.GetComponentInChildren<Text>(); if (t) t.color = MenuBits.Hex("#6fe0d2");
                 }
-                if (mb.Ghost) { UiKit.At(rt, 120 + (ghost % 3) * 300, 664 + (ghost / 3) * 70, 284, 58); ghost++; }
-                else { UiKit.At(rt, 120 + big * 320, 568, 300, 76); big++; }
+                if (!mb.Ghost)
+                {
+                    var t = b.GetComponentInChildren<Text>();
+                    MenuBits.Fixed(b, Mathf.Max(300, (t ? Mathf.Ceil(t.preferredWidth) : 0) + 64), bigH);
+                }
                 _ring.Add(b);
                 if (mb.Autofocus) focus = b;
             }
+            Space(hero, 28);
+            var note = UiKit.LabelPx("Fiction", hero, MenuLogic.FictionNote, Readability.Small, UiKit.Dim);
+            MenuBits.Fixed(note, w: Mathf.Min(LeftW, Readability.LineWidth(MenuBits.Sc(Readability.Small), 42)));
+            MenuBits.FitHeight(hero, ColBottom - ColTop, 0.6f);
 
-            // chapters (original .landing-chapters)
-            var ch = UiKit.Box("Chapters", Window, new Color(0.047f, 0.07f, 0.082f, ScreenDecor.A(0.93f))).rectTransform;
-            UiKit.At(ch, 1250, 132, 560, 760);
-            MenuBits.Label(ch, "Head", MenuLogic.LandingChaptersHead, 26, UiKit.Ink, 28, 22, 500, 36, style: FontStyle.Bold);
+            // ---- right column: chapters (original .landing-chapters), then the keys
+            var right = UiKit.Rect("Side", Window);
+            UiKit.At(right, RightX, ColTop, RightW, 0);
+            MenuBits.Stack(right, 18);
+            right.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var ch = UiKit.Box("Chapters", right, new Color(0.047f, 0.07f, 0.082f, ScreenDecor.A(0.94f)));
+            MenuBits.Stack(ch, 16, new RectOffset(32, 32, 28, 30));
+            UiKit.LabelPx("Head", ch.transform, MenuLogic.LandingChaptersHead, Readability.Heading, UiKit.Ink, style: FontStyle.Bold);
             for (int i = 0; i < MenuLogic.Chapters.Length; i++)
             {
                 var c = MenuLogic.Chapters[i];
-                float y = 76 + i * 96;
-                MenuBits.Label(ch, "No", c[0], 20, UiKit.Teal, 28, y + 2, 100, 30, style: FontStyle.Bold);
-                var when = string.IsNullOrEmpty(c[2]) ? "" : $"  <size=17><color=#9aa6ad>{c[2]}</color></size>";
-                var main = MenuBits.Label(ch, "Main", $"<b>{c[1]}</b>{when}", 23, UiKit.Ink, 128, y, 410, 34);
-                FitOneLine(main, 16); // at 글자 크기 크게 the prologue's title and time would wrap onto the line below
-                MenuBits.Label(ch, "Line", c[3], 19, UiKit.Dim, 128, y + 38, 410, 50);
+                var row = UiKit.Rect("Chapter" + i, ch.transform);
+                var rh = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                rh.spacing = 16; rh.childAlignment = TextAnchor.UpperLeft;
+                rh.childControlWidth = rh.childControlHeight = true; rh.childForceExpandWidth = rh.childForceExpandHeight = false;
+                var no = UiKit.LabelPx("No", row, c[0], Readability.Small, UiKit.Teal, style: FontStyle.Bold);
+                MenuBits.Fixed(no, w: Mathf.Max(96, MenuBits.Measure("프롤로그", MenuBits.Sc(Readability.Small), FontStyle.Bold) + 8));
+                var body = UiKit.Rect("Body", row);
+                MenuBits.Stack(body, 3);
+                MenuBits.Fixed(body, w: 10, flexW: 1);
+                UiKit.LabelPx("Main", body, c[1], Readability.Button, UiKit.Ink, style: FontStyle.Bold);
+                if (!string.IsNullOrEmpty(c[2])) UiKit.LabelPx("When", body, c[2], Readability.Small, SoftTeal);
+                // at 글자 크기 크게 and up the one-line summaries are left out: the column then still fits the screen
+                // with every chapter's name and time at the chosen size
+                if (TextScaler.Scale <= 1.2f) UiKit.LabelPx("Line", body, c[3], 21, UiKit.Dim);
             }
-
-            // footer
-            MenuBits.Label(Window, "Fiction", MenuLogic.FictionNote, 18, UiKit.Dim, 120, 930, 1100, 60);
-            var keys = string.Join("     ", MenuLogic.LandingKeys.Select(k => $"<color=#e8eded><b>{k[0]}</b></color>  {k[1]}"));
-            MenuBits.Label(Window, "Keys", keys, 20, UiKit.Dim, 1250, 930, 560, 30);
+            var keys = string.Join("     ", MenuLogic.LandingKeys.Select(k => $"<color=#f1f5f9><b>{k[0]}</b></color>  {k[1]}"));
+            UiKit.LabelPx("Keys", right, keys, Readability.Small, UiKit.Dim);
+            MenuBits.FitHeight(right, ColBottom - ColTop);
 
             if (focus) _ring.Focus((RectTransform)focus.transform); else _ring.Focus(0);
         }
 
-        /// <summary>A fixed box's label shrinks (down to min) instead of wrapping past the box.</summary>
-        internal static void FitOneLine(Text t, int min)
-        {
-            if (!t) return;
-            t.resizeTextMaxSize = Mathf.Max(min, t.fontSize);
-            t.resizeTextMinSize = Mathf.Min(min, t.resizeTextMaxSize);
-            t.resizeTextForBestFit = true;
-            t.verticalOverflow = VerticalWrapMode.Truncate;
-        }
+        /// <summary>A fixed gap in a layout column.</summary>
+        static void Space(RectTransform col, float h) => UiKit.Height(UiKit.Rect("Gap", col), h);
 
         void BuildSkyline()
         {
@@ -206,8 +251,10 @@ namespace AiOn.UI
                     }
                     if (b.Label != null)
                     {
-                        int size = Mathf.RoundToInt((float)(b.W * 0.16));
-                        var t = MenuBits.Label(layer, "No", b.Label, size, new Color(0.86f, 0.89f, 0.93f, 0.55f), (float)b.X, (float)(b.Y + b.W * 0.2 - size), (float)b.W, size * 1.3f, TextAnchor.UpperCenter, FontStyle.Bold);
+                        // a numeral painted on the slab (a print in the picture, not reading text: no floor, kept at 14+)
+                        int size = Mathf.Max(Readability.PrintFloor, Mathf.RoundToInt((float)(b.W * 0.16)));
+                        var t = UiKit.Print("No", layer, b.Label, size, new Color(0.86f, 0.89f, 0.93f, 0.55f), TextAnchor.UpperCenter, FontStyle.Bold);
+                        UiKit.At(t.rectTransform, (float)b.X, (float)(b.Y + b.W * 0.2 - size), (float)b.W, size * 1.3f);
                         _numbers.Add(t);
                     }
                 }
@@ -381,9 +428,11 @@ namespace AiOn.UI
         Button _menuBtn, _exitBtn;
         bool _confirmOpen;
 
+        public const float W = 1240, H = 960;
+
         public static async Task<JToken> Open(JObject o)
         {
-            var r = await Show<PauseScreen>(null, 1140, 780);
+            var r = await Show<PauseScreen>(null, W, H);
             return r == null ? null : new JValue((string)r);
         }
 
@@ -391,40 +440,55 @@ namespace AiOn.UI
 
         protected override void Build()
         {
-            Title(MenuLogic.PauseEyebrow, MenuLogic.PauseTitle);
+            float top = MenuBits.Header(Window, MenuLogic.PauseEyebrow, MenuLogic.PauseTitle) + 24;
+            const float bx = 40, bw = 440;
+            float bh = Mathf.Max(64, MenuBits.LineH(26) + 20), step = bh + 14;
             var list = MenuLogic.PauseButtons();
             for (int i = 0; i < list.Count; i++)
             {
                 var mb = list[i];
                 var id = mb.Id;
                 Action click = id == "menu?" ? ShowConfirm : () => { MenuBits.Cue(); Finish(id); };
-                var b = MenuBits.Btn(Window, mb.Label, mb.Primary, mb.Ghost, click, 26);
-                UiKit.At((RectTransform)b.transform, 40, 140 + i * 78, 420, 64);
+                var b = MenuBits.BtnPx(Window, mb.Label, mb.Primary, mb.Ghost, click, 26);
+                UiKit.At((RectTransform)b.transform, bx, top + i * step, bw, bh);
                 if (id == "menu?") _menuBtn = b;
             }
 
-            _confirm = UiKit.Box("Confirm", Window, new Color(0.95f, 0.7f, 0.24f, 0.1f)).rectTransform;
-            UiKit.At(_confirm, 40, 540, 420, 200);
-            MenuBits.Label(_confirm, "Text", MenuLogic.PauseConfirmText, 21, UiKit.Ink, 20, 16, 380, 90);
-            _exitBtn = MenuBits.Btn(_confirm, "나가기", true, false, () => { MenuBits.Cue(); Finish("menu"); });
-            UiKit.At((RectTransform)_exitBtn.transform, 20, 120, 180, 60);
-            var cancel = MenuBits.Btn(_confirm, "취소", false, true, HideConfirm);
-            UiKit.At((RectTransform)cancel.transform, 220, 120, 180, 60);
+            // the confirm box grows with its text (layout group), its two buttons side by side under it
+            _confirm = UiKit.Box("Confirm", Window, ScreenDecor.Over(UiKit.Panel, UiKit.Amber, 0.12f)).rectTransform;
+            UiKit.At(_confirm, bx, top + list.Count * step + 10, bw, 0);
+            MenuBits.Stack(_confirm, 18, new RectOffset(24, 24, 22, 22));
+            _confirm.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            UiKit.LabelPx("Text", _confirm, MenuLogic.PauseConfirmText, Readability.Body, UiKit.Ink);
+            var pair = UiKit.Rect("Buttons", _confirm);
+            var ph = pair.gameObject.AddComponent<HorizontalLayoutGroup>();
+            ph.spacing = 16; ph.childControlWidth = ph.childControlHeight = true; ph.childForceExpandWidth = ph.childForceExpandHeight = true;
+            MenuBits.Fixed(pair, h: Mathf.Max(60, MenuBits.LineH(Readability.Button) + 18));
+            _exitBtn = MenuBits.BtnPx(pair, "나가기", true, false, () => { MenuBits.Cue(); Finish("menu"); });
+            var cancel = MenuBits.BtnPx(pair, "취소", false, true, HideConfirm);
             _confirm.gameObject.SetActive(false);
 
-            // key list (original dl.key-list)
+            // key list (original dl.key-list): the whole key table (UiKeys), one row each, key and what side by side;
+            // rows grow when a long key wraps, and the list scrolls (with a cue) if it ever runs past its box
+            const float kx = 520, kw = W - kx - 40;
             var keys = UiKit.Box("Keys", Window, new Color(0, 0, 0, 0.18f)).rectTransform;
-            UiKit.At(keys, 500, 140, 600, 600);
-            // the whole key table (UiKeys), Q/G/C/X/B included: rows shrink so every key fits the 600 px box
+            UiKit.At(keys, kx, top, kw, H - top - 40);
+            var col = UiKit.ScrollList("List", keys, 0);
+            var sr = col.parent.GetComponent<ScrollRect>();
+            col.parent.GetComponent<Image>().color = new Color(0, 0, 0, 0);
+            col.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0, 0, 10, 10);
+            ScrollCue.Attach(sr, ScreenDecor.Over(UiKit.Panel, Color.black, 0.18f), 48, 2);
             var rows = MenuLogic.PauseKeysFor(DemoKeyHint.On); // a prepared run adds F10 처음 화면으로
-            int nk = rows.Length;
-            float rowH = Mathf.Min(44, (600 - 24) / (float)nk);
-            int ks = rowH >= 40 ? 20 : 18;
-            for (int i = 0; i < nk; i++)
+            float keyW = Mathf.Min(300, kw * 0.46f);
+            for (int i = 0; i < rows.Length; i++)
             {
                 var k = rows[i];
-                MenuBits.Label(keys, "Key", k[0], ks, UiKit.Ink, 24, 12 + i * rowH, 300, rowH, TextAnchor.MiddleLeft, FontStyle.Bold);
-                MenuBits.Label(keys, "What", k[1], ks, UiKit.Dim, 330, 12 + i * rowH, 260, rowH, TextAnchor.MiddleLeft);
+                var row = UiKit.Box("Row", col, new Color(1, 1, 1, i % 2 == 0 ? 0.025f : 0f));
+                var rh = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                rh.padding = new RectOffset(20, 20, 6, 6); rh.spacing = 16; rh.childAlignment = TextAnchor.MiddleLeft;
+                rh.childControlWidth = rh.childControlHeight = true; rh.childForceExpandWidth = rh.childForceExpandHeight = false;
+                MenuBits.Fixed(UiKit.LabelPx("Key", row.transform, k[0], Readability.Small, UiKit.Ink, style: FontStyle.Bold), w: keyW);
+                MenuBits.Fixed(UiKit.LabelPx("What", row.transform, k[1], Readability.Small, UiKit.Dim), w: 10, flexW: 1);
             }
             Ring();
             _ring.Focus(0);
@@ -475,7 +539,9 @@ namespace AiOn.UI
     public class SettingsScreen : UiScreen
     {
         SettingsForm _form;
-        const float WinH = 1000; // with the compact rows below, both columns fit their 770 px views at the default text size
+        // the rows are sized to their text now (radio cells, switches, sliders): a column longer than its view scrolls with
+        // the cue; 1040 keeps the window inside 1080 - 2 x 16 so it is never scaled down at 글자 크기 보통
+        const float WinH = 1040;
         readonly MenuFocusRing _ring = new() { ArrowsMove = false };
         static readonly Color ListBg = new(0.057f, 0.082f, 0.09f);
         readonly Dictionary<string, Action> _refresh = new();
@@ -499,14 +565,21 @@ namespace AiOn.UI
 
         protected override void Build()
         {
-            Title(SettingsForm.Eyebrow, SettingsForm.Title);
+            float top = MenuBits.Header(Window, SettingsForm.Eyebrow, SettingsForm.Title) + 16;
             // the two columns run down to 20 px above the 취소 / 적용 row; a column longer than its view gets a thin
             // scrollbar and a fade at the bottom so it is clear that more follows
-            const float top = 122, btnY = WinH - 88, viewH = btnY - 20 - top;
+            float btnH = Mathf.Max(60, MenuBits.LineH(Readability.Button) + 18), btnY = WinH - 28 - btnH, viewH = btnY - 20 - top;
             var leftView = UiKit.Rect("Left", Window); UiKit.At(leftView, 40, top, 800, viewH);
             var rightView = UiKit.Rect("Right", Window); UiKit.At(rightView, 880, top, 800, viewH);
-            var left = UiKit.ScrollList("List", leftView, 6);
-            var right = UiKit.ScrollList("List", rightView, 6);
+            var left = UiKit.ScrollList("List", leftView, 8);
+            var right = UiKit.ScrollList("List", rightView, 8);
+            // the range labels share one width per screen (the sliders line up), wide enough for the longest label
+            int rangePx = MenuBits.Sc(Readability.Body);
+            float widest = 0;
+            foreach (var r in new[] { _form.Brightness, _form.Sensitivity, _form.Volume }.Concat(_form.BusRanges))
+                widest = Mathf.Max(widest, MenuBits.Measure(r.Label, rangePx));
+            _rangeLabelW = Mathf.Clamp(widest + 16, 260, 788 * 0.5f);
+            _rangeOutW = Mathf.Max(96, MenuBits.Measure("3.00배", rangePx, FontStyle.Bold) + 12);
             ScrollCue.Attach(left.parent.GetComponent<ScrollRect>(), ListBg, 64, -12);  // the bar just outside each column
             ScrollCue.Attach(right.parent.GetComponent<ScrollRect>(), ListBg, 64, -12);
             const float W = 788;
@@ -524,9 +597,9 @@ namespace AiOn.UI
             // 쉬운 한국어 · 도우미 모드 (competition upgrade): one row of two switches, so the left column still fits its view
             Legend(left, SettingsForm.TogetherLegend);
             var together = UiKit.Rect("Together", left);
-            UiKit.Height(together, TogetherH);
-            float half = (W - 8) / 2;
-            for (int i = 0; i < _form.TogetherToggles.Length; i++) ToggleUi(left, _form.TogetherToggles[i], half, together, i * (half + 8));
+            var th = together.gameObject.AddComponent<HorizontalLayoutGroup>();
+            th.spacing = 8; th.childControlWidth = th.childControlHeight = true; th.childForceExpandWidth = th.childForceExpandHeight = true;
+            for (int i = 0; i < _form.TogetherToggles.Length; i++) ToggleUi(left, _form.TogetherToggles[i], W, together);
 
             Legend(right, SettingsForm.ControlsLegend);
             RangeUi(right, _form.Sensitivity, W);
@@ -538,10 +611,10 @@ namespace AiOn.UI
             Legend(right, SettingsForm.AccessLegend);
             foreach (var t in _form.AccessToggles) ToggleUi(right, t, W);
 
-            var cancel = MenuBits.Btn(Window, "취소", false, true, () => Finish(_form.Cancel()));
-            UiKit.At((RectTransform)cancel.transform, 1180, btnY, 240, 60);
-            var apply = MenuBits.Btn(Window, "✓ 적용", true, false, Submit);
-            UiKit.At((RectTransform)apply.transform, 1440, btnY, 240, 60);
+            var cancel = MenuBits.BtnPx(Window, "취소", false, true, () => Finish(_form.Cancel()));
+            UiKit.At((RectTransform)cancel.transform, 1180, btnY, 240, btnH);
+            var apply = MenuBits.BtnPx(Window, "✓ 적용", true, false, Submit);
+            UiKit.At((RectTransform)apply.transform, 1440, btnY, 240, btnH);
             _ring.Add(cancel);
             _ring.Add(apply);
 
@@ -568,32 +641,43 @@ namespace AiOn.UI
 
         static void Legend(RectTransform col, string text)
         {
-            MenuBits.Gap(col, 6);
-            UiKit.Height(UiKit.Label("Legend", col, text, 24, UiKit.Ink, style: FontStyle.Bold), 32);
+            MenuBits.Gap(col, 14);
+            MenuBits.ParaPx(col, text, 26, UiKit.Ink, FontStyle.Bold);
         }
+
+        /// <summary>An option's label: the name, and its one-line subtitle under it (18, muted).</summary>
+        static string Choice(string label, string sub) =>
+            sub != null ? $"<b>{label}</b>\n{MenuBits.Sz(Readability.Meta)}<color={Readability.InkMutedHex}>{sub}</color></size>" : $"<b>{label}</b>";
 
         RectTransform RadioGroupUi(RectTransform col, RadioGroup g, float width)
         {
             Legend(col, g.Legend);
             int n = g.Options.Length;
-            int cols = g.Cols > 0 ? g.Cols : n > 4 ? 3 : n;
-            bool subs = g.Options.Any(o => o.Sub != null);
-            float h = subs ? 60 : 46, gap = 6, cw = (width - (cols - 1) * gap) / cols;
-            int rows = (n + cols - 1) / cols;
+            const float gap = 8;
             var box = UiKit.Rect("Seg_" + g.Name, col);
-            UiKit.Height(box, rows * h + (rows - 1) * gap);
             var buttons = new Button[n];
+            var labels = new Text[n];
             for (int i = 0; i < n; i++)
             {
                 var o = g.Options[i];
-                var text = o.Sub != null ? $"<b>{o.Label}</b>\n<size=17><color=#9aa6ad>{o.Sub}</color></size>" : $"<b>{o.Label}</b>";
-                var b = UiKit.Button("Opt_" + o.Value, box, text, 22, UiKit.Row, UiKit.Ink);
+                var b = UiKit.ButtonPx("Opt_" + o.Value, box, Choice(o.Label, o.Sub), Readability.Body, UiKit.Row, UiKit.Ink);
                 var nav = b.navigation; nav.mode = Navigation.Mode.None; b.navigation = nav;
-                UiKit.At((RectTransform)b.transform, (i % cols) * (cw + gap), (i / cols) * (h + gap), cw, h);
                 var v = o.Value;
                 b.onClick.AddListener(() => { _form.Radio[g.Name] = v; _refresh[g.Name](); _ring.Focus(box); });
                 buttons[i] = b;
+                labels[i] = b.GetComponentInChildren<Text>();
             }
+            // as many columns as the widest option allows on one line each (fewer at a larger 글자 크기), every cell as
+            // tall as the tallest option needs
+            int cols = g.Cols > 0 ? g.Cols : n > 4 ? 3 : n;
+            float need = 0;
+            foreach (var t in labels) if (t) need = Mathf.Max(need, Mathf.Ceil(t.preferredWidth) + 28);
+            while (cols > 1 && (width - (cols - 1) * gap) / cols < need) cols--;
+            float cw = (width - (cols - 1) * gap) / cols, h = 48;
+            foreach (var t in labels) if (t) h = Mathf.Max(h, MenuBits.HeightAt(t, cw - 24) + 18);
+            int rows = (n + cols - 1) / cols;
+            UiKit.Height(box, rows * h + (rows - 1) * gap);
+            for (int i = 0; i < n; i++) UiKit.At((RectTransform)buttons[i].transform, (i % cols) * (cw + gap), (i / cols) * (h + gap), cw, h);
             _refresh[g.Name] = () =>
             {
                 for (int i = 0; i < n; i++)
@@ -612,22 +696,26 @@ namespace AiOn.UI
                 _form.Radio[g.Name] = g.Options[next].Value;
                 _refresh[g.Name]();
             }, Submit);
-            if (g.Note != null) MenuBits.Para(col, g.Note, 18, UiKit.Dim);
+            if (g.Note != null) MenuBits.ParaPx(col, g.Note, Readability.Small, UiKit.Dim);
             return box;
         }
 
+        float _rangeLabelW = 300, _rangeOutW = 96;
+
         void RangeUi(RectTransform col, RangeDef r, float width)
         {
-            // one line: label, slider, value (the label-over-slider rows made both columns too tall to fit)
+            // one line: label, slider, value (the label-over-slider rows made both columns too tall to fit); the row is
+            // as tall as its label needs, so a label that wraps at 글자 크기 아주 크게 stays inside it
             var row = UiKit.Rect("Range_" + r.Name, col);
-            UiKit.Height(row, 46);
-            const float labelW = 300, outW = 96;
-            var label = MenuBits.Label(row, "Label", r.Label, 21, UiKit.Ink, 0, 9, labelW, 30, TextAnchor.UpperLeft);
-            LandingScreen.FitOneLine(label, 14); // a long label at 글자 크기 아주 크게 shrinks instead of spilling onto the next row
-            var output = MenuBits.Label(row, "Out", _form.RangeText(r.Name), 21, UiKit.Teal, width - outW, 9, outW, 30, TextAnchor.UpperRight, FontStyle.Bold);
+            float labelW = _rangeLabelW, outW = _rangeOutW;
+            var label = UiKit.LabelPx("Label", row, r.Label, Readability.Body, UiKit.Ink, TextAnchor.MiddleLeft);
+            float rowH = Mathf.Max(54, MenuBits.HeightAt(label, labelW) + 16);
+            UiKit.Height(row, rowH);
+            UiKit.At(label.rectTransform, 0, 0, labelW, rowH);
+            var output = MenuBits.LabelPx(row, "Out", _form.RangeText(r.Name), Readability.Body, UiKit.Teal, width - outW, 0, outW, rowH, TextAnchor.MiddleRight, FontStyle.Bold);
 
             var bg = UiKit.Box("Slider", row, ScreenDecor.Over(ListBg, Color.white, 0.08f), raycast: true);
-            UiKit.At(bg.rectTransform, labelW + 12, 12, width - labelW - outW - 32, 22);
+            UiKit.At(bg.rectTransform, labelW + 16, (rowH - 22) / 2, width - labelW - outW - 36, 22);
             var slider = bg.gameObject.AddComponent<Slider>();
             var fillArea = UiKit.Rect("Fill Area", bg.transform); UiKit.Fill(fillArea);
             var fill = UiKit.Box("Fill", fillArea, UiKit.Teal);
@@ -657,21 +745,20 @@ namespace AiOn.UI
             }, Submit);
         }
 
-        const float TogetherH = 56;
-
-        /// <summary>A switch row in a column, or (row given) one of several side by side in that row at x.</summary>
-        void ToggleUi(RectTransform col, ToggleDef t, float width, RectTransform row = null, float x = 0)
+        /// <summary>A switch row in a column, or (row given) one of several side by side in that row's layout group.</summary>
+        void ToggleUi(RectTransform col, ToggleDef t, float width, RectTransform row = null)
         {
-            var b = UiKit.Button("Toggle_" + t.Name, row ? row : col, "", 22, ScreenDecor.Over(ListBg, Color.white, 0.04f), UiKit.Ink);
+            var b = UiKit.ButtonPx("Toggle_" + t.Name, row ? row : col, "", Readability.Body, ScreenDecor.Over(ListBg, Color.white, 0.04f), UiKit.Ink);
             var nav = b.navigation; nav.mode = Navigation.Mode.None; b.navigation = nav;
-            if (row) UiKit.At((RectTransform)b.transform, x, 0, width, TogetherH);
-            else UiKit.Height(b, 60);
+            // the row is as tall as its label and subtitle need (layout group), at least 60 px
+            MenuBits.Stack(b, 0, new RectOffset(96, 16, 12, 12), TextAnchor.MiddleLeft);
+            MenuBits.Fixed(b).minHeight = 60;
             var rt = (RectTransform)b.transform;
             var label = b.GetComponentInChildren<Text>();
             label.alignment = TextAnchor.MiddleLeft;
-            label.text = t.Sub != null ? $"<b>{t.Label}</b>\n<size=17><color=#9aa6ad>{t.Sub}</color></size>" : $"<b>{t.Label}</b>";
-            label.rectTransform.offsetMin = new Vector2(96, 4);
+            Readability.SetExact(label, Choice(t.Label, t.Sub));
             var track = UiKit.Box("Switch", rt, Color.white).rectTransform;
+            MenuBits.Float(track);
             track.anchorMin = track.anchorMax = track.pivot = new Vector2(0, 0.5f);
             track.anchoredPosition = new Vector2(16, 0); track.sizeDelta = new Vector2(60, 30);
             var knob = UiKit.Box("Knob", track, UiKit.Ink).rectTransform;
@@ -718,50 +805,60 @@ namespace AiOn.UI
         public static async Task<JToken> Open(JObject o)
         {
             var src = MenuLogic.AboutSources(o);
-            await Show<AboutScreen>(s => s._sources = src, 1320, 940);
+            await Show<AboutScreen>(s => s._sources = src, W, H);
             return null;
         }
 
+        // narrower than before: a reading column of about 40 Hangul a line at 25 px instead of 50+
+        public const float W = 1120, H = 990;
+
         protected override void Build()
         {
-            Title(MenuLogic.AboutEyebrow, MenuLogic.AboutTitle);
-            var view = UiKit.Rect("Scroll", Window); UiKit.At(view, 40, 130, 1240, 690);
-            _list = UiKit.ScrollList("List", view, 8);
+            float top = MenuBits.Header(Window, MenuLogic.AboutEyebrow, MenuLogic.AboutTitle, w: W - 80) + 22;
+            float btnH = Mathf.Max(60, MenuBits.LineH(Readability.Button) + 18), btnY = H - 36 - btnH;
+            var view = UiKit.Rect("Scroll", Window); UiKit.At(view, 40, top, W - 80, btnY - 20 - top);
+            _list = UiKit.ScrollList("List", view, 10);
+            var sr = _list.parent.GetComponent<ScrollRect>();
+            _list.parent.GetComponent<Image>().color = new Color(0, 0, 0, 0);
+            _list.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0, 18, 6, 18); // room for the scrollbar
+            ScrollCue.Attach(sr, UiKit.Panel, 56, 2);
 
-            var fiction = MenuBits.Card(_list, new Color(0.95f, 0.7f, 0.24f, 0.08f), 22, 16, 8);
-            MenuBits.Para(fiction, MenuLogic.AboutFictionHead, 26, UiKit.Amber, FontStyle.Bold);
-            foreach (var p in MenuLogic.AboutFiction) MenuBits.Para(fiction, p, 21, UiKit.Ink);
+            var fiction = MenuBits.Card(_list, ScreenDecor.Over(UiKit.Panel, UiKit.Amber, 0.09f), 32, 26, 14);
+            MenuBits.ParaPx(fiction, MenuLogic.AboutFictionHead, Readability.Heading, UiKit.Amber, FontStyle.Bold);
+            foreach (var p in MenuLogic.AboutFiction) MenuBits.ParaPx(fiction, p, Readability.Read - 1, UiKit.Ink);
 
-            MenuBits.Gap(_list, 8);
+            MenuBits.Gap(_list, Readability.GroupGap);
             var groups = MenuLogic.GroupSources(_sources, out int total);
-            MenuBits.Para(_list, MenuLogic.AboutSourcesHead(total), 26, UiKit.Ink, FontStyle.Bold);
+            MenuBits.ParaPx(_list, MenuLogic.AboutSourcesHead(total), Readability.Heading, UiKit.Ink, FontStyle.Bold);
             foreach (var (pub, items) in groups)
             {
-                MenuBits.Gap(_list, 4);
-                MenuBits.Para(_list, pub, 22, UiKit.Teal, FontStyle.Bold);
+                MenuBits.Gap(_list, 10);
+                MenuBits.ParaPx(_list, pub, Readability.Body, UiKit.Teal, FontStyle.Bold);
                 foreach (var s in items)
                 {
-                    var small = s.CheckedText != null ? $"<size=17><color=#9aa6ad>{s.CheckedText}</color></size>" : "";
+                    var small = s.CheckedText != null ? $"{MenuBits.Sz(Readability.Meta)}<color={Readability.InkMutedHex}>{s.CheckedText}</color></size>" : "";
                     if (s.Url != null)
                     {
-                        var b = UiKit.Button("Link", _list, $"• <color=#8cc2ff>{s.Title}</color>{small}", 20, new Color(1, 1, 1, 0.03f), UiKit.Ink);
+                        // a link row as tall as its (wrapped) title: the label is laid out inside the button
+                        var b = UiKit.ButtonPx("Link", _list, $"• <color=#8cc2ff>{s.Title}</color>{small}", Readability.Body, ScreenDecor.Over(UiKit.Panel, Color.white, 0.035f), UiKit.Ink);
                         var nav = b.navigation; nav.mode = Navigation.Mode.None; b.navigation = nav;
                         var t = b.GetComponentInChildren<Text>(); t.alignment = TextAnchor.MiddleLeft;
-                        UiKit.Height(b, 40);
+                        MenuBits.Stack(b, 0, new RectOffset(16, 16, 9, 9), TextAnchor.MiddleLeft);
+                        MenuBits.Fixed(b).minHeight = 46;
                         var url = s.Url;
                         b.onClick.AddListener(() => Application.OpenURL(url));
                         _ring.Add(b);
                     }
-                    else MenuBits.Para(_list, $"• {s.Title}{small}", 20, UiKit.Ink);
+                    else MenuBits.ParaPx(_list, $"• {s.Title}{small}", Readability.Body, UiKit.Ink);
                 }
             }
 
-            MenuBits.Gap(_list, 8);
-            MenuBits.Para(_list, MenuLogic.AboutCreditsHead, 26, UiKit.Ink, FontStyle.Bold);
-            foreach (var c in MenuLogic.AboutCredits) MenuBits.Para(_list, $"• {c}", 21, UiKit.Ink);
+            MenuBits.Gap(_list, Readability.GroupGap);
+            MenuBits.ParaPx(_list, MenuLogic.AboutCreditsHead, Readability.Heading, UiKit.Ink, FontStyle.Bold);
+            foreach (var c in MenuLogic.AboutCredits) MenuBits.ParaPx(_list, $"• {c}", Readability.Body, UiKit.Ink);
 
-            var close = MenuBits.Btn(Window, "닫기", true, false, () => Finish(null));
-            UiKit.At((RectTransform)close.transform, 1040, 852, 240, 60);
+            var close = MenuBits.BtnPx(Window, "닫기", true, false, () => Finish(null));
+            UiKit.At((RectTransform)close.transform, W - 40 - 240, btnY, 240, btnH);
             _ring.Add(close);
             _ring.Focus((RectTransform)close.transform); // data-autofocus
         }

@@ -69,11 +69,14 @@ namespace AiOn.UI
 
         public static async Task<JToken> Open(JObject options)
         {
-            var r = await Show<BreatheScreen>(s => s._o = options ?? new JObject(), 1240, 780);
+            var r = await Show<BreatheScreen>(s => s._o = options ?? new JObject(), W, H);
             return r as JToken ?? new JObject();
         }
 
         public static void Register(UnityStoryHost host) => host.Screens[ShelterLifeLogic.Screen] = Open;
+
+        /// <summary>1320 x 900 (was 1240 x 780): the right column is 640 wide and has room for its text at 글자 크기 아주 크게.</summary>
+        const float W = 1320, H = 900, RightX = 640, RightW = W - RightX - 40;
 
         protected override object EscapeResult() => Result();
 
@@ -98,7 +101,7 @@ namespace AiOn.UI
 
             // the circle: a guide ring at full size, and the breath inside it
             _stage = UiKit.Rect("Stage", Window);
-            UiKit.At(_stage, 40, 130, 560, 560);
+            UiKit.At(_stage, 40, 160, 560, 560); // the circle and its cue centred in the left half
             // the circle's area takes the mouse and touch; an invisible hit area (a Graphic that draws nothing)
             var hit = UiKit.Rect("Hit", _stage).gameObject.AddComponent<BreatheHitArea>();
             UiKit.Fill(hit.rectTransform);
@@ -112,24 +115,32 @@ namespace AiOn.UI
             if (_reduce) { _discImg.type = Image.Type.Filled; _discImg.fillMethod = Image.FillMethod.Vertical; _discImg.fillOrigin = 0; _discImg.fillAmount = 0; }
             _count = UiKit.Label("Count", _stage, "", 120, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             Centre(_count.rectTransform, 300);
-            _cue = UiKit.Label("Cue", Window, "", 34, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UiKit.At(_cue.rectTransform, 40, 700, 560, 50);
+            _cue = UiKit.LabelPx("Cue", Window, "", 34, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UiKit.At(_cue.rectTransform, 40, 734, 560, Mathf.Max(56, Terminal.Room(34)));
 
-            // the right column
+            // the right column, a stack: the 마음 line, the count, how to breathe, the hint, the mode switch, the buttons;
+            // the two sources and the note under them scroll in the room that is left (they never push the buttons away)
             var right = UiKit.Rect("Right", Window);
-            UiKit.At(right, 640, 130, 560, 620);
-            _mind = Para(right, $"마음: {_o["mind"]?.ToString() ?? "—"}", 26, UiKit.Ink, 0, 36, FontStyle.Bold);
-            _mind.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _progress = Para(right, "", 22, UiKit.Dim, 40, 30);
-            _howTo = Para(right, "", 21, UiKit.Ink, 82, 96);
-            _hint = Para(right, "", 21, UiKit.Amber, 180, 32);
-            var tog = UiKit.Button("Toggle", right, "", 20, ScreenDecor.Over(UiKit.Panel, Color.white, 0.08f), UiKit.Ink);
-            UiKit.At((RectTransform)tog.transform, 0, 222, 560, 52);
+            UiKit.At(right, RightX, 130, RightW, H - 130 - 40);
+            Terminal.VStack(right, 0, 0, 0, 12);
+            _mind = UiKit.LabelPx("Mind", right, $"마음: {_o["mind"]?.ToString() ?? "—"}", Readability.Heading - 2, UiKit.Ink, style: FontStyle.Bold);
+            _progress = UiKit.LabelPx("Progress", right, "", Readability.Body, UiKit.Dim);
+            Terminal.Size(_progress, minH: Terminal.Room(Readability.Body));
+            _howTo = UiKit.LabelPx("HowTo", right, "", Readability.Read - 1, UiKit.Ink);
+            // the hint comes and goes while breathing: its room is kept so the buttons under it do not jump
+            _hint = UiKit.LabelPx("Hint", right, "", Readability.Body, UiKit.Amber);
+            Terminal.Size(_hint, minH: Terminal.Room(Readability.Body, 2));
+            var tog = UiKit.ButtonPx("Toggle", right, "", Readability.Body, ScreenDecor.Over(UiKit.Panel, Color.white, 0.08f), UiKit.Ink);
             _toggleLabel = tog.GetComponentInChildren<Text>();
+            _toggleLabel.alignment = TextAnchor.MiddleLeft;
+            Terminal.VStack(tog, 18, 12, 12, 0); // the switch's long label wraps and the button grows with it
             tog.onClick.AddListener(SwitchMode);
-            _start = Action(right, "시작 (Space)", true, () => _b.Start(), 0, 286, 270, 56);
-            _stop = Action(right, "그만하기 (Esc)", false, () => Finish(Result()), 290, 286, 270, 56);
-            _done = Action(right, "돌아가기 (Enter)", true, () => Finish(Result()), 0, 286, 560, 56);
+            float btnH = Terminal.FitHeight(56);
+            _buttonRow = UiKit.Rect("Buttons", right);
+            Terminal.Size(_buttonRow, minH: btnH, prefH: btnH);
+            _start = Action(_buttonRow, "시작 (Space)", true, () => _b.Start(), 0, 0, (RightW - 20) / 2, btnH);
+            _stop = Action(_buttonRow, "그만하기 (Esc)", false, () => Finish(Result()), (RightW + 20) / 2, 0, (RightW - 20) / 2, btnH);
+            _done = Action(_buttonRow, "돌아가기 (Enter)", true, () => Finish(Result()), 0, 0, RightW, btnH);
             _done.gameObject.SetActive(false);
             foreach (var b in new[] { tog, _start, _stop, _done }) PressFeel.On(b);
             _sound = BreathSound.Create(Root);
@@ -138,28 +149,33 @@ namespace AiOn.UI
             Centre(_bloom.rectTransform, 460);
             _bloom.transform.SetSiblingIndex(_discImg.transform.GetSiblingIndex()); // under the breath
 
-            float y = 360;
+            var notesArea = UiKit.Rect("Notes", right);
+            Terminal.Size(notesArea, minH: 60, flexH: 1);
+            var notes = UiKit.ScrollList("List", notesArea, 12);
+            var notesBg = notes.parent.GetComponent<Image>();
+            if (notesBg) notesBg.color = new Color(0, 0, 0, 0);
+            ScrollCue.Attach(notes.parent.GetComponent<ScrollRect>(), UiKit.Panel);
+            MenuBits.Gap(notes, 4);
             var breath = Fact("mind_breath");
-            if (!string.IsNullOrEmpty(breath)) { Para(right, $"{breath}\n<size=16><color=#9aa6ad>— {Source("mind_breath")}</color></size>", 19, UiKit.Ink, y, 110); y += 118; }
+            if (!string.IsNullOrEmpty(breath))
+            {
+                UiKit.LabelPx("Breath", notes, breath, Readability.Body, UiKit.Ink);
+                UiKit.LabelPx("BreathSrc", notes, $"— {Source("mind_breath")}", Readability.Meta, UiKit.Dim);
+            }
             var call = Fact("mind_call");
-            if (!string.IsNullOrEmpty(call)) Para(right, $"<color=#9aa6ad>{call} — {Source("mind_call")}</color>", 17, UiKit.Dim, y, 70);
-            Para(right, "<color=#9aa6ad>[게임 동작] 들이쉬고 내쉬는 4초는 이 장면의 속도이며, 진단이나 치료가 아닙니다.</color>", 16, UiKit.Dim, 584, 40);
+            if (!string.IsNullOrEmpty(call)) UiKit.LabelPx("Call", notes, $"{call} — {Source("mind_call")}", Readability.Small, UiKit.Dim);
+            UiKit.LabelPx("Note", notes, "[게임 동작] 들이쉬고 내쉬는 4초는 이 장면의 속도이며, 진단이나 치료가 아닙니다.", Readability.Meta, UiKit.Dim);
             Refresh();
             Say(_b.Toggle ? "숨 고르기. 시작을 누르면 함께 숫자를 셉니다. 들이쉬기 넷, 내쉬기 넷." : "숨 고르기. 스페이스를 누르고 있는 동안 들이쉬고, 떼면 내쉽니다. 세 번.");
         }
+
+        RectTransform _buttonRow;
 
         RectTransform Centre(RectTransform rt, float size)
         {
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = Vector2.zero; rt.sizeDelta = new Vector2(size, size);
             return rt;
-        }
-
-        static Text Para(RectTransform parent, string rich, int size, Color color, float y, float h, FontStyle style = FontStyle.Normal)
-        {
-            var t = UiKit.Label("P", parent, rich, size, color, TextAnchor.UpperLeft, style);
-            UiKit.At(t.rectTransform, 0, y, 560, h);
-            return t;
         }
 
         void SwitchMode()
@@ -217,7 +233,7 @@ namespace AiOn.UI
             _start.gameObject.SetActive(start);
             // with no 시작 button beside it, 그만하기 takes the whole row (no empty slot)
             _stop.gameObject.SetActive(!_b.Finished);
-            UiKit.At((RectTransform)_stop.transform, start ? 290 : 0, 286, start ? 270 : 560, 56);
+            UiKit.At((RectTransform)_stop.transform, start ? (RightW + 20) / 2 : 0, 0, start ? (RightW - 20) / 2 : RightW, _buttonRow.rect.height > 1 ? _buttonRow.rect.height : Terminal.FitHeight(56));
             _done.gameObject.SetActive(_b.Finished);
             if (_shownBreaths != _b.Breaths)
             {

@@ -18,7 +18,7 @@ namespace AiOn.UI
         // see the same Enter / Space / arrows, or one key would start a moment here as well
         bool _child;
         int _childFrame = -1;
-        const float W = 1500, H = 1010, RowH = 58, RowGap = 4, Top = 144; // twelve moments (「임시 거처의 하루」 added) above the close button
+        const float W = 1500, H = 1010; // twelve moments in a scrolling list above the buttons (focus scrolls it into view)
 
         public static void Register(UnityStoryHost host) => host.Screens["sceneSelect"] = Open;
 
@@ -34,8 +34,9 @@ namespace AiOn.UI
 
         protected override void Build()
         {
-            Title(SceneSelect.Eyebrow, SceneSelect.Title);
-            MenuBits.Label(Window, "Note", SceneSelect.Note, 21, UiKit.Dim, 40, 108, W - 80, 30);
+            float y = Rows.Intro(Window, SceneSelect.Eyebrow, SceneSelect.Title, SceneSelect.Note, W);
+            float btnH = Mathf.Max(60, MenuBits.LineH(Readability.Button) + 18), btnY = H - 36 - btnH;
+            var list = Rows.List(Window, 40, y, W - 80, btnY - 20 - y);
 
             Button first = null;
             for (int i = 0; i < _moments.Count; i++)
@@ -43,31 +44,8 @@ namespace AiOn.UI
                 var m = (JObject)_moments[i];
                 bool ready = m["ready"]?.Type == JTokenType.Boolean && (bool)m["ready"];
                 string id = (string)m["id"];
-                float y = Top + i * (RowH + RowGap);
-                var bg = ready ? new Color(0.06f, 0.09f, 0.1f, 1) : new Color(0.05f, 0.065f, 0.07f, 1);
-                var b = UiKit.Button("Moment_" + id, Window, "", 22, bg, UiKit.Ink);
-                var rt = (RectTransform)b.transform;
-                UiKit.At(rt, 40, y, W - 80, RowH);
-                b.interactable = ready;
-                var label = b.GetComponentInChildren<Text>();
-                if (label) label.text = "";
-                var dim = ready ? 1f : 0.45f;
-                Color Fade(Color c) => new(c.r, c.g, c.b, c.a * dim);
-                // left: chapter tag and when
-                MenuBits.Label(rt, "No", (string)m["no"], 24, Fade(UiKit.Teal), 28, 2, 110, 32, style: FontStyle.Bold);
-                MenuBits.Label(rt, "When", (string)m["when"] ?? "", 17, Fade(UiKit.Dim), 28, 33, 190, 22);
-                // middle: title and line
-                MenuBits.Label(rt, "Title", (string)m["title"], 26, Fade(UiKit.Ink), 230, 1, 900, 32, style: FontStyle.Bold);
-                var line = MenuBits.Label(rt, "Line", (string)m["line"], 19, Fade(UiKit.Dim), 230, 32, 1000, 24);
-                // one line in the 58 px row: at 글자 크기 크게/아주 크게 the long 3장 lines wrapped and lost their tail under
-                // the next row, so the text shrinks to fit instead
-                line.resizeTextForBestFit = true; line.resizeTextMinSize = 13; line.resizeTextMaxSize = line.fontSize;
-                line.verticalOverflow = VerticalWrapMode.Truncate;
-                // right: start, or the slot's "준비 중"
-                var chipBg = ready ? UiKit.Teal : new Color(1, 1, 1, 0.06f);
-                var chip = UiKit.Box("Chip", rt, chipBg).rectTransform;
-                UiKit.At(chip, W - 80 - 28 - 150, (RowH - 44) / 2, 150, 44);
-                UiKit.Fill(UiKit.Label("Text", chip, ready ? "시작 ▶" : SceneSelect.SoonLabel, 21, ready ? MenuBits.DarkInk : UiKit.Dim, TextAnchor.MiddleCenter, ready ? FontStyle.Bold : FontStyle.Normal).rectTransform);
+                var b = Rows.Row(list, "Moment_" + id, ready, (string)m["no"], (string)m["when"] ?? "", (string)m["title"], (string)m["line"] ?? "",
+                    UiKit.Teal, 190, ready ? "시작 ▶" : SceneSelect.SoonLabel);
                 if (!ready) continue;
                 b.onClick.AddListener(() => { MenuBits.Cue(); Finish(id); });
                 _ring.Add(b);
@@ -77,7 +55,8 @@ namespace AiOn.UI
             // the ending epilogues (competition upgrade): their own list, one per last-day path
             if (_epilogues != null && _epilogues.Count > 0)
             {
-                var epi = MenuBits.Btn(Window, SceneSelect.EpilogueTitle + "  ▶", false, false, async () =>
+                string label = SceneSelect.EpilogueTitle + "  ▶";
+                var epi = MenuBits.BtnPx(Window, label, false, false, async () =>
                 {
                     if (_child) return;
                     MenuBits.Cue();
@@ -86,13 +65,14 @@ namespace AiOn.UI
                     try { picked = await EpiloguePickScreen.Open(_epilogues); }
                     finally { _child = false; _childFrame = Time.frameCount; }
                     if (!string.IsNullOrEmpty(picked)) Finish(picked);
-                }, 24);
-                UiKit.At((RectTransform)epi.transform, 40, H - 40 - 60, 460, 60);
+                });
+                float ew = Mathf.Max(460, MenuBits.Measure(label, MenuBits.Sc(Readability.Button)) + 48);
+                UiKit.At((RectTransform)epi.transform, 40, btnY, ew, btnH);
                 _ring.Add(epi);
             }
 
-            var close = MenuBits.Btn(Window, "닫기", false, true, () => Finish(""), 24);
-            UiKit.At((RectTransform)close.transform, W - 40 - 240, H - 40 - 60, 240, 60);
+            var close = MenuBits.BtnPx(Window, "닫기", false, true, () => Finish(""));
+            UiKit.At((RectTransform)close.transform, W - 40 - 240, btnY, 240, btnH);
             _ring.Add(close);
             if (first) _ring.Focus((RectTransform)first.transform); else _ring.Focus((RectTransform)close.transform);
         }
@@ -102,6 +82,72 @@ namespace AiOn.UI
             base.Update();
             if (_child || !IsTop || Time.frameCount == _childFrame || Time.unscaledTime - OpenedAt < 0.2f) return;
             _ring.Tick(Keyboard.current);
+        }
+
+        /// <summary>
+        /// The pick rows of 장면 바로가기 and the epilogue picker: a scrolling list (a thin bar and a fade while more
+        /// follows; the focus ring scrolls the focused row into view), each row as tall as its wrapped text.
+        /// </summary>
+        internal static class Rows
+        {
+            /// <summary>Kicker, title and the note under them; returns the y where the list starts.</summary>
+            public static float Intro(RectTransform window, string kicker, string title, string note, float w)
+            {
+                float y = MenuBits.Header(window, kicker, title, w: w - 80) + 8;
+                var t = MenuBits.LabelPx(window, "Note", note, Readability.Body, UiKit.Dim, 40, y, w - 80, 10);
+                float nh = MenuBits.HeightAt(t, w - 80);
+                t.rectTransform.sizeDelta = new Vector2(w - 80, nh);
+                return y + nh + 18;
+            }
+
+            public static RectTransform List(RectTransform parent, float x, float y, float w, float h)
+            {
+                var area = UiKit.Rect("Moments", parent);
+                UiKit.At(area, x, y, w, h);
+                var list = UiKit.ScrollList("List", area, 8);
+                list.parent.GetComponent<Image>().color = new Color(0, 0, 0, 0);
+                list.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0, 16, 4, 12); // room for the scrollbar
+                ScrollCue.Attach(list.parent.GetComponent<ScrollRect>(), UiKit.Panel, 56, 2);
+                return list;
+            }
+
+            /// <summary>
+            /// One row: a lead column (number or chapter in the tone colour over a muted meta line), the title and its
+            /// line, and the start chip on the right. A slot that is not ready is drawn muted at full opacity (no faded
+            /// grey text) and cannot be pressed.
+            /// </summary>
+            public static Button Row(RectTransform list, string name, bool ready, string no, string meta, string title, string line,
+                Color tone, float leadW, string chipText)
+            {
+                var bg = ready ? new Color(0.06f, 0.09f, 0.1f, 1) : new Color(0.05f, 0.065f, 0.07f, 1);
+                var b = UiKit.ButtonPx(name, list, "", Readability.Body, bg, UiKit.Ink);
+                b.interactable = ready;
+                var empty = b.GetComponentInChildren<Text>();
+                if (empty) { empty.text = ""; MenuBits.Float(empty); }
+                var h = b.gameObject.AddComponent<HorizontalLayoutGroup>();
+                h.padding = new RectOffset(28, 24, 16, 16); h.spacing = 24; h.childAlignment = TextAnchor.MiddleLeft;
+                h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
+                Color ink = ready ? UiKit.Ink : UiKit.Dim, accent = ready ? tone : UiKit.Dim;
+
+                var lead = UiKit.Rect("Lead", b.transform);
+                MenuBits.Stack(lead, 2);
+                MenuBits.Fixed(lead, w: leadW);
+                UiKit.LabelPx("No", lead, no ?? "", Readability.Button, accent, style: FontStyle.Bold);
+                if (!string.IsNullOrEmpty(meta)) UiKit.LabelPx("When", lead, meta, Readability.Meta, UiKit.Dim);
+
+                var body = UiKit.Rect("Body", b.transform);
+                MenuBits.Stack(body, 4);
+                MenuBits.Fixed(body, w: 100, flexW: 1);
+                UiKit.LabelPx("Title", body, title ?? "", 26, ink, style: FontStyle.Bold);
+                if (!string.IsNullOrEmpty(line)) UiKit.LabelPx("Line", body, line, 21, UiKit.Dim);
+
+                var chip = UiKit.Box("Chip", b.transform, ready ? tone : ScreenDecor.Over(UiKit.Panel, Color.white, 0.06f));
+                HudTheme.Round(chip);
+                var ct = UiKit.LabelPx("Text", chip.transform, chipText, 21, ready ? MenuBits.DarkInk : UiKit.Dim, TextAnchor.MiddleCenter, ready ? FontStyle.Bold : FontStyle.Normal);
+                UiKit.Fill(ct.rectTransform);
+                MenuBits.Fixed(chip, Mathf.Max(150, Mathf.Ceil(ct.preferredWidth) + 40), MenuBits.LineH(21) + 18);
+                return b;
+            }
         }
     }
 
@@ -113,7 +159,7 @@ namespace AiOn.UI
     {
         JArray _rows;
         readonly MenuFocusRing _ring = new() { ArrowsMove = false };
-        const float W = 1320, H = 720, RowH = 70, RowGap = 6, Top = 150;
+        const float W = 1320, H = 900;
 
         public static async Task<string> Open(JArray rows)
         {
@@ -125,36 +171,24 @@ namespace AiOn.UI
 
         protected override void Build()
         {
-            Title(SceneSelect.Eyebrow, SceneSelect.EpilogueTitle);
-            MenuBits.Label(Window, "Note", SceneSelect.EpilogueNote, 20, UiKit.Dim, 40, 106, W - 80, 30);
+            float y = SceneSelectScreen.Rows.Intro(Window, SceneSelect.Eyebrow, SceneSelect.EpilogueTitle, SceneSelect.EpilogueNote, W);
+            float btnH = Mathf.Max(60, MenuBits.LineH(Readability.Button) + 18), btnY = H - 36 - btnH;
+            var list = SceneSelectScreen.Rows.List(Window, 40, y, W - 80, btnY - 20 - y);
             Button first = null;
             for (int i = 0; i < _rows.Count; i++)
             {
                 var m = (JObject)_rows[i];
                 bool ready = m["ready"]?.Type == JTokenType.Boolean && (bool)m["ready"];
                 string id = (string)m["id"];
-                float y = Top + i * (RowH + RowGap);
-                var b = UiKit.Button("Epilogue_" + id, Window, "", 22, ready ? new Color(0.06f, 0.09f, 0.1f, 1) : new Color(0.05f, 0.065f, 0.07f, 1), UiKit.Ink);
-                var rt = (RectTransform)b.transform;
-                UiKit.At(rt, 40, y, W - 80, RowH);
-                b.interactable = ready;
-                var label = b.GetComponentInChildren<Text>();
-                if (label) label.text = "";
-                float dim = ready ? 1f : 0.45f;
-                Color Fade(Color c) => new(c.r, c.g, c.b, c.a * dim);
-                MenuBits.Label(rt, "No", (i + 1).ToString(), 26, Fade(UiKit.Amber), 26, 18, 40, 34, style: FontStyle.Bold);
-                MenuBits.Label(rt, "Title", (string)m["title"], 26, Fade(UiKit.Ink), 80, 6, 700, 32, style: FontStyle.Bold);
-                MenuBits.Label(rt, "Line", (string)m["line"] ?? "", 18, Fade(UiKit.Dim), 80, 40, 900, 24);
-                var chip = UiKit.Box("Chip", rt, ready ? UiKit.Amber : new Color(1, 1, 1, 0.06f)).rectTransform;
-                UiKit.At(chip, W - 80 - 24 - 150, (RowH - 44) / 2, 150, 44);
-                UiKit.Fill(UiKit.Label("Text", chip, ready ? "보기 ▶" : SceneSelect.SoonLabel, 21, ready ? MenuBits.DarkInk : UiKit.Dim, TextAnchor.MiddleCenter, ready ? FontStyle.Bold : FontStyle.Normal).rectTransform);
+                var b = SceneSelectScreen.Rows.Row(list, "Epilogue_" + id, ready, (i + 1).ToString(), null, (string)m["title"], (string)m["line"] ?? "",
+                    UiKit.Amber, 44, ready ? "보기 ▶" : SceneSelect.SoonLabel);
                 if (!ready) continue;
                 b.onClick.AddListener(() => { MenuBits.Cue(); Finish(id); });
                 _ring.Add(b);
                 if (first == null) first = b;
             }
-            var close = MenuBits.Btn(Window, "뒤로", false, true, () => Finish(""), 24);
-            UiKit.At((RectTransform)close.transform, W - 40 - 240, H - 40 - 60, 240, 60);
+            var close = MenuBits.BtnPx(Window, "뒤로", false, true, () => Finish(""));
+            UiKit.At((RectTransform)close.transform, W - 40 - 240, btnY, 240, btnH);
             _ring.Add(close);
             if (first) _ring.Focus((RectTransform)first.transform); else _ring.Focus((RectTransform)close.transform);
         }

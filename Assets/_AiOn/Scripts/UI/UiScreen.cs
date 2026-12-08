@@ -209,17 +209,33 @@ namespace AiOn.UI
 
         // ---------- small builders on top of UiKit ----------
 
+        /// <summary>
+        /// The window's kicker (secondary, muted, Readability.Small like every other screen's) and its one title
+        /// (Readability.Title, bold), the title placed under the kicker's measured height so a larger 글자 크기 does not
+        /// run them together. <see cref="HeaderBottom"/> is where the title ends: at 글자 크기 아주 크게 about 128, so
+        /// content laid out from y 134-136 stays clear of it.
+        /// </summary>
         protected Text Title(string kicker, string title)
         {
-            UiKit.At(UiKit.Label("Kicker", Window, kicker ?? "", 22, UiKit.Dim).rectTransform, 40, 26, 900, 30);
-            var t = UiKit.Label("Title", Window, title ?? "", 40, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(t.rectTransform, 40, 52, 1300, 56);
+            const float top = 20;
+            var k = UiKit.LabelPx("Kicker", Window, kicker ?? "", Readability.Small, UiKit.Dim);
+            UiKit.At(k.rectTransform, 40, top, 900, 30);
+            float kh = Mathf.Max(26, Mathf.Ceil(k.preferredHeight));
+            UiKit.At(k.rectTransform, 40, top, 900, kh);
+            var t = UiKit.LabelPx("Title", Window, title ?? "", Readability.Title, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.At(t.rectTransform, 40, top + kh, 1300, 56);
+            float th = Mathf.Max(56, Mathf.Ceil(t.preferredHeight));
+            UiKit.At(t.rectTransform, 40, top + kh, 1300, th);
+            HeaderBottom = top + kh + th;
             return t;
         }
 
+        /// <summary>Where the heading block <see cref="Title"/> made ends (px from the window's top); 0 before it is made.</summary>
+        protected float HeaderBottom { get; private set; }
+
         protected Button Action(RectTransform parent, string label, bool primary, Action onClick, float x, float y, float w = 240, float h = 60)
         {
-            var b = UiKit.Button(label, parent, label, 24, primary ? UiKit.Teal : ScreenDecor.Over(UiKit.Panel, Color.white, 0.08f), primary ? new Color(0.04f, 0.08f, 0.08f) : UiKit.Ink);
+            var b = UiKit.ButtonPx(label, parent, label, Readability.Button, primary ? UiKit.Teal : ScreenDecor.Over(UiKit.Panel, Color.white, 0.08f), primary ? new Color(0.04f, 0.08f, 0.08f) : UiKit.Ink);
             UiKit.At((RectTransform)b.transform, x, y, w, h);
             b.onClick.AddListener(() => onClick());
             return b;

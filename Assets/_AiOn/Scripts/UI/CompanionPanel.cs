@@ -19,8 +19,12 @@ namespace AiOn.UI
     {
         const int Order = 226; // above the story screens (220-224) and the reread caption (225)
         const float HintSeconds = 20f;
-        // the chip sits above the HUD's vitals panel (bottom-left) while roaming, and in the corner under a screen's window
+        // the chip sits above the HUD's vitals panel (bottom-left) while roaming (higher when the panel grows with 글자
+        // 크기 or the smoke meter: RoamAt), and in the corner under a screen's window
         static readonly Vector2 ChipRoam = new(24, 186), ChipModal = new(12, 12);
+        /// <summary>The hint and discussion plates' text (px, exact) and the narrow hint's; padding inside the plates.</summary>
+        const int TextSize = Readability.Body, NarrowSize = Readability.Small, PadX = 28, PadTop = 22, PadBottom = 24;
+        Text _chipText;
 
         static CompanionPanel s_inst;
         RectTransform _root, _chip, _hint, _talk;
@@ -59,21 +63,24 @@ namespace AiOn.UI
             chipImg.raycastTarget = true;
             _chip = chipImg.rectTransform;
             _chip.anchorMin = _chip.anchorMax = _chip.pivot = new Vector2(0, 0);
-            _chip.anchoredPosition = ChipRoam; _chip.sizeDelta = new Vector2(184, 44);
+            _chip.anchoredPosition = ChipRoam; _chip.sizeDelta = new Vector2(184, 46);
             var chipBtn = chipImg.gameObject.AddComponent<Button>();
             chipBtn.onClick.AddListener(ToggleHint);
             var edge = UiKit.Box("Edge", _chip, UiKit.Teal).rectTransform;
             edge.anchorMin = new Vector2(0, 0); edge.anchorMax = new Vector2(0, 1); edge.pivot = new Vector2(0, 0.5f);
             edge.offsetMin = Vector2.zero; edge.offsetMax = new Vector2(4, 0);
-            var chipText = UiKit.Label("Text", _chip, Companion.ChipText, 19, HudTheme.Text, TextAnchor.MiddleCenter);
-            UiKit.Fill(chipText.rectTransform, 10, 2);
+            var chipText = _chipText = UiKit.LabelPx("Text", _chip, Companion.ChipText, Readability.Small, HudTheme.Text, TextAnchor.MiddleCenter);
+            chipText.horizontalOverflow = HorizontalWrapMode.Overflow; // one line: the chip grows to it (SizeChip)
+            UiKit.Fill(chipText.rectTransform, 12, 2);
+            SizeChip();
 
-            _hint = Plate("Hint", root, new Vector2(0, 0), ChipRoam + new Vector2(0, 54), 600, out _hintText);
+            _hint = Plate("Hint", root, new Vector2(0, 0), ChipRoam + new Vector2(0, 56), 640, out _hintText);
             _hint.gameObject.SetActive(false);
 
-            _talk = Plate("Discuss", root, new Vector2(0.5f, 1), new Vector2(0, -40), 980, out _talkText);
-            _continue = UiKit.Button("Continue", _talk, Companion.ContinueLabel, 22, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
-            UiKit.Height(_continue, 54);
+            // the discussion card: 940 wide, so its 22 px lines hold about 40 syllables
+            _talk = Plate("Discuss", root, new Vector2(0.5f, 1), new Vector2(0, -40), TalkW, out _talkText);
+            _continue = UiKit.ButtonPx("Continue", _talk, Companion.ContinueLabel, Readability.Button, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
+            UiKit.Height(_continue, 60);
             _continue.onClick.AddListener(() => _waiting?.TrySetResult(true));
             _talk.gameObject.SetActive(false);
 
@@ -99,12 +106,32 @@ namespace AiOn.UI
             rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
             rt.anchoredPosition = pos; rt.sizeDelta = new Vector2(width, 10);
             var col = img.gameObject.AddComponent<VerticalLayoutGroup>();
-            col.padding = new RectOffset(24, 24, 18, 20); col.spacing = 12;
+            col.padding = new RectOffset(PadX, PadX, PadTop, PadBottom); col.spacing = 16;
             col.childControlWidth = true; col.childControlHeight = true; col.childForceExpandHeight = false; col.childForceExpandWidth = true;
             img.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            text = UiKit.Label("Text", rt, "", 21, HudTheme.Text);
-            text.lineSpacing = 1.1f;
+            text = UiKit.LabelPx("Text", rt, "", TextSize, HudTheme.Text);
+            text.lineSpacing = 1.2f; // short lines of different sizes: a little more air than the 1.15 of a paragraph
             return rt;
+        }
+
+        const float TalkW = 940, SideTalkW = 720;
+
+        /// <summary>The chip as wide and tall as its words at the current 글자 크기 (never smaller than before).</summary>
+        void SizeChip()
+        {
+            if (!_chipText) return;
+            _chipFont = _chipText.fontSize;
+            _chip.sizeDelta = new Vector2(Mathf.Max(184, Mathf.Ceil(_chipText.preferredWidth) + 32), Mathf.Max(46, Mathf.Ceil(_chipText.preferredHeight) + 14));
+        }
+
+        int _chipFont;
+
+        /// <summary>Where the chip goes while roaming: above the HUD's vitals plate, however tall that has grown.</summary>
+        static Vector2 RoamAt()
+        {
+            var overlay = StoryOverlay.Instance;
+            float top = overlay ? overlay.VitalsTop : 0;
+            return new Vector2(ChipRoam.x, Mathf.Max(ChipRoam.y, top + 14));
         }
 
         // only in a run: the title and its menus show no chip and F1 does nothing there (Companion.Offered)
@@ -124,7 +151,8 @@ namespace AiOn.UI
         {
             Refresh();
             if (!Companion.Offered) return;
-            var at = UiScreen.OpenCount > 0 ? ChipModal : ChipRoam;
+            if (_chipText && _chipText.fontSize != _chipFont) { SizeChip(); PlaceHint(); }
+            var at = UiScreen.OpenCount > 0 ? ChipModal : RoamAt();
             if (_chip.anchoredPosition != at) { _chip.anchoredPosition = at; PlaceHint(); }
             var kb = Keyboard.current;
             if (kb != null && kb.f1Key.wasPressedThisFrame) ToggleHint();
@@ -148,11 +176,13 @@ namespace AiOn.UI
         /// </summary>
         void PlaceHint()
         {
-            Vector2 anchor = Vector2.zero, pos = ChipRoam + new Vector2(0, 54);
-            float width = 600;
+            // above the chip, whatever its height
+            float above = _chip.sizeDelta.y + 10;
+            Vector2 anchor = Vector2.zero, pos = _chip.anchoredPosition + new Vector2(0, above);
+            float width = 640;
             if (UiScreen.OpenCount > 0)
             {
-                pos = ChipModal + new Vector2(0, 54); width = 520;
+                pos = ChipModal + new Vector2(0, above); width = 540;
                 var win = UiScreen.TopWindow;
                 if (win)
                 {
@@ -165,7 +195,7 @@ namespace AiOn.UI
                         bool left = leftRoom >= rightRoom;
                         anchor = left ? new Vector2(0, 1) : new Vector2(1, 1);
                         pos = new Vector2(left ? 12 : -12, -24);
-                        width = Mathf.Min(560, room - 24);
+                        width = Mathf.Min(600, room - 24);
                     }
                 }
             }
@@ -173,7 +203,7 @@ namespace AiOn.UI
             _hint.anchoredPosition = pos;
             _hint.sizeDelta = new Vector2(width, _hint.sizeDelta.y);
             // at the 글자 크기 setting like every other text (Register keeps the base, so a later Apply rescales it too)
-            _hintText.fontSize = TextScaler.Register(_hintText, width < 450 ? 18 : 21);
+            _hintText.fontSize = TextScaler.Register(_hintText, width < 450 ? NarrowSize : TextSize);
         }
 
         const float MarginMin = 300; // the narrowest free margin beside a screen's window the plate goes into
@@ -194,11 +224,11 @@ namespace AiOn.UI
             {
                 var src = facts.Source(facts.SourceId(h.FactId));
                 sb.Append("\n<color=#8fd9cf>▸ ").Append(text).Append("</color>");
-                if (src != null) sb.Append("\n<size=16><color=#94a3b8>출처: ").Append(src.Publisher).Append("</color></size>");
+                if (src != null) sb.Append("\n<size=").Append(Readability.Meta).Append("><color=").Append(Readability.InkMutedHex).Append(">출처: ").Append(src.Publisher).Append("</color></size>");
             }
-            sb.Append("\n<size=16><color=#94a3b8>F1 다시 누르면 닫힘</color></size>");
-            // the size tags (the source, the close line) at the 글자 크기 setting too: a tag is absolute
-            _hintText.text = AiOn.UI.Readable.ReadableText.ScaleSizes(sb.ToString(), TextScaler.Scale);
+            sb.Append("\n<size=").Append(Readability.Meta).Append("><color=").Append(Readability.InkMutedHex).Append(">F1 다시 누르면 닫힘</color></size>");
+            // the size tags (the source, the close line: meta size, muted ink) at the 글자 크기 setting too: a tag is absolute
+            Readability.SetExact(_hintText, AiOn.UI.Readable.ReadableText.ScaleSizes(sb.ToString(), TextScaler.Scale));
             PlaceHint();
             _hint.gameObject.SetActive(true);
             _hint.SetAsLastSibling();
@@ -227,9 +257,9 @@ namespace AiOn.UI
             var anchor = !blocking ? new Vector2(1, 0) : new Vector2(0.5f, atBottom ? 0 : 1);
             _talk.anchorMin = _talk.anchorMax = _talk.pivot = anchor;
             _talk.anchoredPosition = !blocking ? new Vector2(-150, 110) : new Vector2(0, atBottom ? 40 : -40);
-            _talk.sizeDelta = new Vector2(blocking ? 980 : 700, _talk.sizeDelta.y);
+            _talk.sizeDelta = new Vector2(blocking ? TalkW : SideTalkW, _talk.sizeDelta.y);
             _waiting?.TrySetResult(false);
-            _talkText.text = TalkText(t, blocking);
+            Readability.SetExact(_talkText, TalkText(t, blocking));
             _continue.gameObject.SetActive(blocking);
             _blocker.gameObject.SetActive(blocking);
             _blocker.transform.SetAsLastSibling();
@@ -284,16 +314,18 @@ namespace AiOn.UI
         static string TalkText(CompanionTalk t, bool blocking)
         {
             var sb = new StringBuilder();
-            sb.Append("<size=18><b><color=#3cc6b5>").Append(t.Title).Append(blocking ? " · 게임을 잠시 멈췄어요" : "").Append("</color></b></size>");
-            sb.Append("\n<size=26><b>").Append(EasyKorean.Of(t.Question)).Append("</b></size>");
+            // eyebrow (teal, small), the question as the heading, the talking points at body size, then the choices and the
+            // note as muted secondary lines (readability spec: 20 / 28 / 22 / 20 px)
+            sb.Append("<size=").Append(Readability.Small).Append("><b><color=#3cc6b5>").Append(t.Title).Append(blocking ? " · 게임을 잠시 멈췄어요" : "").Append("</color></b></size>");
+            sb.Append("\n<size=").Append(Readability.Heading).Append("><b>").Append(EasyKorean.Of(t.Question)).Append("</b></size>");
             for (int i = 0; i < t.Prompts.Count; i++) sb.Append("\n<color=#f2b33d>").Append(i + 1).Append(".</color> ").Append(t.Prompts[i]);
             if (t.Choices.Count > 0)
             {
-                sb.Append("\n<size=17><color=#94a3b8>고를 수 있는 것: ");
+                sb.Append("\n<size=").Append(Readability.Small).Append("><color=").Append(Readability.InkMutedHex).Append(">고를 수 있는 것: ");
                 for (int i = 0; i < t.Choices.Count; i++) sb.Append(i == 0 ? "" : " / ").Append(OverlaySpeech.Plain(EasyKorean.Of(t.Choices[i])));
                 sb.Append("</color></size>");
             }
-            sb.Append("\n<size=17><color=#94a3b8>").Append(t.Note).Append("</color></size>");
+            sb.Append("\n<size=").Append(Readability.Small).Append("><color=").Append(Readability.InkMutedHex).Append(">").Append(t.Note).Append("</color></size>");
             // the size tags at the 글자 크기 setting, as the label's own size is: at 150 % the heading stays above the lines
             return AiOn.UI.Readable.ReadableText.ScaleSizes(sb.ToString(), TextScaler.Scale);
         }

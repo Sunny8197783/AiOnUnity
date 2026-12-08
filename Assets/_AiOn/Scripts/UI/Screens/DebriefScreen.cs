@@ -38,14 +38,16 @@ namespace AiOn.UI
 
         public static readonly Color Accent = Hex("#f2b33d");
         public static readonly Color TextDim = Hex("#b8c5c9");
-        public static readonly Color Muted = Hex("#8ea0a6");
+        /// <summary>Muted text on the dark panel: Readability.InkMuted (was #8ea0a6, under the spec's floor for muted text).</summary>
+        public static readonly Color Muted = Readability.InkMuted;
         // Faint light fills over the dark panel are pre-mixed opaque (ScreenDecor.Over): translucent, they blend in linear
         // space and read two to three times as strong (the .10 amber payoff box turned a mustard bar).
         public static readonly Color Line = ScreenDecor.Over(UiKit.Panel, Color.white, 0.04f);
         public static readonly Color PayoffBg = ScreenDecor.Over(UiKit.Panel, new Color(0.95f, 0.70f, 0.24f), 0.10f);
         public static readonly Color Paper = Hex("#f4f0e7");
         public static readonly Color PaperInk = Hex("#1c2326");
-        public static readonly Color PaperDim = Hex("#5b666b");
+        /// <summary>Dim ink on the paper: Readability.PaperDim #556068 (was #5b666b, a shade too light on #f4f0e7).</summary>
+        public static readonly Color PaperDim = Readability.PaperDim;
         public static readonly Color PaperHead = Hex("#8a4f00");
         public static readonly Color Blue = Hex("#5aa6ff");
         public static readonly Color Ghost = ScreenDecor.Over(UiKit.Panel, Color.white, 0.08f);
@@ -64,6 +66,18 @@ namespace AiOn.UI
 
         public static Text Para(Transform parent, string text, int size, Color color, FontStyle style = FontStyle.Normal)
             => UiKit.Label("P", parent, text ?? "", size, color, style: style);
+
+        /// <summary>A paragraph at an exact spec size (Readability.*): no lift, wrapped lines spaced 1.15.</summary>
+        public static Text ParaPx(Transform parent, string text, int size, Color color, FontStyle style = FontStyle.Normal)
+            => UiKit.LabelPx("P", parent, text ?? "", size, color, style: style);
+
+        /// <summary>Extra space in a column (on top of its spacing): the air between a heading's group and the next.</summary>
+        public static void Space(Transform column, float h)
+        {
+            var gap = UiKit.Rect("Space", column);
+            var le = gap.gameObject.AddComponent<LayoutElement>();
+            le.minHeight = le.preferredHeight = h;
+        }
 
         /// <summary>A padded box in a column that grows with its children; returns it for adding labels.</summary>
         public static RectTransform Card(Transform parent, Color bg, int padX = 18, int padY = 12, float spacing = 4)
@@ -170,31 +184,48 @@ namespace AiOn.UI
         protected List<Button> Footer(params (string label, bool primary, bool focus, Action click)[] buttons)
         {
             var made = new List<Button>();
-            float x = WindowW - 40, y = WindowH - 92;
+            float bh = FooterButtonH;
             var widths = buttons.Select(b => DebriefUi.ButtonWidth(b.label)).ToArray();
-            // a long row (the ending document with its 사후 퀴즈 button) narrows its buttons to stay inside the window
-            float room = WindowW - 80 - 12 * (buttons.Length - 1), want = widths.Sum();
-            if (want > room) for (int i = 0; i < widths.Length; i++) widths[i] *= room / want;
-            float total = widths.Sum() + 12 * (buttons.Length - 1);
-            x -= total;
             for (int i = 0; i < buttons.Length; i++)
             {
-                var (label, primary, focus, click) = buttons[i];
-                var b = Action(Window, label, primary, click, x, y, widths[i], 60);
-                // a button the row narrowed shrinks its label instead of wrapping it out of the box
-                var t = b ? b.GetComponentInChildren<Text>() : null;
-                if (t)
+                var (label, primary, _, click) = buttons[i];
+                made.Add(Action(Window, label, primary, click, 0, 0, widths[i], bh));
+            }
+            // a long row (the ending document with its 사후 퀴즈 button) first gives up the estimate's slack (each button
+            // as wide as its measured label and padding), then wraps a label to a second line and grows the row taller;
+            // the labels are never shrunk to fit
+            float room = WindowW - 80 - 12 * (buttons.Length - 1);
+            if (widths.Sum() > room)
+            {
+                for (int i = 0; i < made.Count; i++)
                 {
-                    t.resizeTextForBestFit = true;
-                    t.resizeTextMinSize = Mathf.Min(14, t.fontSize);
-                    t.resizeTextMaxSize = t.fontSize;
+                    var t = made[i] ? made[i].GetComponentInChildren<Text>() : null;
+                    if (t) widths[i] = Mathf.Min(widths[i], Mathf.Max(140, Mathf.Ceil(t.preferredWidth) + 48));
                 }
-                made.Add(b);
+                float want = widths.Sum();
+                if (want > room) for (int i = 0; i < widths.Length; i++) widths[i] *= room / want;
+                for (int i = 0; i < made.Count; i++)
+                {
+                    if (!made[i]) continue;
+                    ((RectTransform)made[i].transform).sizeDelta = new Vector2(widths[i], bh);
+                    var t = made[i].GetComponentInChildren<Text>();
+                    if (t) bh = Mathf.Max(bh, Mathf.Ceil(t.preferredHeight) + 16);
+                }
+            }
+            float x = WindowW - 40 - (widths.Sum() + 12 * (buttons.Length - 1)), y = WindowH - 32 - bh;
+            for (int i = 0; i < made.Count; i++)
+            {
+                if (made[i]) UiKit.At((RectTransform)made[i].transform, x, y, widths[i], bh);
                 x += widths[i] + 12;
             }
             for (int i = 0; i < made.Count; i++) Keys.Add(made[i], buttons[i].focus);
             return made;
         }
+
+        /// <summary>The footer buttons' height: 60, taller when 글자 크기 needs it.</summary>
+        protected static float FooterButtonH => Terminal.FitHeight(60);
+        /// <summary>The room under a scrolling column for the footer: its buttons, 32 px under them, 20 above.</summary>
+        protected static float FooterH => FooterButtonH + 52;
 
         /// <summary>
         /// Sizes the window to its scrolling content (between min and max, centred on screen): a short card is not a tall
@@ -214,15 +245,15 @@ namespace AiOn.UI
 
         protected Text Eyebrow(RectTransform parent, string text, float x, float y, float w)
         {
-            var t = UiKit.Label("Eyebrow", parent, text ?? "", 21, DebriefUi.Accent, style: FontStyle.Bold);
-            UiKit.At(t.rectTransform, x, y, w, 30);
+            var t = UiKit.LabelPx("Eyebrow", parent, text ?? "", Readability.Small, DebriefUi.Accent, style: FontStyle.Bold);
+            UiKit.At(t.rectTransform, x, y, w, Terminal.Room(Readability.Small));
             return t;
         }
 
         protected Text Heading(RectTransform parent, string text, float x, float y, float w, int size = 38)
         {
-            var t = UiKit.Label("Heading", parent, text ?? "", size, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(t.rectTransform, x, y, w, size + 16);
+            var t = UiKit.LabelPx("Heading", parent, text ?? "", size, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.At(t.rectTransform, x, y, w, Mathf.Max(size + 16, Terminal.Room(size)));
             return t;
         }
 
@@ -262,30 +293,32 @@ namespace AiOn.UI
             top.anchorMin = new Vector2(0, 1); top.anchorMax = new Vector2(1, 1); top.pivot = new Vector2(0.5f, 1);
             top.offsetMin = new Vector2(0, -6); top.offsetMax = Vector2.zero;
 
-            var col = DebriefUi.Scroll(Window, 48, 30, WindowW - 96, WindowH - 30 - 112, out var scroll, 10);
+            // one column of about 41 Hangul at 25 px: eyebrow, title, a short lead, then a card per group
+            var col = DebriefUi.Scroll(Window, 48, 36, WindowW - 96, WindowH - 36 - FooterH, out var scroll, 14);
             Keys.Scroll = scroll;
             ScrollCue.Attach(scroll, UiKit.Panel);
-            DebriefUi.Para(col, _v.Eyebrow, 21, DebriefUi.Accent, FontStyle.Bold);
-            DebriefUi.Para(col, _v.Title, 38, UiKit.Ink, FontStyle.Bold);
-            DebriefUi.Para(col, _v.Lead, 23, DebriefUi.TextDim);
+            DebriefUi.ParaPx(col, _v.Eyebrow, Readability.Small, DebriefUi.Accent, FontStyle.Bold);
+            DebriefUi.ParaPx(col, _v.Title, Readability.Title, UiKit.Ink, FontStyle.Bold);
+            DebriefUi.ParaPx(col, _v.Lead, Readability.Read - 1, DebriefUi.TextDim);
+            DebriefUi.Space(col, 6);
             foreach (var (_, label, lines) in _v.Rows)
             {
-                var row = DebriefUi.Card(col, DebriefUi.Line, 22, 14, 6);
-                UiKit.Label("Label", row, label, 20, DebriefUi.Accent, style: FontStyle.Bold);
-                foreach (var t in lines) UiKit.Label("Line", row, t, 23, UiKit.Ink);
+                var row = DebriefUi.Card(col, DebriefUi.Line, 26, 20, 10);
+                UiKit.LabelPx("Label", row, label, Readability.Small, DebriefUi.Accent, style: FontStyle.Bold);
+                foreach (var t in lines) UiKit.LabelPx("Line", row, t, Readability.Read, UiKit.Ink);
             }
             if (_v.Sources.Count > 0)
             {
-                var h = DebriefUi.Para(col, _v.SourcesTitle, 24, UiKit.Ink, FontStyle.Bold);
-                UiKit.Height(h, 44);
+                DebriefUi.Space(col, 10);
+                DebriefUi.ParaPx(col, _v.SourcesTitle, Readability.Heading - 2, UiKit.Ink, FontStyle.Bold);
                 foreach (var s in _v.Sources)
                 {
                     var row = DebriefUi.Card(col, new Color(0, 0, 0, 0), 4, 2);
-                    UiKit.Label("Source", row, "· " + s.Text, 21, s.Url != null ? DebriefUi.Blue : DebriefUi.TextDim);
+                    UiKit.LabelPx("Source", row, "· " + s.Text, Readability.Small, s.Url != null ? DebriefUi.Blue : DebriefUi.TextDim);
                     DebriefUi.Link(row, s.Url);
                 }
             }
-            FitHeight(col, 30, 112);
+            FitHeight(col, 36, FooterH);
             Footer(("메인 메뉴", false, false, () => Go("menu")), ("체크포인트에서 다시", true, true, () => Go("retry")));
         }
 
@@ -309,38 +342,40 @@ namespace AiOn.UI
 
         protected override void Build()
         {
-            var col = DebriefUi.Scroll(Window, 48, 30, WindowW - 96, WindowH - 30 - 112, out var scroll, 8);
+            var col = DebriefUi.Scroll(Window, 48, 36, WindowW - 96, WindowH - 36 - FooterH, out var scroll, 12);
             Keys.Scroll = scroll;
             ScrollCue.Attach(scroll, UiKit.Panel);
-            DebriefUi.Para(col, _v.Eyebrow, 21, DebriefUi.Accent, FontStyle.Bold);
-            DebriefUi.Para(col, _v.Title, 38, UiKit.Ink, FontStyle.Bold);
+            DebriefUi.ParaPx(col, _v.Eyebrow, Readability.Small, DebriefUi.Accent, FontStyle.Bold);
+            DebriefUi.ParaPx(col, _v.Title, Readability.Title, UiKit.Ink, FontStyle.Bold);
             if (_v.Payoffs.Count > 0)
             {
-                UiKit.Height(DebriefUi.Para(col, _v.PayoffsTitle, 24, UiKit.Ink, FontStyle.Bold), 48);
+                DebriefUi.Space(col, 10);
+                DebriefUi.ParaPx(col, _v.PayoffsTitle, Readability.Heading - 2, UiKit.Ink, FontStyle.Bold);
                 // one heading per preparation, its moments under it (not "비상가방" repeated on every row)
                 foreach (var (head, items) in _v.PayoffGroups())
                 {
-                    var row = DebriefUi.Card(col, DebriefUi.PayoffBg, 20, 12, 4);
+                    var row = DebriefUi.Card(col, DebriefUi.PayoffBg, 26, 18, 8);
                     var edge = UiKit.Box("Edge", row, DebriefUi.Accent).rectTransform;
                     edge.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
                     edge.anchorMin = Vector2.zero; edge.anchorMax = new Vector2(0, 1); edge.pivot = new Vector2(0, 0.5f);
                     edge.offsetMin = Vector2.zero; edge.offsetMax = new Vector2(4, 0);
-                    UiKit.Label("Prep", row, head, 22, DebriefUi.Accent, style: FontStyle.Bold);
+                    UiKit.LabelPx("Prep", row, head, Readability.Body + 2, DebriefUi.Accent, style: FontStyle.Bold);
                     for (int i = 0; i < items.Count; i++)
                     {
                         var p = items[i];
                         var lead = items.Count > 1 ? $"<color={DebriefUi.Rgb(DebriefUi.Accent)}>·</color>  " : "";
-                        UiKit.Label("Moment", row, lead + p.Text, 22, UiKit.Ink);
-                        if (p.Small != null) UiKit.Label("Cause", row, $"{(items.Count > 1 ? "    " : "")}<color={DebriefUi.Rgb(DebriefUi.Accent)}>← </color>{p.Small}", 19, DebriefUi.TextDim);
+                        UiKit.LabelPx("Moment", row, lead + p.Text, Readability.Read - 1, UiKit.Ink);
+                        if (p.Small != null) UiKit.LabelPx("Cause", row, $"{(items.Count > 1 ? "    " : "")}<color={DebriefUi.Rgb(DebriefUi.Accent)}>← </color>{p.Small}", Readability.Small, DebriefUi.TextDim);
                     }
                 }
             }
-            UiKit.Height(DebriefUi.Para(col, _v.LinesTitle, 24, UiKit.Ink, FontStyle.Bold), 48);
+            DebriefUi.Space(col, 10);
+            DebriefUi.ParaPx(col, _v.LinesTitle, Readability.Heading - 2, UiKit.Ink, FontStyle.Bold);
             if (_v.Lines.Count > 0)
                 foreach (var t in _v.Lines)
-                    DebriefUi.Para(col, $"<color={DebriefUi.Rgb(DebriefUi.Accent)}><b>·</b></color>  {t}", 22, DebriefUi.TextDim);
-            else DebriefUi.Para(col, _v.Empty, 22, DebriefUi.Muted);
-            FitHeight(col, 30, 112);
+                    DebriefUi.ParaPx(col, $"<color={DebriefUi.Rgb(DebriefUi.Accent)}><b>·</b></color>  {t}", Readability.Body, DebriefUi.TextDim);
+            else DebriefUi.ParaPx(col, _v.Empty, Readability.Body, DebriefUi.Muted);
+            FitHeight(col, 36, FooterH);
             Footer(("다음으로", true, true, () => { if (Ready) Finish("next"); }));
         }
     }
@@ -372,22 +407,28 @@ namespace AiOn.UI
 
         protected override void Build()
         {
+            // the paper keeps the window's width (the footer's six buttons need it); the text runs in a centred column of
+            // about 41 Hangul at 24 px (the full 1208 px ran past 50) with page margins either side
+            float paperH = WindowH - FooterH - 8, colW = Mathf.Min(WindowW - 112, 1000);
             var paper = UiKit.Box("Paper", Window, DebriefUi.Paper).rectTransform;
-            UiKit.At(paper, 0, 0, WindowW, WindowH - 120);
-            var col = DebriefUi.Scroll(paper, 56, 28, WindowW - 112, WindowH - 120 - 40, out var scroll, 8);
+            UiKit.At(paper, 0, 0, WindowW, paperH);
+            var col = DebriefUi.Scroll(paper, (WindowW - colW) / 2, 32, colW, paperH - 32 - 16, out var scroll, 12);
             Keys.Scroll = scroll;
             ScrollCue.Attach(scroll, DebriefUi.Paper);
             scroll.verticalScrollbar.GetComponent<Image>().color = new Color(0, 0, 0, 0.06f); // dark on the paper
             scroll.verticalScrollbar.handleRect.GetComponent<Image>().color = new Color(0, 0, 0, 0.3f);
 
-            DebriefUi.Para(col, _v.Kicker, 19, DebriefUi.PaperDim, FontStyle.Bold);
-            DebriefUi.Para(col, _v.Title, 42, DebriefUi.PaperInk, FontStyle.Bold);
-            if (_v.Place != null) DebriefUi.Para(col, _v.Place, 19, DebriefUi.PaperDim, FontStyle.Bold);
-            DebriefUi.Para(col, _v.Sub, 21, DebriefUi.Hex("#3a4448"));
+            DebriefUi.ParaPx(col, _v.Kicker, Readability.Meta, DebriefUi.PaperDim, FontStyle.Bold);
+            DebriefUi.ParaPx(col, _v.Title, 42, DebriefUi.PaperInk, FontStyle.Bold);
+            if (_v.Place != null) DebriefUi.ParaPx(col, _v.Place, Readability.Small, DebriefUi.PaperDim, FontStyle.Bold);
+            DebriefUi.ParaPx(col, _v.Sub, Readability.Body, DebriefUi.Hex("#3a4448"));
+            DebriefUi.Space(col, 4);
             var rule = UiKit.Box("Rule", col, new Color(0, 0, 0, 0.3f)); UiKit.Height(rule, 3);
+            DebriefUi.Space(col, 6);
 
             foreach (var s in _v.Sections) Section(col, s);
-            DebriefUi.Para(col, _v.Fiction, 18, DebriefUi.PaperDim);
+            DebriefUi.Space(col, 8);
+            DebriefUi.ParaPx(col, _v.Fiction, Readability.Meta, DebriefUi.PaperDim);
 
             var buttons = new List<(string, bool, bool, Action)>();
             Button copy = null;
@@ -444,25 +485,26 @@ namespace AiOn.UI
         void Section(RectTransform col, DebriefSection s)
         {
             bool practice = s.Class == "doc-practice";
-            RectTransform box = practice ? DebriefUi.Card(col, Color.white, 22, 16, 6) : DebriefUi.Card(col, new Color(0, 0, 0, 0), 0, 8, 6);
+            RectTransform box = practice ? DebriefUi.Card(col, Color.white, 28, 22, 10) : DebriefUi.Card(col, new Color(0, 0, 0, 0), 0, 14, 10);
             if (practice) box.gameObject.AddComponent<Outline>().effectColor = DebriefUi.Hex("#c27a00");
-            if (s.Title != null) UiKit.Label("H3", box, s.Title, 24, DebriefUi.PaperHead, style: FontStyle.Bold);
+            if (s.Title != null) UiKit.LabelPx("H3", box, s.Title, Readability.Heading - 2, DebriefUi.PaperHead, style: FontStyle.Bold);
             foreach (var p in s.Paras)
             {
                 var color = p.Class == "practice-src" ? (p.Url != null ? DebriefUi.Hex("#1d5fa8") : DebriefUi.PaperDim) : DebriefUi.PaperInk;
-                var t = UiKit.Label("P", box, p.Text, p.Class == "practice-src" ? 19 : 22, color, style: p.Class == "practice-text" ? FontStyle.Bold : FontStyle.Normal);
+                var t = UiKit.LabelPx("P", box, p.Text, p.Class == "practice-src" ? Readability.Small : Readability.Read - 1, color, style: p.Class == "practice-text" ? FontStyle.Bold : FontStyle.Normal);
                 if (p.Url != null) { var r = DebriefUi.Card(box, new Color(0, 0, 0, 0), 0, 0); t.transform.SetParent(r, false); DebriefUi.Link(r, p.Url); }
             }
             foreach (var i in s.Items)
             {
-                var row = DebriefUi.Card(box, new Color(0, 0, 0, 0.035f), 10, 7, 2);
+                var row = DebriefUi.Card(box, new Color(0, 0, 0, 0.035f), 16, 10, 2);
                 Color ink = i.Class == "away" || i.Class == "stranger" || i.Class == "next" ? DebriefUi.PaperDim : DebriefUi.PaperInk;
                 Color bold = i.Class == "fresh" ? DebriefUi.Hex("#a4610a") : ink;
-                UiKit.Label("Li", row, DebriefUi.RowText(i, bold, i.Url != null ? DebriefUi.Hex("#1d5fa8") : DebriefUi.PaperDim, 18), 21, ink);
+                // the small line under an item at Readability.Small, already scaled for 글자 크기 (LabelPx only floors tags)
+                UiKit.LabelPx("Li", row, DebriefUi.RowText(i, bold, i.Url != null ? DebriefUi.Hex("#1d5fa8") : DebriefUi.PaperDim, AiOn.Settings.SettingsMath.Scaled(Readability.Small, TextScaler.Scale)), Readability.Body, ink);
                 DebriefUi.Link(row, i.Url);
             }
-            if (s.Items.Count == 0 && s.Paras.Count == 0 && !string.IsNullOrEmpty(s.Empty)) UiKit.Label("Muted", box, s.Empty, 21, DebriefUi.PaperDim);
-            if (s.Tail != null) UiKit.Label("Tail", box, s.Tail.Text, 21, s.TailMuted ? DebriefUi.PaperDim : DebriefUi.PaperInk);
+            if (s.Items.Count == 0 && s.Paras.Count == 0 && !string.IsNullOrEmpty(s.Empty)) UiKit.LabelPx("Muted", box, s.Empty, Readability.Body, DebriefUi.PaperDim);
+            if (s.Tail != null) UiKit.LabelPx("Tail", box, s.Tail.Text, Readability.Body, s.TailMuted ? DebriefUi.PaperDim : DebriefUi.PaperInk);
         }
 
         void Go(string id) { if (Ready && Time.unscaledTime - OpenedAt >= HoldFor) Finish(id); }

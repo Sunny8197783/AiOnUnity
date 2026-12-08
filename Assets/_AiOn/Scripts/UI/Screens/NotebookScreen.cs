@@ -41,44 +41,63 @@ namespace AiOn.UI
             return null;
         }
 
+        // Layout (1400 x 940): the filters down a sidebar on the left (each with its count, never squeezed onto two lines),
+        // the pages on the right in a column of about 38 Hangul at 25 px (the full 1320 px width ran past 50), the legend
+        // under the pages when it is open.
+        const float Top = 140, Bottom = 40, SideX = 40, SideW = 320, PageX = SideX + SideW + 28, PageW = 1400 - 40 - PageX;
+        const int EntryPx = Readability.Read, MetaPx = Readability.Small;
+
         protected override void Build()
         {
             Title(NotebookLogic.Eyebrow, NotebookLogic.Title);
             var close = MenuBits.Btn(Window, NotebookLogic.Close, false, true, () => Finish(null), 22);
-            UiKit.At((RectTransform)close.transform, 1220, 34, 140, 52);
+            UiKit.At((RectTransform)close.transform, 1400 - 40 - 140, 34, 140, Terminal.FitHeight(52));
             _ring.Add(close); // DOM order: the close button sits in the header, before the filters
 
-            // filters: 전체 + one per label, each with its count
+            // filters: 전체 + one per label, each with its count, stacked down the sidebar
             var counts = NotebookLogic.Counts(_list);
             var keys = new List<string> { "all" };
             keys.AddRange(NotebookLogic.Labels.Select(l => l.key));
-            float fw = (1320 - (keys.Count - 1) * 10f) / keys.Count;
+            float fh = Mathf.Max(56, Mathf.Ceil(Terminal.Px(Readability.Body) * Readability.LineHeightEm) + 22), fy = Top;
             for (int i = 0; i < keys.Count; i++)
             {
                 var k = keys[i];
                 var name = k == "all" ? NotebookLogic.AllFilter : NotebookLogic.LabelText(k);
-                var hex = k == "all" ? "#e8eded" : MenuBits.TagHex(k);
+                var hex = k == "all" ? Readability.InkHex : MenuBits.TagHex(k);
                 var n = k == "all" ? _list.Count : counts[k];
-                var b = UiKit.Button("Filter_" + k, Window, $"<color={hex}><b>{name}</b></color>   <color=#9aa6ad>{n}</color>", 21, UiKit.Row, UiKit.Ink);
+                var b = UiKit.ButtonPx("Filter_" + k, Window, $"<color={hex}><b>{name}</b></color>   <color={Readability.InkMutedHex}>{n}</color>", Readability.Body, UiKit.Row, UiKit.Ink);
+                var bt = b.GetComponentInChildren<Text>();
+                bt.alignment = TextAnchor.MiddleLeft;
+                UiKit.Fill(bt.rectTransform, 20, 4);
                 var nav = b.navigation; nav.mode = Navigation.Mode.None; b.navigation = nav;
-                UiKit.At((RectTransform)b.transform, 40 + i * (fw + 10), 128, fw, 52);
+                UiKit.At((RectTransform)b.transform, SideX, fy, SideW, fh);
+                fy += fh + 10;
                 b.onClick.AddListener(() => { _filter = k; Render(); _ring.Focus((RectTransform)b.transform); });
                 _filters.Add((k, b));
                 _ring.Add(b);
             }
 
             _bodyView = UiKit.Rect("Pages", Window);
-            _body = UiKit.ScrollList("List", _bodyView, 8);
+            _body = UiKit.ScrollList("List", _bodyView, 12);
 
-            // legend (original <details>)
+            // legend (original <details>): its toggle under the filters, the panel under the pages
             _legendBtn = MenuBits.Btn(Window, $"▶ {NotebookLogic.LegendSummary}", false, true, ToggleLegend, 20);
             var lt = _legendBtn.GetComponentInChildren<Text>(); lt.alignment = TextAnchor.MiddleLeft;
+            UiKit.Fill(lt.rectTransform, 18, 4);
+            float lbH = Terminal.Room(Readability.Small + 2, 2) + 16; // its question wraps to two lines in the sidebar
+            UiKit.At((RectTransform)_legendBtn.transform, SideX, Mathf.Max(fy + 14, 940 - Bottom - lbH), SideW, lbH);
+
             _legend = UiKit.Box("Legend", Window, new Color(0, 0, 0, 0.18f)).rectTransform;
+            Terminal.VStack(_legend, 24, 18, 18, 10);
+            float tagW = Mathf.Ceil(Terminal.Px(Readability.Small) * 6.4f);
             for (int i = 0; i < NotebookLogic.Labels.Length; i++)
             {
                 var (k, text) = NotebookLogic.Labels[i];
-                MenuBits.Label(_legend, "Tag", $"<color={MenuBits.TagHex(k)}><b>{text}</b></color>", 20, UiKit.Ink, 20, 12 + i * 32, 200, 30);
-                MenuBits.Label(_legend, "Why", NotebookLogic.LabelWhy[k], 20, UiKit.Dim, 220, 12 + i * 32, 1060, 30);
+                var row = UiKit.Rect("Row", _legend);
+                Terminal.HStack(row, 16);
+                var tag = UiKit.LabelPx("Tag", row, $"<color={MenuBits.TagHex(k)}><b>{text}</b></color>", Readability.Small, UiKit.Ink);
+                Terminal.Size(tag, tagW, -1, tagW, -1, 0);
+                Terminal.Size(UiKit.LabelPx("Why", row, NotebookLogic.LabelWhy[k], Readability.Small, UiKit.Dim), minW: 0, flexW: 1);
             }
             _ring.Add(_legendBtn);
             Layout();
@@ -89,17 +108,25 @@ namespace AiOn.UI
         void ToggleLegend()
         {
             _legendOpen = !_legendOpen;
-            _legendBtn.GetComponentInChildren<Text>().text = $"{(_legendOpen ? "▼" : "▶")} {NotebookLogic.LegendSummary}";
+            Readability.SetExact(_legendBtn.GetComponentInChildren<Text>(), $"{(_legendOpen ? "▼" : "▶")} {NotebookLogic.LegendSummary}");
             Layout();
         }
 
         void Layout()
         {
-            float bodyH = _legendOpen ? 600 - 186 : 600;
-            UiKit.At(_bodyView, 40, 196, 1320, bodyH);
-            UiKit.At(_legend, 40, 196 + bodyH + 10, 1320, 176);
+            float total = 940 - Bottom - Top, legendH = 0;
+            if (_legendOpen)
+            {
+                // the panel is as tall as its rows at this 글자 크기; the pages take what is left
+                UiKit.At(_legend, PageX, Top, PageW, 10);
+                _legend.gameObject.SetActive(true);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_legend);
+                legendH = Mathf.Min(total * 0.5f, Mathf.Ceil(LayoutUtility.GetPreferredHeight(_legend)));
+            }
+            float bodyH = _legendOpen ? total - legendH - 12 : total;
+            UiKit.At(_bodyView, PageX, Top, PageW, bodyH);
+            UiKit.At(_legend, PageX, Top + bodyH + 12, PageW, legendH);
             _legend.gameObject.SetActive(_legendOpen);
-            UiKit.At((RectTransform)_legendBtn.transform, 40, 820, 640, 48);
         }
 
         void Render()
@@ -109,19 +136,21 @@ namespace AiOn.UI
             var empty = NotebookLogic.EmptyText(_list, _filter);
             if (empty != null)
             {
-                UiKit.Height(UiKit.Label("Empty", _body, empty, 22, UiKit.Dim, TextAnchor.MiddleCenter), 120);
+                UiKit.Height(UiKit.LabelPx("Empty", _body, empty, Readability.Body, UiKit.Dim, TextAnchor.MiddleCenter), 140);
                 return;
             }
+            bool first = true;
             foreach (var (day, entries) in NotebookLogic.ByDay(NotebookLogic.Filter(_list, _filter)))
             {
-                MenuBits.Gap(_body, 4);
-                UiKit.Height(UiKit.Label("Day", _body, NotebookLogic.DayLabel(day), 28, UiKit.Ink, style: FontStyle.Bold), 40);
+                MenuBits.Gap(_body, first ? 4 : 14); // a day is a group: more air above it than between its entries
+                first = false;
+                UiKit.LabelPx("Day", _body, NotebookLogic.DayLabel(day), Readability.Heading, UiKit.Ink, style: FontStyle.Bold);
                 foreach (var e in entries)
                 {
-                    var card = MenuBits.Card(_body, UiKit.Row, 18, 12, 4);
-                    var place = e.PlaceText != null ? $"   <size=17><color=#9aa6ad>{e.PlaceText}</color></size>" : "";
-                    MenuBits.Para(card, $"<color=#9aa6ad>{e.Time}</color>   <color={MenuBits.TagHex(e.Kind)}><b>{NotebookLogic.LabelText(e.Kind)}</b></color>{place}", 19, UiKit.Ink);
-                    MenuBits.Para(card, e.Text, 22, UiKit.Ink);
+                    var card = MenuBits.Card(_body, UiKit.Row, 24, 16, 8);
+                    var place = e.PlaceText != null ? $"   <color={Readability.InkMutedHex}>· {e.PlaceText}</color>" : "";
+                    UiKit.LabelPx("Meta", card, $"<color={Readability.InkMutedHex}>{e.Time}</color>   <color={MenuBits.TagHex(e.Kind)}><b>{NotebookLogic.LabelText(e.Kind)}</b></color>{place}", MetaPx, UiKit.Ink);
+                    UiKit.LabelPx("Text", card, e.Text, EntryPx, UiKit.Ink);
                 }
             }
             // body.scrollTop = body.scrollHeight: newest at the bottom, in view
@@ -174,41 +203,51 @@ namespace AiOn.UI
         {
             Title(InventoryLogic.Eyebrow, InventoryLogic.Title);
             var close = MenuBits.Btn(Window, NotebookLogic.Close, false, true, () => Finish(null), 22);
-            UiKit.At((RectTransform)close.transform, 1420, 34, 140, 52);
+            UiKit.At((RectTransform)close.transform, 1420, 34, 140, Terminal.FitHeight(52));
             _ring.Add(close);
 
+            // the note along the bottom (one line, two at 글자 크기 아주 크게), the panes above it
+            const float noteW = 1100;
+            float top = Mathf.Max(134, HeaderBottom + 8); // under the measured heading block
+            float noteH = Terminal.Room(Readability.Body, Terminal.LinesFor(InventoryLogic.Note.Length, Readability.Body, noteW));
+            float noteY = 900 - 32 - noteH, paneH = noteY - 20 - top, headH = Terminal.Room(Readability.Heading) + 8;
+
             // home pane
-            var home = UiKit.Rect("HomePane", Window); UiKit.At(home, 40, 130, 740, 660);
-            MenuBits.Label(home, "Head", $"<color=#3cc6b5>■</color>  {InventoryLogic.HomeHead}", 28, UiKit.Ink, 0, 0, 740, 40, style: FontStyle.Bold);
-            var homeBody = UiKit.Rect("Body", home); UiKit.At(homeBody, 0, 50, 740, 610);
-            _homeList = UiKit.ScrollList("List", homeBody, 6);
+            var home = UiKit.Rect("HomePane", Window); UiKit.At(home, 40, top, 740, paneH);
+            UiKit.At(UiKit.LabelPx("Head", home, $"<color=#3cc6b5>■</color>  {InventoryLogic.HomeHead}", Readability.Heading, UiKit.Ink, style: FontStyle.Bold).rectTransform, 0, 0, 740, headH);
+            var homeBody = UiKit.Rect("Body", home); UiKit.At(homeBody, 0, headH + 8, 740, paneH - headH - 8);
+            _homeList = UiKit.ScrollList("List", homeBody, 8);
             Rows(_homeList, "home");
 
             // bag pane: meters, then the list
-            var bag = UiKit.Rect("BagPane", Window); UiKit.At(bag, 820, 130, 740, 660);
-            MenuBits.Label(bag, "Head", $"<color=#f2b33d>■</color>  {InventoryLogic.BagHead}", 28, UiKit.Ink, 0, 0, 740, 40, style: FontStyle.Bold);
-            float y = 50;
+            var bag = UiKit.Rect("BagPane", Window); UiKit.At(bag, 820, top, 740, paneH);
+            UiKit.At(UiKit.LabelPx("Head", bag, $"<color=#f2b33d>■</color>  {InventoryLogic.BagHead}", Readability.Heading, UiKit.Ink, style: FontStyle.Bold).rectTransform, 0, 0, 740, headH);
+            float y = headH + 8;
             var meters = InventoryLogic.Meters(_load, _limit, _cells);
+            float meterH = Terminal.Room(Readability.Small) + 16;
             if (meters != null)
-                foreach (var m in meters) { Meter(bag, y, m); y += 62; }
-            var bagBody = UiKit.Rect("Body", bag); UiKit.At(bagBody, 0, y + 6, 740, 660 - y - 6);
-            _bagList = UiKit.ScrollList("List", bagBody, 6);
+                foreach (var m in meters) { Meter(bag, y, meterH, m); y += meterH; }
+            var bagBody = UiKit.Rect("Body", bag); UiKit.At(bagBody, 0, y + 8, 740, paneH - y - 8);
+            _bagList = UiKit.ScrollList("List", bagBody, 8);
             Rows(_bagList, "bag");
 
-            MenuBits.Label(Window, "Note", InventoryLogic.Note, 20, UiKit.Dim, 40, 812, 1520, 56);
+            UiKit.At(UiKit.LabelPx("Note", Window, InventoryLogic.Note, Readability.Body, UiKit.Dim).rectTransform, 40, noteY, noteW, noteH);
             _ring.Focus(0); // the close button
         }
 
-        void Meter(RectTransform pane, float y, InventoryLogic.Meter m)
+        void Meter(RectTransform pane, float y, float h, InventoryLogic.Meter m)
         {
             var color = m.State == "over" ? UiKit.Red : m.State == "near" ? UiKit.Amber : UiKit.Teal;
-            MenuBits.Label(pane, "MeterLabel", m.Label, 20, UiKit.Dim, 0, y + 4, 80, 28);
+            float labelW = Mathf.Ceil(Terminal.Px(Readability.Small) * 3.2f) + 8, valueW = 264, textH = Terminal.Room(Readability.Small);
+            var l = UiKit.LabelPx("MeterLabel", pane, m.Label, Readability.Small, UiKit.Dim, TextAnchor.MiddleLeft);
+            UiKit.At(l.rectTransform, 0, y + (h - textH) / 2, labelW, textH);
             var track = UiKit.Box("Track", pane, new Color(1, 1, 1, 0.08f)).rectTransform;
-            UiKit.At(track, 80, y + 10, 380, 16);
+            UiKit.At(track, labelW + 8, y + h / 2 - 8, 740 - labelW - 8 - valueW - 16, 16);
             var fill = UiKit.Box("Fill", track, color).rectTransform;
             fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(Mathf.Clamp01((float)(m.Pct / 100.0)), 1); // a negative CSS width is ignored
             fill.offsetMin = fill.offsetMax = Vector2.zero;
-            MenuBits.Label(pane, "MeterValue", m.Value, 20, m.State == "ok" ? UiKit.Ink : color, 476, y + 2, 264, 30, style: FontStyle.Bold);
+            var v = UiKit.LabelPx("MeterValue", pane, m.Value, Readability.Small, m.State == "ok" ? UiKit.Ink : color, TextAnchor.MiddleRight, FontStyle.Bold);
+            UiKit.At(v.rectTransform, 740 - valueW, y + (h - textH) / 2, valueW, textH);
         }
 
         void Rows(RectTransform list, string where)
@@ -216,21 +255,32 @@ namespace AiOn.UI
             var rows = InventoryLogic.Rows(where, _home, _bag, _catalog);
             if (rows.Count == 0)
             {
-                UiKit.Height(UiKit.Label("Empty", list, InventoryLogic.EmptyText(where), 22, UiKit.Dim, TextAnchor.MiddleCenter), 80);
+                UiKit.Height(UiKit.LabelPx("Empty", list, InventoryLogic.EmptyText(where), Readability.Body, UiKit.Dim, TextAnchor.MiddleCenter), 96);
                 return;
             }
+            // each row a stack: category · name (wraps when long) · quantity, then the tags under the name
+            float catW = Mathf.Ceil(Terminal.Px(Readability.Small) * 5.2f);
             foreach (var r in rows)
             {
-                var row = UiKit.Box("Row_" + r.Id, list, UiKit.Row).rectTransform;
-                UiKit.Height(row, r.Tags.Count > 0 ? 88 : 56);
-                MenuBits.Label(row, "Cat", r.CategoryText, 18, UiKit.Dim, 16, 14, 110, 28);
-                MenuBits.Label(row, "Name", r.Name, 23, UiKit.Ink, 128, 11, 420, 32, style: FontStyle.Bold);
-                MenuBits.Label(row, "Qty", r.Qty, 23, UiKit.Ink, 548, 11, 160, 32, TextAnchor.UpperRight);
+                var row = UiKit.Box("Row_" + r.Id, list, UiKit.Row);
+                Terminal.VStack(row, 20, 14, 14, 6);
+                var top = UiKit.Rect("Top", row.rectTransform);
+                Terminal.HStack(top, 14, TextAnchor.MiddleLeft);
+                var cat = UiKit.LabelPx("Cat", top, r.CategoryText, Readability.Small, UiKit.Dim, TextAnchor.MiddleLeft);
+                Terminal.Size(cat, catW, -1, catW, -1, 0);
+                Terminal.Size(UiKit.LabelPx("Name", top, r.Name, Readability.Body + 2, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold), minW: 0, flexW: 1);
+                var qty = UiKit.LabelPx("Qty", top, r.Qty, Readability.Body + 2, UiKit.Ink, TextAnchor.MiddleRight);
+                qty.horizontalOverflow = HorizontalWrapMode.Overflow;
+                float qw = Mathf.Ceil(qty.preferredWidth) + 4;
+                Terminal.Size(qty, qw, -1, qw, -1, 0);
                 if (r.Tags.Count > 0)
                 {
                     var tags = string.Join("    ", r.Tags.Select(t =>
                         $"<color={(t.Kind == "ok" ? "#3cc6b5" : t.Kind == "warn" ? "#f2b33d" : "#e5484d")}>{(t.Kind == "ok" ? "✓ " : "")}{t.Text}</color>"));
-                    MenuBits.Label(row, "Tags", tags, 18, UiKit.Ink, 128, 50, 580, 30);
+                    var under = UiKit.Rect("Under", row.rectTransform);
+                    Terminal.HStack(under, 14);
+                    Terminal.Size(UiKit.Rect("Indent", under), catW, -1, catW, -1, 0);
+                    Terminal.Size(UiKit.LabelPx("Tags", under, tags, Readability.Small, UiKit.Ink), minW: 0, flexW: 1);
                 }
             }
         }

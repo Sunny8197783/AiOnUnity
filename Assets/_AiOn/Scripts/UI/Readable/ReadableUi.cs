@@ -1,5 +1,6 @@
 // View helpers shared by the readable story surfaces: the one-mesh line icon, labels that keep a fragment's wording
-// as passed, layout shorthands, the left accent bar, and the staggered reveal of a card's blocks.
+// as passed, layout shorthands, the left accent bar, and the staggered reveal of a card's blocks. Sizes follow the
+// readability spec (Readability: 1920 x 1080 reference, 18 px floor, 1.15 line spacing for wrapped text).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -82,7 +83,18 @@ namespace AiOn.UI.Readable
         public static Text Raw(string name, Transform parent, string text, int size, Color color, TextAnchor align = TextAnchor.UpperLeft, FontStyle style = FontStyle.Normal)
         {
             var t = UiKit.Label(name, parent, "", size, color, align, style);
-            t.text = text ?? "";
+            Readability.Set(t, text ?? ""); // the readability pass (size tags lifted, old greys brightened), no 쉬운 한국어 lookup
+            return t;
+        }
+
+        /// <summary>
+        /// As <see cref="Raw"/>, at an exact spec size (Readability.* px, UiKit.LabelPx). The text's own &lt;size&gt; tags
+        /// are authored sizes and are lifted as UiKit.Label lifts them.
+        /// </summary>
+        public static Text RawPx(string name, Transform parent, string text, int size, Color color, TextAnchor align = TextAnchor.UpperLeft, FontStyle style = FontStyle.Normal)
+        {
+            var t = UiKit.LabelPx(name, parent, "", size, color, align, style);
+            Readability.Set(t, text ?? "");
             return t;
         }
 

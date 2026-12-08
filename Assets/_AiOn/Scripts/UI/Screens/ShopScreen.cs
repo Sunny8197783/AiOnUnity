@@ -28,7 +28,7 @@ namespace AiOn.UI
         public static async Task<JToken> Open(JObject options)
         {
             var state = new ShopState(ShopOptions.Parse(options));
-            var r = await Show<ShopScreen>(s => s._s = state);
+            var r = await Show<ShopScreen>(s => s._s = state, W, H);
             return r as JToken;
         }
 
@@ -57,50 +57,71 @@ namespace AiOn.UI
         static readonly Color FootBg = new(16 / 255f, 18 / 255f, 22 / 255f, 0.84f);
         static readonly Color Plank = new(0.36f, 0.29f, 0.2f, 1f);
 
-        const float W = 1720, ShelfBottom = 616, FootTop = 636, CardW = 300, Gap = 22;
+        // Readability pass: a wider window, the shelf on the left and the basket as its own panel on the right (a list of
+        // what is held, the sums and the two answers), so the shelf keeps its full height and nothing is squeezed.
+        const float W = 1800, H = 1010, Margin = 40, BasketW = 460, Gap = 16, MaxCardW = 300;
 
         ShopState _s;
         RectTransform _shelf, _chips, _toast;
         Text _toastText, _sum, _weight, _status;
         float _toastUntil;
-        float _shelfTop;
+        float _shelfTop, _shelfW, _shelfH;
+
+        static float Ph(Text t) => Mathf.Ceil(t.preferredHeight) + 2; // the text's wrapped height at its box width
 
         // ---------- layout ----------
 
         protected override void Build()
         {
             Title("", _s.Header);
-            float y = 116;
+            float y = Mathf.Max(128, HeaderBottom + 8); // under the measured heading block
             foreach (var line in _s.Options.Info)
             {
-                UiKit.At(UiKit.Label("Info", Window, line, 22, new Color(0.77f, 0.8f, 0.81f)).rectTransform, 40, y, 1640, 30);
-                y += 32;
+                var info = UiKit.LabelPx("Info", Window, line, Readability.Body, new Color(0.8f, 0.84f, 0.86f));
+                UiKit.At(info.rectTransform, Margin, y, W - 2 * Margin, 30);
+                float ih = Ph(info);
+                info.rectTransform.sizeDelta = new Vector2(W - 2 * Margin, ih);
+                y += ih + 6;
             }
-            _shelfTop = y + 14;
-            var board = UiKit.Box("Shelf", Window, new Color(0, 0, 0, 0.22f)).rectTransform;
-            UiKit.At(board, 40, _shelfTop, W - 80, ShelfBottom - _shelfTop);
-            _shelf = UiKit.Rect("Cards", Window);
-            UiKit.At(_shelf, 40, _shelfTop, W - 80, ShelfBottom - _shelfTop);
+            _shelfTop = y + 12;
 
+            // keys under the shelf, the shelf above them
+            _shelfW = W - 2 * Margin - BasketW - 24;
+            var keys = UiKit.LabelPx("Keys", Window, ShopState.Words.Keys, Readability.Meta, UiKit.Dim);
+            UiKit.At(keys.rectTransform, Margin, 0, _shelfW, 30);
+            float keysH = Ph(keys);
+            UiKit.At(keys.rectTransform, Margin, H - Margin - keysH, _shelfW, keysH);
+            _shelfH = H - Margin - keysH - 14 - _shelfTop;
+            var board = UiKit.Box("Shelf", Window, new Color(0, 0, 0, 0.22f)).rectTransform;
+            UiKit.At(board, Margin, _shelfTop, _shelfW, _shelfH);
+            _shelf = UiKit.Rect("Cards", Window);
+            UiKit.At(_shelf, Margin, _shelfTop, _shelfW, _shelfH);
+
+            // the basket (right): heading, what is held (a scrolling list of put-back buttons), sums, status, answers
             var foot = UiKit.Box("Foot", Window, FootBg).rectTransform;
-            UiKit.At(foot, 40, FootTop, W - 80, 940 - FootTop - 24);
-            _chips = UiKit.Rect("Held", foot);
-            UiKit.At(_chips, 24, 16, W - 128, 96);
-            _sum = UiKit.Label("Sum", foot, "", 24, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(_sum.rectTransform, 24, 122, 760, 34);
-            _weight = UiKit.Label("Weight", foot, "", 24, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(_weight.rectTransform, 800, 122, 500, 34);
-            _status = UiKit.Label("Status", foot, "", 20, UiKit.Teal);
-            UiKit.At(_status.rectTransform, 24, 170, 1000, 30);
-            UiKit.At(UiKit.Label("Keys", foot, ShopState.Words.Keys, 18, UiKit.Dim).rectTransform, 24, 246, 1040, 26);
-            var quit = Action(foot, ShopState.Words.Quit, false, () => Finish(null), W - 80 - 24 - 320 - 16 - 200, 180, 200, 60);
-            var take = Action(foot, ShopState.Words.Checkout, true, () => Finish(_s.Result()), W - 80 - 24 - 320, 180, 320, 60);
+            UiKit.At(foot, W - Margin - BasketW, _shelfTop, BasketW, H - Margin - _shelfTop);
+            var fv = UiKit.Padded(foot.gameObject.AddComponent<VerticalLayoutGroup>(), 24);
+            fv.spacing = 12;
+            fv.childControlWidth = true; fv.childForceExpandWidth = true; fv.childControlHeight = true; fv.childForceExpandHeight = false;
+            UiKit.LabelPx("Heading", foot, ShopState.Words.HeldLabel, 26, UiKit.Ink, style: FontStyle.Bold);
+            var listBox = UiKit.Rect("HeldBox", foot);
+            var lle = listBox.gameObject.AddComponent<LayoutElement>();
+            lle.flexibleHeight = 1; lle.minHeight = 90;
+            _chips = UiKit.ScrollList("Held", listBox, 8);
+            _chips.parent.GetComponent<Image>().color = new Color(1, 1, 1, 0.03f);
+            _sum = UiKit.LabelPx("Sum", foot, "", Readability.Button, UiKit.Ink, style: FontStyle.Bold);
+            _weight = UiKit.LabelPx("Weight", foot, "", Readability.Body, UiKit.Ink, style: FontStyle.Bold);
+            _status = UiKit.LabelPx("Status", foot, "", Readability.Body, UiKit.Teal);
+            var take = Action(foot, ShopState.Words.Checkout, true, () => Finish(_s.Result()), 0, 0, BasketW - 48, 64);
+            UiKit.Height(take, 64);
+            var quit = Action(foot, ShopState.Words.Quit, false, () => Finish(null), 0, 0, BasketW - 48, 56);
+            UiKit.Height(quit, 56);
             NoNav(quit); NoNav(take);
             PressFeel.On(quit); PressFeel.On(take);
 
             _toast = UiKit.Box("Toast", Window, ToastBg).rectTransform;
-            _toastText = UiKit.Label("Text", _toast, "", 24, Color.white, TextAnchor.MiddleCenter);
-            UiKit.Fill(_toastText.rectTransform, 16, 4);
+            _toastText = UiKit.LabelPx("Text", _toast, "", Readability.Button, Color.white, TextAnchor.MiddleCenter);
+            UiKit.Fill(_toastText.rectTransform, 24, 10);
             _toast.gameObject.SetActive(false);
 
             Render();
@@ -114,53 +135,79 @@ namespace AiOn.UI
         {
             Clear(_shelf);
             int n = _s.Items.Count;
-            var (rows, _) = ShopState.Shelf(n);
-            float h = ShelfBottom - _shelfTop, rowH = (h - 16) / rows;
+            var (rows, perRow) = ShopState.Shelf(n);
+            float cardW = Mathf.Min(MaxCardW, Mathf.Floor((_shelfW - 24 - (perRow - 1) * Gap) / Mathf.Max(1, perRow)));
+            float rowH = (_shelfH - 16) / rows;
             for (int r = 0; r < rows; r++) // the planks the cards stand on
-                UiKit.At(UiKit.Box("Plank", _shelf, Plank).rectTransform, 12, 8 + (r + 1) * rowH - 10, W - 104, 8);
+                UiKit.At(UiKit.Box("Plank", _shelf, Plank).rectTransform, 12, 8 + (r + 1) * rowH - 10, _shelfW - 24, 8);
             for (int i = 0; i < n; i++)
             {
                 var (row, col, cols) = ShopState.Slot(i, n);
-                float x = (W - 80) / 2 + (col - (cols - 1) / 2f) * (CardW + Gap) - CardW / 2;
-                Card(i, x, 8 + row * rowH + 6, rowH - 22);
+                float x = _shelfW / 2 + (col - (cols - 1) / 2f) * (cardW + Gap) - cardW / 2;
+                Card(i, x, 8 + row * rowH + 6, cardW, rowH - 22);
             }
 
             Clear(_chips);
             var held = _s.Held();
+            float chipH = Readability.BoxHeight(AiOn.Settings.SettingsMath.Scaled(22, TextScaler.Scale), 1) + 18;
             if (held.Count == 0)
-                UiKit.At(UiKit.Label("Empty", _chips, ShopState.Words.Empty, 20, UiKit.Dim).rectTransform, 0, 6, 600, 30);
-            float cx = 0, cy = 0;
+            {
+                var empty = UiKit.LabelPx("Empty", _chips, ShopState.Words.Empty, Readability.Body, UiKit.Dim);
+                empty.alignment = TextAnchor.MiddleLeft;
+                UiKit.Height(empty, chipH);
+            }
             foreach (var (index, text) in held)
             {
-                var b = UiKit.Button("Chip", _chips, text, 20, new Color(1, 1, 1, 0.08f), UiKit.Ink);
+                var b = UiKit.ButtonPx("Chip", _chips, text, 22, new Color(1, 1, 1, 0.08f), UiKit.Ink);
                 var t = b.GetComponentInChildren<Text>();
-                float w = Mathf.Ceil(t.preferredWidth) + 40;
-                if (cx > 0 && cx + w > W - 128) { cx = 0; cy += 48; }
-                UiKit.At((RectTransform)b.transform, cx, cy, w, 40);
-                cx += w + 8;
+                t.alignment = TextAnchor.MiddleLeft;
+                UiKit.Fill(t.rectTransform, 16, 4);
+                UiKit.Height(b, chipH);
                 NoNav(b);
                 int k = index;
                 b.onClick.AddListener(() => PutBack(k));
             }
 
-            _sum.text = _s.SumText;
-            _weight.text = _s.WeightText;
+            Readability.SetExact(_sum, _s.SumText);
+            Readability.SetExact(_weight, _s.WeightText);
         }
 
-        void Card(int i, float x, float y, float h)
+        void Card(int i, float x, float y, float cw, float h)
         {
             var it = _s.Items[i];
             bool sel = i == _s.Sel;
             var bg = UiKit.Box("Card_" + it.Id, _shelf, sel ? UiKit.RowSelected : UiKit.Row, raycast: true);
             var rt = bg.rectTransform;
-            UiKit.At(rt, x, y, CardW, h);
+            UiKit.At(rt, x, y, cw, h);
             if (_s.Faded(i)) rt.gameObject.AddComponent<CanvasGroup>().alpha = 0.45f; // the shelf emptied by hand
+
+            // the words at the card's foot (name, price, note), growing upward with 글자 크기
+            var info = UiKit.Rect("Info", rt);
+            info.anchorMin = new Vector2(0, 0); info.anchorMax = new Vector2(1, 0); info.pivot = new Vector2(0.5f, 0);
+            info.offsetMin = new Vector2(16, 14); info.offsetMax = new Vector2(-16, 14);
+            var iv = info.gameObject.AddComponent<VerticalLayoutGroup>();
+            iv.spacing = 4; iv.childAlignment = TextAnchor.LowerLeft;
+            iv.childControlWidth = true; iv.childForceExpandWidth = true; iv.childControlHeight = true; iv.childForceExpandHeight = false;
+            info.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            UiKit.LabelPx("Name", info, it.Name, Readability.Button, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.LabelPx("Sub", info, ShopState.Sub(it), Readability.Body, it.Out ? Hex("#ff6b6b") : TagAmber, style: FontStyle.Bold);
+            Text note = string.IsNullOrEmpty(it.Note) ? null : UiKit.LabelPx("Note", info, it.Note, Readability.Small, UiKit.Dim);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(info);
+            const float top = 12, stack = 15; // the photo's top and the room its back copies take
+            float ps = Mathf.Min(104, h - info.rect.height - 14 - top - stack - 8);
+            if (note && ps < 48) // a short card keeps the product's photograph over its note
+            {
+                note.gameObject.SetActive(false);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(info);
+                ps = Mathf.Min(104, h - info.rect.height - 14 - top - stack - 8);
+            }
+
             if (sel) // amber frame like the original's glow on the chosen product
             {
-                UiKit.At(UiKit.Box("Top", rt, TagAmber).rectTransform, 0, 0, CardW, 3);
-                UiKit.At(UiKit.Box("Bottom", rt, TagAmber).rectTransform, 0, h - 3, CardW, 3);
+                UiKit.At(UiKit.Box("Top", rt, TagAmber).rectTransform, 0, 0, cw, 3);
+                UiKit.At(UiKit.Box("Bottom", rt, TagAmber).rectTransform, 0, h - 3, cw, 3);
                 UiKit.At(UiKit.Box("Left", rt, TagAmber).rectTransform, 0, 0, 3, h);
-                UiKit.At(UiKit.Box("Right", rt, TagAmber).rectTransform, CardW - 3, 0, 3, h);
+                UiKit.At(UiKit.Box("Right", rt, TagAmber).rectTransform, cw - 3, 0, 3, h);
             }
 
             // The copies still standing, one behind the other in the 3D room: the product's photograph stacked (the back
@@ -168,35 +215,27 @@ namespace AiOn.UI
             var look = LookColor(it.Id);
             int shown = _s.Shown(i);
             var photo = MinigameArt.Item(it.Id);
-            if (photo)
+            if (photo && ps >= 28)
             {
-                float ps = Mathf.Min(h - 30, 104);
                 int copies = Mathf.Max(1, Mathf.Min(4, shown));
                 for (int k = copies - 1; k >= 0; k--)
                 {
                     float shade = shown == 0 ? 0.18f : 1f - k * 0.16f;
                     var img = UiKit.Box("Copy", rt, new Color(shade, shade, shade, shown == 0 ? 0.35f : 1f));
                     img.sprite = photo; img.preserveAspect = true;
-                    UiKit.At(img.rectTransform, CardW - ps - 14 - k * 10, h - ps - 10 - k * 5, ps, ps);
+                    UiKit.At(img.rectTransform, cw - ps - 14 - k * 10, top + (3 - k) * 5, ps, ps);
                 }
             }
             else
                 for (int k = 0; k < 4; k++)
                 {
                     var c = k < shown ? look : new Color(1, 1, 1, 0.06f);
-                    UiKit.At(UiKit.Box("Copy", rt, c).rectTransform, CardW - 20 - (4 - k) * 20, 14, 14, 36);
+                    UiKit.At(UiKit.Box("Copy", rt, c).rectTransform, cw - 20 - (4 - k) * 20, 14, 14, 36);
                 }
+            info.SetAsLastSibling(); // the words over the photo's edge, never under it
             int dst = _s.Dst(it.Id);
             if (dst > 0)
-                UiKit.At(UiKit.Label("Held", rt, $"×{dst}", 24, UiKit.Teal, TextAnchor.UpperRight, FontStyle.Bold).rectTransform, CardW - 110, 56, 94, 32);
-
-            var name = UiKit.Label("Name", rt, it.Name, 24, UiKit.Ink, style: FontStyle.Bold);
-            name.resizeTextForBestFit = true; name.resizeTextMinSize = 16; name.resizeTextMaxSize = 24;
-            name.verticalOverflow = VerticalWrapMode.Truncate;
-            UiKit.At(name.rectTransform, 16, 12, CardW - 120, 34);
-            UiKit.At(UiKit.Label("Sub", rt, ShopState.Sub(it), 22, it.Out ? UiKit.Red : TagAmber, style: FontStyle.Bold).rectTransform, 16, 50, CardW - 120, 30);
-            if (!string.IsNullOrEmpty(it.Note) && h >= 104)
-                UiKit.At(UiKit.Label("Note", rt, it.Note, 18, UiKit.Dim).rectTransform, 16, 82, CardW - 32, 24);
+                UiKit.At(UiKit.LabelPx("Held", rt, $"×{dst}", 26, UiKit.Teal, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform, 16, 12, 90, 40);
 
             var click = rt.gameObject.AddComponent<ShopCardInput>();
             int idx = i;
@@ -241,16 +280,17 @@ namespace AiOn.UI
             }, () => { if (card) card.anchoredPosition = basePos; }, "bump");
         }
 
-        void Say(string text) { if (_status) _status.text = text ?? ""; } // the original's live-region announcement, shown
+        void Say(string text) { if (_status) Readability.SetExact(_status, text ?? ""); } // the original's live-region announcement, shown
 
         void Toast(string text)
         {
-            _toastText.text = text;
-            float w = Mathf.Ceil(_toastText.preferredWidth) + 48;
+            Readability.SetExact(_toastText, text);
+            float w = Mathf.Min(1000, Mathf.Ceil(_toastText.preferredWidth) + 52);
             _toast.anchorMin = _toast.anchorMax = new Vector2(0.5f, 1);
             _toast.pivot = new Vector2(0.5f, 0.5f);
-            _toast.anchoredPosition = new Vector2(0, -940 * 0.42f);
-            _toast.sizeDelta = new Vector2(w, 52);
+            _toast.anchoredPosition = new Vector2(-(BasketW + 24) / 2f, -H * 0.42f); // over the shelf, not the basket
+            _toast.sizeDelta = new Vector2(w, 60);
+            _toast.sizeDelta = new Vector2(w, Mathf.Max(60, Ph(_toastText) + 20));
             _toast.SetAsLastSibling();
             _toast.gameObject.SetActive(true);
             _toastUntil = Time.unscaledTime + 1.6f;

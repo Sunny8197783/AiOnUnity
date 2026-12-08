@@ -52,7 +52,9 @@ namespace AiOn.UI
             _needle = _o["needle"] != null && (_o["needle"].Type == JTokenType.Float || _o["needle"].Type == JTokenType.Integer) ? (double)_o["needle"] : ExtinguisherCheck.CorridorNeedle;
             _lowVision = _o["profile"]?.ToString() == "lowvision";
             _reduce = _o["reduceMotion"]?.Type == JTokenType.Boolean && (bool)_o["reduceMotion"];
-            Title("소화기 점검 · 3층 복도 옥내소화전 옆", "압력계를 봅니다");
+            // the heading block (Readability): a muted eyebrow and the title, with room under it for 글자 크기 150%
+            UiKit.At(UiKit.LabelPx("Kicker", Window, "소화기 점검 · 3층 복도 옥내소화전 옆", Readability.Small, UiKit.Dim).rectTransform, 40, 22, 1200, 36);
+            UiKit.At(UiKit.LabelPx("Title", Window, "압력계를 봅니다", Readability.Title, UiKit.Ink, style: FontStyle.Bold).rectTransform, 40, 56, 1300, 72);
 
             var dial = UiKit.Box("Dial", Window, new Color(0.1f, 0.11f, 0.12f)).rectTransform;
             UiKit.At(dial, 40, 140, 600, 560);
@@ -72,16 +74,16 @@ namespace AiOn.UI
                 _tapSrc = gameObject.AddComponent<AudioSource>();
                 _tapSrc.playOnAwake = false; _tapSrc.spatialBlend = 0; _tapSrc.ignoreListenerPause = true;
                 _tapSrc.volume = 0.6f * AiOn.Settings.AudioBus.Ui;
-                var top = UiKit.Box("CaptionPlate", dial, new Color(0.02f, 0.03f, 0.04f, 0.7f)).rectTransform;
-                UiKit.At(top, 0, 0, 600, 58);
-                var bottom = UiKit.Box("LegendPlate", dial, new Color(0.02f, 0.03f, 0.04f, 0.7f)).rectTransform;
-                UiKit.At(bottom, 0, 494, 600, 66);
-                UiKit.At(UiKit.Label("Caption", dial, "압력계 (소화기 손잡이 옆)", 20, UiKit.Ink, TextAnchor.UpperCenter).rectTransform, 0, 16, 600, 30);
-                UiKit.At(UiKit.Label("Legend", dial, "<color=#F2B33D>■</color> 낮음   <color=#4CC38A>■</color> 정상   <color=#E64849>■</color> 높음", 20, UiKit.Ink, TextAnchor.UpperCenter).rectTransform, 0, 513, 600, 30);
-                _tapHint = UiKit.Label("TapHint", Window, "압력계를 클릭(T)하면 더 가까이 봅니다", 17, UiKit.Dim, TextAnchor.UpperCenter);
-                UiKit.At(_tapHint.rectTransform, 40, 708, 600, 26);
-                _right = UiKit.Rect("Right", Window);
-                UiKit.At(_right, 680, 140, 680, 640);
+                // plates of 0.9 under the words over the picture (Readability.PlateAlpha), each tall enough for 글자 크기 150%
+                var top = UiKit.Box("CaptionPlate", dial, new Color(0.02f, 0.03f, 0.04f, Readability.PlateAlpha)).rectTransform;
+                UiKit.At(top, 0, 0, 600, 64);
+                var bottom = UiKit.Box("LegendPlate", dial, new Color(0.02f, 0.03f, 0.04f, Readability.PlateAlpha)).rectTransform;
+                UiKit.At(bottom, 0, 496, 600, 64);
+                UiKit.Fill(UiKit.LabelPx("Caption", top, "압력계 (소화기 손잡이 옆)", Readability.Small, UiKit.Ink, TextAnchor.MiddleCenter).rectTransform, 16, 2);
+                UiKit.Fill(UiKit.LabelPx("Legend", bottom, Legend, Readability.Small, UiKit.Ink, TextAnchor.MiddleCenter).rectTransform, 16, 2);
+                _tapHint = UiKit.LabelPx("TapHint", Window, "압력계를 클릭(T)하면 더 가까이 봅니다", Readability.Meta, UiKit.Dim, TextAnchor.UpperCenter);
+                UiKit.At(_tapHint.rectTransform, 40, 712, 600, 72);
+                BuildRight();
                 Read();
                 return;
             }
@@ -97,11 +99,10 @@ namespace AiOn.UI
             var hub = UiKit.Box("Hub", face.rectTransform, new Color(0.15f, 0.15f, 0.16f));
             hub.sprite = HudDraw.DiscSprite;
             var hr = hub.rectTransform; hr.anchorMin = hr.anchorMax = hr.pivot = new Vector2(0.5f, 0.5f); hr.sizeDelta = new Vector2(34, 34);
-            UiKit.At(UiKit.Label("Caption", dial, "압력계 (소화기 손잡이 옆)", 20, UiKit.Dim, TextAnchor.UpperCenter).rectTransform, 0, 18, 600, 30);
-            UiKit.At(UiKit.Label("Legend", dial, "<color=#F2B33D>■</color> 낮음   <color=#4CC38A>■</color> 정상   <color=#E64849>■</color> 높음", 20, UiKit.Ink, TextAnchor.UpperCenter).rectTransform, 0, 505, 600, 30);
+            UiKit.At(UiKit.LabelPx("Caption", dial, "압력계 (소화기 손잡이 옆)", Readability.Small, UiKit.Dim, TextAnchor.MiddleCenter).rectTransform, 0, 6, 600, 50);
+            UiKit.At(UiKit.LabelPx("Legend", dial, Legend, Readability.Small, UiKit.Ink, TextAnchor.MiddleCenter).rectTransform, 0, 498, 600, 56);
 
-            _right = UiKit.Rect("Right", Window);
-            UiKit.At(_right, 680, 140, 680, 640);
+            BuildRight();
             Read();
         }
 
@@ -138,26 +139,49 @@ namespace AiOn.UI
             return _dial = Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100);
         }
 
-        Text Para(string rich, int size, Color color, float y, float h, FontStyle style = FontStyle.Normal)
+        const string Legend = "<color=#F2B33D>■</color> 낮음   <color=#4CC38A>■</color> 정상   <color=#E64849>■</color> 높음";
+
+        /// <summary>
+        /// The right column (Readability): a scrolling stack whose blocks take their wrapped height, so a long fact, 쉬운
+        /// 한국어 or 글자 크기 150% push the next block down (and scroll) instead of running over it. 780 wide: about 31
+        /// Hangul a line at 25 px.
+        /// </summary>
+        void BuildRight()
         {
-            var t = UiKit.Label("P", _right, rich, size, color, TextAnchor.UpperLeft, style);
-            UiKit.At(t.rectTransform, 0, y, 680, h);
-            return t;
+            var box = UiKit.Rect("Right", Window);
+            UiKit.At(box, 680, 140, 780, 680);
+            _right = UiKit.ScrollList("Flow", box, Readability.Gap);
+            _right.parent.GetComponent<Image>().color = Color.clear; // no tint: the window's own panel
+            _right.offsetMin = Vector2.zero; _right.offsetMax = new Vector2(-8, 0);
         }
 
-        /// <summary>The y under a paragraph placed at y with nominal height h: its wrapped height if taller, plus gap.</summary>
-        static float Below(Text t, float y, float h, float gap)
+        Text Para(string rich, int size, Color color, FontStyle style = FontStyle.Normal)
+            => UiKit.LabelPx("P", _right, rich, size, color, TextAnchor.UpperLeft, style);
+
+        /// <summary>Extra air between groups (the stack's own gap is Readability.Gap).</summary>
+        void Gap(float h) => UiKit.Height(UiKit.Rect("Gap", _right), h);
+
+        /// <summary>A fact on its own soft plate: the words, then the source under them, muted.</summary>
+        void FactBlock(string text, string source, int size)
         {
-            float need = t ? t.preferredHeight : 0;
-            if (t && need > h) t.rectTransform.sizeDelta = new Vector2(t.rectTransform.sizeDelta.x, need);
-            return y + Mathf.Max(h, need) + gap;
+            var plate = UiKit.Box("Fact", _right, new Color(UiKit.Teal.r, UiKit.Teal.g, UiKit.Teal.b, 0.1f));
+            plate.sprite = HudDraw.RoundedSprite; plate.type = Image.Type.Sliced;
+            var v = plate.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset(20, 20, 14, 16); v.spacing = 6;
+            v.childControlWidth = v.childControlHeight = true; v.childForceExpandWidth = true; v.childForceExpandHeight = false;
+            UiKit.LabelPx("Text", plate.transform, text, size, UiKit.Ink);
+            if (!string.IsNullOrEmpty(source)) UiKit.LabelPx("Source", plate.transform, "— " + source, Readability.Meta, UiKit.Dim);
         }
 
-        Button Choice(string label, float y, System.Action onClick)
+        Button Choice(string label, System.Action onClick)
         {
-            var b = UiKit.Button("Choice", _right, $"{_choices.Count + 1}. {label}", 24, ScreenDecor.Over(UiKit.Panel, Color.white, 0.08f), UiKit.Ink);
+            var b = UiKit.ButtonPx("Choice", _right, $"{_choices.Count + 1}. {label}", Readability.Button, ScreenDecor.Over(UiKit.Panel, Color.white, 0.08f), UiKit.Ink);
             b.GetComponentInChildren<Text>().alignment = TextAnchor.MiddleLeft;
-            UiKit.At((RectTransform)b.transform, 0, y, 680, 64);
+            // the button takes its label's wrapped height (64 at least): a long choice at 150% grows instead of spilling
+            var v = b.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset(24, 24, 14, 14); v.childAlignment = TextAnchor.MiddleLeft;
+            v.childControlWidth = v.childControlHeight = true; v.childForceExpandWidth = true; v.childForceExpandHeight = false;
+            b.gameObject.AddComponent<LayoutElement>().minHeight = 64;
             b.onClick.AddListener(() => onClick());
             _choices.Add(b);
             return b;
@@ -173,14 +197,13 @@ namespace AiOn.UI
         void Read()
         {
             Clear(_right); _choices.Clear();
-            Para("압력계 바늘이 어디에 있나요?", 28, UiKit.Ink, 0, 40, FontStyle.Bold);
-            Para("오래된 소화기는 겉보기에 멀쩡해도 압력이 빠져 있을 수 있습니다.", 21, UiKit.Dim, 46, 60);
-            float y = 120;
+            Para("압력계 바늘이 어디에 있나요?", Readability.Heading, UiKit.Ink, FontStyle.Bold);
+            Para("오래된 소화기는 겉보기에 멀쩡해도 압력이 빠져 있을 수 있습니다.", Readability.Body, UiKit.Dim);
+            Gap(Readability.Gap);
             foreach (var (id, label) in ExtinguisherCheck.Readings)
             {
                 var pick = id;
-                Choice(label, y, () => Answer(pick));
-                y += 76;
+                Choice(label, () => Answer(pick));
             }
             Say("압력계 바늘이 어디에 있나요? 1, 녹색 구간 안. 2, 녹색보다 왼쪽. 3, 녹색보다 오른쪽. " + (_lowVision ? "바늘은 녹색보다 조금 왼쪽에 있습니다." : ""));
         }
@@ -191,24 +214,22 @@ namespace AiOn.UI
             Clear(_right); _choices.Clear();
             bool ok = id == ExtinguisherCheck.Zone(_needle);
             var fb = ExtinguisherCheck.ReadingFeedback(id, _needle);
-            // each block moves the next one down by its real height: at a large 글자 크기 (or a longer fact) a paragraph
-            // runs past its nominal box (labels overflow downward) and drew over the next one and the heading
-            float y = Below(Para((ok ? "<color=#4CC38A>✓</color> " : "<color=#F2B33D>△</color> ") + fb, 24, UiKit.Ink, 0, 64, FontStyle.Bold), 0, 64, 8);
+            // a stack: each block takes its wrapped height, so a long fact or 글자 크기 150% pushes the rest down (and scrolls)
+            Para((ok ? "<color=#4CC38A>✓</color> " : "<color=#F2B33D>△</color> ") + fb, Readability.Read + 1, UiKit.Ink, FontStyle.Bold);
             foreach (var f in new[] { "ext_gauge", "ext_gauge_bad" })
             {
                 var text = Fact(f);
                 if (string.IsNullOrEmpty(text)) continue;
-                y = Below(Para($"{text}\n<size=17><color=#9aa6ad>— {Source(f)}</color></size>", 20, UiKit.Ink, y, 96), y, 96, 8);
+                FactBlock(text, Source(f), Readability.Body + 2);
             }
-            y = Below(Para("어떻게 할까?", 26, UiKit.Ink, y + 4, 36, FontStyle.Bold), y + 4, 36, 2);
+            Gap(Readability.Gap);
+            Para("어떻게 할까?", Readability.Heading, UiKit.Ink, FontStyle.Bold);
             var manage = Fact("ext_manage");
-            if (!string.IsNullOrEmpty(manage)) y = Below(Para($"<size=18><color=#9aa6ad>{manage}\n— {Source("ext_manage")}</color></size>", 18, UiKit.Dim, y, 76), y, 76, 10);
-            else y += 86;
+            if (!string.IsNullOrEmpty(manage)) FactBlock(manage, Source("ext_manage"), Readability.Body);
             foreach (var (aid, label) in ExtinguisherCheck.Actions)
             {
                 var pick = aid;
-                Choice(label, y, () => Finish(new JObject { ["answer"] = _answer, ["action"] = pick, ["needle"] = _needle }));
-                y += 76;
+                Choice(label, () => Finish(new JObject { ["answer"] = _answer, ["action"] = pick, ["needle"] = _needle }));
             }
             Say(fb + " 어떻게 할까? 1, 관리사무소에 알려 교체를 부탁한다. 2, 일단 그대로 둔다.");
         }

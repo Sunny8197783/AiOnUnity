@@ -121,23 +121,39 @@ namespace AiOn.UI.HandsOn
             ToCompanion(true);
             gameObject.AddComponent<Janitor>().Gone = Cleanup;
 
-            UiKit.At(UiKit.Label("Kicker", Window, G.Kicker, 20, UiKit.Teal, style: FontStyle.Bold).rectTransform, 40, 28, 900, 28);
-            UiKit.At(UiKit.Label("Title", Window, G.Heading, 40, UiKit.Ink, style: FontStyle.Bold).rectTransform, 40, 56, 900, 54);
-            UiKit.At(UiKit.Label("Intro", Window, G.Intro, 21, UiKit.Dim).rectTransform, 40, 114, 1200, 32);
-            _count = UiKit.Label("Count", Window, "", 20, UiKit.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
-            UiKit.At(_count.rectTransform, G.Width - 440, 114, 400, 32);
+            // the header: kicker, title, then the intro with the count on its right; stacked by measured heights, and
+            // the grid starts under it (lower, and a little shorter, only at 글자 크기 아주 크게)
+            float y = 32;
+            var kick = UiKit.LabelPx("Kicker", Window, G.Kicker, Readability.Small, UiKit.Teal, style: FontStyle.Bold);
+            UiKit.At(kick.rectTransform, G.Margin, y, 1000, 30);
+            y += FitHeight(kick) + 4;
+            var title = UiKit.LabelPx("Title", Window, G.Heading, Readability.Title, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.At(title.rectTransform, G.Margin, y, 1000, 50);
+            y += FitHeight(title) + 8;
+            const float countW = 380;
+            var intro = UiKit.LabelPx("Intro", Window, G.Intro, Readability.Body, UiKit.Dim);
+            UiKit.At(intro.rectTransform, G.Margin, y, G.Width - 2 * G.Margin - countW - 24, 30);
+            float introH = FitHeight(intro);
+            _count = UiKit.LabelPx("Count", Window, "", Readability.Body, UiKit.Ink, TextAnchor.UpperRight, FontStyle.Bold);
+            UiKit.At(_count.rectTransform, G.Width - G.Margin - countW, y, countW, introH);
+            y += introH;
+            float gridY = Mathf.Max(G.GridY, Mathf.Ceil(y + 24));
+            float gridH = G.GridH - (gridY - G.GridY);
 
             var grid = UiKit.Rect("Grid", Window);
-            UiKit.At(grid, G.GridX, G.GridY, G.GridW, G.GridH);
+            UiKit.At(grid, G.GridX, gridY, G.GridW, gridH);
             var entries = HandsOnCatalog.All;
-            var cells = G.Layout(entries.Count);
+            var cells = G.Layout(entries.Count, G.GridW, gridH);
             for (int i = 0; i < entries.Count; i++) _tiles.Add(MakeTile(grid, entries[i], cells[i], i));
             if (entries.Count == 0)
-                UiKit.Fill(UiKit.Label("Empty", grid, G.Empty, 24, UiKit.Dim, TextAnchor.MiddleCenter).rectTransform);
+                UiKit.Fill(UiKit.LabelPx("Empty", grid, G.Empty, Readability.Read, UiKit.Dim, TextAnchor.MiddleCenter).rectTransform);
 
-            var keys = UiKit.Label("Keys", Window, G.Keys, 17, UiKit.Dim, TextAnchor.MiddleLeft);
-            UiKit.At(keys.rectTransform, 40, G.Height - 92, 1100, 40);
-            var close = Action(Window, G.CloseLabel, false, () => { if (!_child) Finish("close"); }, G.Width - 280, G.Height - 100, 240, 60);
+            // the footer: the key legend (meta, one line) and the close button, centred on one line under the grid
+            const float closeW = 260, closeH = 64;
+            float footY = G.Height - 32 - closeH;
+            var keys = UiKit.LabelPx("Keys", Window, G.Keys, Readability.Small, UiKit.Dim, TextAnchor.MiddleLeft);
+            UiKit.At(keys.rectTransform, G.Margin, footY - 6, G.Width - 2 * G.Margin - closeW - 32, closeH + 12);
+            var close = Action(Window, G.CloseLabel, false, () => { if (!_child) Finish("close"); }, G.Width - G.Margin - closeW, footY, closeW, closeH);
             close.navigation = new Navigation { mode = Navigation.Mode.None };
 
             RefreshMarks();
@@ -152,7 +168,6 @@ namespace AiOn.UI.HandsOn
         {
             var t = new Tile { Entry = e };
             bool big = G.Big(c.H);
-            float picH = Mathf.Round(c.H * G.PictureShare(c.H));
             t.Plate = UiKit.Box("Tile_" + e.Id, grid, Terminal.Plate, raycast: true);
             HudTheme.Round(t.Plate);
             t.Root = t.Plate.rectTransform;
@@ -160,6 +175,27 @@ namespace AiOn.UI.HandsOn
             // pivot in the middle, so the cursor's small pop grows from the centre (children still anchor to the corner)
             t.Root.pivot = new Vector2(0.5f, 0.5f);
             t.Root.anchoredPosition = new Vector2(c.X + c.W / 2f, -(c.Y + c.H / 2f));
+
+            // the words first measured (name, one line, foot at the tile's width and the current 글자 크기): the picture
+            // gets what they leave, down to G.MinPictureShare; the words are never shrunk to fit
+            float tw = c.W - 48, padTop = big ? 18 : 12, padBottom = big ? 20 : 14, gapName = 4, gapFoot = big ? 12 : 8;
+            var title = UiKit.LabelPx("Title", t.Root, e.Title, big ? 30 : 26, UiKit.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            UiKit.At(title.rectTransform, 24, 0, tw, 30);
+            float titleH = FitHeight(title);
+            var blurb = UiKit.LabelPx("Blurb", t.Root, e.Blurb, big ? 24 : Readability.Body, UiKit.Dim, TextAnchor.UpperLeft);
+            UiKit.At(blurb.rectTransform, 24, 0, tw, 30);
+            float blurbH = FitHeight(blurb);
+            // measured with the longest foot it will show ("6단계 · 열기 ▶"): RefreshMarks puts the step count in later
+            t.Foot = UiKit.LabelPx("Foot", t.Root, G.Foot(88), big ? 22 : Readability.Small, UiKit.Teal, TextAnchor.MiddleLeft, FontStyle.Bold);
+            UiKit.At(t.Foot.rectTransform, 24, 0, tw, 30);
+            float footH = FitHeight(t.Foot);
+            t.Foot.text = G.Foot(0);
+            float picH = G.PictureHeight(c.H, padTop + titleH + gapName + blurbH + gapFoot + footH + padBottom);
+            float y = picH + padTop;
+            UiKit.At(title.rectTransform, 24, y, tw, titleH);
+            y += titleH + gapName;
+            UiKit.At(blurb.rectTransform, 24, y, tw, blurbH);
+            UiKit.At(t.Foot.rectTransform, 24, c.H - padBottom - footH, tw, footH);
 
             // the picture: the studio's backdrop until the bench is drawn, with the object's icon on it
             var pic = UiKit.Box("Picture", t.Root, HandsOnStudio.Backdrop);
@@ -177,27 +213,14 @@ namespace AiOn.UI.HandsOn
             // the number (the key that opens it) and the done chip, over the picture
             var disc = UiKit.Box("No", t.Root, new Color(0.03f, 0.05f, 0.07f, 0.85f));
             disc.sprite = HudDraw.DiscSprite;
-            UiKit.At(disc.rectTransform, 20, 20, 44, 44);
-            UiKit.Fill(UiKit.Label("N", disc.rectTransform, (index + 1).ToString(), 21, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform);
+            float discSize = Mathf.Max(44f, Readability.BoxHeight(AiOn.Settings.SettingsMath.Scaled(Readability.Body, TextScaler.Scale), 1) + 8f);
+            UiKit.At(disc.rectTransform, 20, 20, discSize, discSize);
+            UiKit.Fill(UiKit.LabelPx("N", disc.rectTransform, (index + 1).ToString(), Readability.Body, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform);
             t.ChipBg = UiKit.Box("Chip", t.Root, UiKit.Teal);
             HudTheme.Round(t.ChipBg);
-            t.Chip = UiKit.Label("T", t.ChipBg.rectTransform, G.DoneChip, 17, new Color(0.04f, 0.08f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            t.Chip = UiKit.LabelPx("T", t.ChipBg.rectTransform, G.DoneChip, Readability.Small, new Color(0.04f, 0.08f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            t.Chip.horizontalOverflow = HorizontalWrapMode.Overflow; // one line; the chip is sized to it (RefreshMarks)
             UiKit.Fill(t.Chip.rectTransform);
-
-            // the words: the name, one line (shrinks to fit rather than run into the foot), the foot
-            float y = picH + (big ? 22 : 12);
-            var title = UiKit.Label("Title", t.Root, e.Title, big ? 30 : 25, UiKit.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
-            UiKit.At(title.rectTransform, 24, y, c.W - 48, big ? 42 : 34);
-            y += big ? 48 : 36;
-            var blurb = UiKit.Label("Blurb", t.Root, e.Blurb, big ? 20 : 17, UiKit.Dim, TextAnchor.UpperLeft);
-            blurb.lineSpacing = 1.05f;
-            blurb.resizeTextForBestFit = true;
-            blurb.resizeTextMinSize = 12;
-            blurb.resizeTextMaxSize = Mathf.Max(12, blurb.fontSize);
-            float footH = big ? 30 : 26;
-            UiKit.At(blurb.rectTransform, 24, y, c.W - 48, Mathf.Max(22f, c.H - y - footH - 20));
-            t.Foot = UiKit.Label("Foot", t.Root, G.Foot(0), big ? 19 : 17, UiKit.Teal, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiKit.At(t.Foot.rectTransform, 24, c.H - footH - 12, c.W - 48, footH);
 
             // the cursor's bar along the top
             t.Bar = UiKit.Box("Bar", t.Root, UiKit.Teal);
@@ -229,8 +252,9 @@ namespace AiOn.UI.HandsOn
                 t.ChipBg.gameObject.SetActive(t.Done);
                 if (t.Done)
                 {
-                    float w = Mathf.Ceil(t.Chip.preferredWidth) + 26;
-                    UiKit.At(t.ChipBg.rectTransform, t.Root.sizeDelta.x - 20 - w, 24, w, 34);
+                    // sized to its one line at the current 글자 크기
+                    float w = Mathf.Ceil(t.Chip.preferredWidth) + 32, h = Mathf.Ceil(t.Chip.fontSize * Readability.LineHeightEm) + 14;
+                    UiKit.At(t.ChipBg.rectTransform, t.Root.sizeDelta.x - 20 - w, 24, w, h);
                 }
                 t.Foot.text = G.Foot(t.Steps);
             }
@@ -536,6 +560,15 @@ namespace AiOn.UI.HandsOn
         }
 
         // ------------------------------------------------------------------ helpers
+
+        /// <summary>A label's box made as tall as its wrapped text (its width already set); returns that height.</summary>
+        static float FitHeight(Text t)
+        {
+            var rt = t.rectTransform;
+            float h = Mathf.Ceil(t.preferredHeight) + 2f;
+            rt.sizeDelta = new Vector2(rt.sizeDelta.x, h);
+            return h;
+        }
 
         static IStoryStore Store()
         {

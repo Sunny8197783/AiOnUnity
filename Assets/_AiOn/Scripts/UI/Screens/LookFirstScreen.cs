@@ -70,12 +70,14 @@ namespace AiOn.UI
             _reduce = _o["reduceMotion"]?.Type == JTokenType.Boolean && (bool)_o["reduceMotion"];
             _lowVision = setup.Profile == "lowvision";
             _toggleHold = setup.Profile == "mobility" || setup.Profile == "wheelchair" || setup.Profile == "guardian";
-            _kicker = UiKit.Label("Kicker", Window, LookFirstLogic.Kicker, 22, UiKit.Dim);
-            UiKit.At(_kicker.rectTransform, 40, 26, 1200, 30);
-            _title = UiKit.Label("Title", Window, "", 40, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(_title.rectTransform, 40, 52, 1640, 56);
+            // the heading block (Readability): a muted eyebrow, the page title, then the picture and the reading column,
+            // with room under the title for 글자 크기 150%
+            _kicker = UiKit.LabelPx("Kicker", Window, LookFirstLogic.Kicker, Readability.Small, UiKit.Dim);
+            UiKit.At(_kicker.rectTransform, 40, 22, 1200, 36);
+            _title = UiKit.LabelPx("Title", Window, "", Readability.Title, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.At(_title.rectTransform, 40, 56, 1640, 72);
             _stage = UiKit.Box("Stage", Window, new Color(0.06f, 0.07f, 0.08f, 1f)).rectTransform;
-            UiKit.At(_stage, 40, 124, 760, 740);
+            UiKit.At(_stage, 40, 132, 760, 740);
             _stage.gameObject.AddComponent<RectMask2D>();
             // the lit sets (UI/Studio/LookStudio) under the captions; the flat drawing only if the studio cannot be made
             _studio = AiOn.UI.Studio.LookStudio.Create(this, AiOn.UI.Studio.MiniStudio.PixelsFor(Root.GetComponent<Canvas>(), new Vector2(760, 740)), _reduce);
@@ -92,14 +94,14 @@ namespace AiOn.UI
             // the side column scrolls: with every clue seen (notes and facts) or at a large 글자 크기 it can be taller than
             // its 740 px, and the last button must never sit under the key line or past the window's edge
             var sideView = UiKit.Rect("SideView", Window);
-            UiKit.At(sideView, 840, 124, 840, 740);
-            _side = UiKit.ScrollList("Side", sideView, 12);
+            UiKit.At(sideView, 840, 132, 840, 740); // 800 px of text: about 32 Hangul a line at 24-25 px
+            _side = UiKit.ScrollList("Side", sideView, 14);
             _sideScroll = _side.parent.GetComponent<ScrollRect>();
             var sideBg = _side.parent.GetComponent<Image>();
             if (sideBg) sideBg.color = new Color(0, 0, 0, 0);
             _side.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
-            _keys = UiKit.Label("Keys", Window, "", 18, UiKit.Dim);
-            UiKit.At(_keys.rectTransform, 40, 884, 1640, 40);
+            _keys = UiKit.LabelPx("Keys", Window, "", Readability.Meta, UiKit.Dim, TextAnchor.MiddleLeft);
+            UiKit.At(_keys.rectTransform, 40, 882, 1640, 48);
             L.Changed += Render;
             Render();
         }
@@ -156,7 +158,8 @@ namespace AiOn.UI
 
         Text Para(string rich, int size, Color c, FontStyle st = FontStyle.Normal)
         {
-            var t = UiKit.Label("P", _side, rich, size, c, TextAnchor.UpperLeft, st);
+            // exact spec sizes (Readability.Read / Body / Small), wrapped lines spaced 1.15
+            var t = UiKit.LabelPx("P", _side, rich, size, c, TextAnchor.UpperLeft, st);
             return t;
         }
 
@@ -168,13 +171,13 @@ namespace AiOn.UI
             b.targetGraphic = img;
             b.navigation = new Navigation { mode = Navigation.Mode.None };
             var lay = img.gameObject.AddComponent<VerticalLayoutGroup>();
-            lay.padding = compact ? new RectOffset(20, 20, 8, 8) : new RectOffset(20, 20, 13, 13);
+            lay.padding = compact ? new RectOffset(22, 22, 10, 10) : new RectOffset(22, 22, 14, 14);
             lay.childAlignment = TextAnchor.MiddleLeft;
             lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = true; lay.childForceExpandHeight = false;
-            img.gameObject.AddComponent<LayoutElement>().minHeight = compact ? 46 : 58;
+            img.gameObject.AddComponent<LayoutElement>().minHeight = compact ? 54 : 64;
             string mark = n <= 9 ? $"<color=#{(primary ? "0a1414" : "8fd9cf")}>{n}</color>  " : "";
-            UiKit.Label("Text", img.transform, mark + label, compact ? 20 : 22, primary ? Dark : done ? UiKit.Teal : UiKit.Ink, TextAnchor.MiddleLeft, primary ? FontStyle.Bold : FontStyle.Normal);
+            UiKit.LabelPx("Text", img.transform, mark + label, compact ? Readability.Body : Readability.Button, primary ? Dark : done ? UiKit.Teal : UiKit.Ink, TextAnchor.MiddleLeft, primary ? FontStyle.Bold : FontStyle.Normal);
             b.onClick.AddListener(() => { UiSound.Play("click"); act(); });
             if (primary && _primary < 0) _primary = _nav.Count;
             _nav.Add((b, act, img, img.color));
@@ -195,19 +198,23 @@ namespace AiOn.UI
             };
             var box = UiKit.Box("Feedback", _side, new Color(tone.r, tone.g, tone.b, 0.1f));
             var v = box.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(20, 20, 14, 14); v.spacing = 6;
+            // the verdict (tag and title) as the box's heading, what happened at reading size, then each fact with its source
+            v.padding = new RectOffset(24, 24, 18, 20); v.spacing = 10;
             v.childControlWidth = true; v.childForceExpandWidth = true; v.childControlHeight = true; v.childForceExpandHeight = false;
-            UiKit.Label("Tag", box.transform, $"{tag} · <b>{f.Title}</b>", 20, tone);
-            UiKit.Label("Text", box.transform, f.Text, 21, UiKit.Ink);
+            UiKit.LabelPx("Tag", box.transform, $"{tag} · <b>{f.Title}</b>", Readability.Body, tone);
+            UiKit.LabelPx("Text", box.transform, f.Text, Readability.Read - 1, UiKit.Ink);
             foreach (var id in f.Facts.Take(2))
             {
                 var text = FactText(id);
                 if (string.IsNullOrEmpty(text)) continue;
                 var src = FactSource(id);
-                UiKit.Label("Fact", box.transform, $"<color=#8fd9cf>▸</color> {text}" + (src != null ? $"\n<size=15><color=#94a3b8>출처: {src}</color></size>" : ""), 18, UiKit.Ink);
+                UiKit.LabelPx("Fact", box.transform, $"<color=#8fd9cf>▸</color> {text}" + (src != null ? $"\n<size={Px(Readability.Meta)}><color=#b8c4d0>출처: {src}</color></size>" : ""), Readability.Fact, UiKit.Ink);
             }
             spoken.Append(tag).Append(". ").Append(f.Title).Append(". ").Append(f.Text).Append(' ');
         }
+
+        /// <summary>A rich &lt;size&gt; for an exact spec size at the current 글자 크기 (LabelPx keeps it as written).</summary>
+        static int Px(int size) => AiOn.Settings.SettingsMath.Scaled(size, TextScaler.Scale);
 
         string FactText(string id) => _o["facts"]?[id]?["text"]?.Type == JTokenType.String ? EasyKorean.Of((string)_o["facts"][id]["text"]) : null; // 쉬운 한국어
         string FactSource(string id) => _o["facts"]?[id]?["source"]?.Type == JTokenType.String ? (string)_o["facts"][id]["source"] : null;
@@ -215,20 +222,20 @@ namespace AiOn.UI
         void RenderLook(System.Text.StringBuilder spoken)
         {
             _title.text = LookFirstLogic.LookTitle;
-            Para(LookFirstLogic.LookBody, 21, UiKit.Ink);
+            Para(LookFirstLogic.LookBody, Readability.Read - 1, UiKit.Ink);
             spoken.Append(_title.text).Append(". ").Append(LookFirstLogic.LookBody).Append(' ');
             if (L.Feedback != null && L.Feedback.Verdict == LookVerdict.Info) spoken.Append(L.Feedback.Text).Append(' ');
-            if (L.Grew) Para("<b>그사이 불이 상자 더미로 번졌다.</b> 살피는 것도 짧게.", 20, UiKit.Amber);
+            if (L.Grew) Para("<b>그사이 불이 상자 더미로 번졌다.</b> 살피는 것도 짧게.", Readability.Body, UiKit.Amber);
             int i = 0;
             foreach (var c in L.AllClues)
             {
                 bool seen = L.Notes.TryGetValue(c.Id, out var note);
                 var id = c.Id;
                 string label = seen
-                    ? $"{c.Icon}  <b>{c.Short}</b>  <size=19><color=#e8eded>{note}</color></size>"
-                    : $"{c.Icon}  {c.Label}  <size=17><color=#94a3b8>약 {c.Seconds:0}초</color></size>";
+                    ? $"{c.Icon}  <b>{c.Short}</b>  <size={Px(Readability.Body)}><color=#e8eded>{note}</color></size>"
+                    : $"{c.Icon}  {c.Label}  <size={Px(Readability.Small)}><color=#b8c4d0>약 {c.Seconds:0}초</color></size>";
                 if (seen && c.Fact != null && FactText(c.Fact) != null)
-                    label += $"\n<size=16><color=#8fd9cf>▸ {FactText(c.Fact)}</color> <color=#94a3b8>— {FactSource(c.Fact)}</color></size>";
+                    label += $"\n<size={Px(Readability.Small)}><color=#8fd9cf>▸ {FactText(c.Fact)}</color> <color=#b8c4d0>— {FactSource(c.Fact)}</color></size>";
                 Choice(label, () => L.Examine(id), done: seen);
                 spoken.Append(++i).Append("번, ").Append(c.Label).Append(seen ? ", 살펴봄. " : ". ");
             }
@@ -240,12 +247,12 @@ namespace AiOn.UI
         {
             _title.text = LookFirstLogic.WhereTitle;
             spoken.Append(_title.text).Append(". ");
-            if (L.Notes.Count == 0) { Para("아무것도 살피지 않았다.", 20, UiKit.Dim); spoken.Append("아무것도 살피지 않았다. "); }
+            if (L.Notes.Count == 0) { Para("아무것도 살피지 않았다.", Readability.Body, UiKit.Dim); spoken.Append("아무것도 살피지 않았다. "); }
             foreach (var id in L.Examined)
             {
                 var c = L.Clue(id);
                 var line = $"<b>{c?.Short}</b>  {L.Notes[id]}";
-                Para(line, 19, UiKit.Dim);
+                Para(line, Readability.Body, UiKit.Dim);
                 spoken.Append(c?.Short).Append(", ").Append(L.Notes[id]).Append(' ');
             }
             int i = 0;
@@ -267,7 +274,7 @@ namespace AiOn.UI
             {
                 var a = id;
                 var label = LookFirstLogic.ActLabel(id, L.Setup.Profile);
-                if (id == "partition" && !L.Setup.PartitionCleared) label += "  <size=17><color=#f2b33d>(앞에 상자가 쌓여 있다)</color></size>";
+                if (id == "partition" && !L.Setup.PartitionCleared) label += $"  <size={Px(Readability.Small)}><color=#f2b33d>(앞에 상자가 쌓여 있다)</color></size>";
                 Choice(label, () => L.Choose(a));
                 spoken.Append(++i).Append("번, ").Append(LookFirstLogic.ActLabel(id, L.Setup.Profile)).Append(". ");
             }
@@ -283,7 +290,7 @@ namespace AiOn.UI
             {
                 var a = id;
                 bool done = L.Sealed.Contains(id);
-                Choice(label + (done ? "  <size=17>· 했다</size>" : ""), () => L.DoSeal(a), done: done);
+                Choice(label + (done ? $"  <size={Px(Readability.Small)}>· 했다</size>" : ""), () => L.DoSeal(a), done: done);
                 spoken.Append(++i).Append("번, ").Append(label).Append(done ? ", 했음. " : ". ");
             }
         }
@@ -299,7 +306,7 @@ namespace AiOn.UI
                 spoken.Append("1번, 상자 옮기기.");
                 return;
             }
-            _pushLabel = Para(PushText(), 22, UiKit.Ink, FontStyle.Bold);
+            _pushLabel = Para(PushText(), Readability.Heading - 2, UiKit.Ink, FontStyle.Bold);
             var kick = LookFirstLogic.KickLabel(L.Setup.Profile);
             var push = Choice(_autoPush ? "부수는 중… (다시 누르면 멈춤)" : kick + (_toggleHold ? " (누르면 계속)" : " (누르기 · 길게 누르기)"), PushPressed, primary: true);
             HoldOn(push.gameObject);
@@ -369,8 +376,8 @@ namespace AiOn.UI
         {
             _title.text = LookFirstLogic.ReportTitle;
             if (L.Feedback != null && L.Setup.Mode != "report" && L.Picked.Count == 0)
-                Para((L.Feedback.Verdict == LookVerdict.Good ? "<color=#3cc6b5>✓</color>" : "<color=#f2b33d>!</color>") + $" {L.Feedback.Title} — 이제 119에 알린다.", 19, UiKit.Dim);
-            Para(LookFirstLogic.ReportBody, 21, UiKit.Ink);
+                Para((L.Feedback.Verdict == LookVerdict.Good ? "<color=#3cc6b5>✓</color>" : "<color=#f2b33d>!</color>") + $" {L.Feedback.Title} — 이제 119에 알린다.", Readability.Body, UiKit.Dim);
+            Para(LookFirstLogic.ReportBody, Readability.Read - 1, UiKit.Ink);
             spoken.Append(_title.text).Append(". ").Append(LookFirstLogic.ReportBody).Append(' ');
             int i = 0;
             foreach (var c in L.Cards)
@@ -409,12 +416,12 @@ namespace AiOn.UI
             foreach (var r in rows)
             {
                 var c = r.StartsWith("✓") ? UiKit.Teal : r.StartsWith("✕") ? UiKit.Red : UiKit.Amber;
-                Para(r, 21, c);
+                Para(r, Readability.Read - 1, c);
                 spoken.Append(r).Append(' ');
             }
             var why = FactText("fire_look");
-            if (why != null) Para($"<color=#8fd9cf>▸</color> {why}\n<size=15><color=#94a3b8>출처: {FactSource("fire_look")}</color></size>", 19, UiKit.Ink);
-            Para("건물마다 피난시설이 다릅니다. 우리 집 베란다에 경량칸막이·대피공간·하향식 피난구가 있는지, 그 앞이 비어 있는지 확인해 보세요.", 18, UiKit.Dim);
+            if (why != null) Para($"<color=#8fd9cf>▸</color> {why}\n<size={Px(Readability.Meta)}><color=#b8c4d0>출처: {FactSource("fire_look")}</color></size>", Readability.Body, UiKit.Ink);
+            Para("건물마다 피난시설이 다릅니다. 우리 집 베란다에 경량칸막이·대피공간·하향식 피난구가 있는지, 그 앞이 비어 있는지 확인해 보세요.", Readability.Body, UiKit.Dim);
             Choice(L.Act == "leave" ? "복도로 나간다 ▶" : "계속 ▶", () => Finish(L.Result()), primary: true);
         }
 
@@ -461,10 +468,10 @@ namespace AiOn.UI
                 if (L.Sealed.Contains("window")) Caption("창문 닫음", 40, 40, UiKit.Teal);
                 if (L.Sealed.Contains("away")) Caption("안방으로", 40, 80, UiKit.Teal);
             }
-            Caption("302호 현관", 40, 620, UiKit.Dim);
+            Caption("302호 현관", 40, 612, UiKit.Dim);
             // the corridor outside, in order (apartment level: 302 x -1.3, elevator 1.2, stairs 5, 304 18.8): all to the right
-            var strip = UiKit.Label("Corridor", _stage, "문 밖 복도 →  엘리베이터 · <b>계단 (가까움)</b> · 303호 · " + (large ? "<color=#f2b33d>304호 (불)</color>" : "304호 (불)"), 19, UiKit.Dim);
-            UiKit.At(strip.rectTransform, 40, 680, 700, 40);
+            var strip = UiKit.LabelPx("Corridor", _stage, "문 밖 복도 →  엘리베이터 · <b>계단 (가까움)</b> · 303호 · " + (large ? "<color=#f2b33d>304호 (불)</color>" : "304호 (불)"), Readability.Small, UiKit.Dim);
+            UiKit.At(strip.rectTransform, 40, 658, 690, 76);
         }
 
         /// <summary>The lit sets: the door (with the fire as it is now), the balcony partition, or the phone (UI) for the 119 call.</summary>
@@ -485,11 +492,11 @@ namespace AiOn.UI
             {
                 _studio.Partition(L.BoxesLeft, L.Push);
                 KickFeel();
-                Plate(0, H - 74, W, 74);
-                Caption("302호 베란다", 40, H - 52, UiKit.Ink);
-                Plate(W / 2 - 150, 22, 300, 40);
-                var over = UiKit.Label("Over", Art, "벽 너머 301호 베란다", 20, UiKit.Ink, TextAnchor.MiddleCenter);
-                UiKit.At(over.rectTransform, W / 2 - 150, 22, 300, 40);
+                Plate(0, H - 80, W, 80);
+                Caption("302호 베란다", 40, H - 62, UiKit.Ink);
+                Plate(W / 2 - 180, 20, 360, 52);
+                var over = UiKit.LabelPx("Over", Art, "벽 너머 301호 베란다", Readability.Small, UiKit.Ink, TextAnchor.MiddleCenter);
+                UiKit.At(over.rectTransform, W / 2 - 180, 20, 360, 52);
                 return;
             }
             string handle = !L.Examined.Contains("handle") ? "none" : large ? "hot" : "warm";
@@ -499,21 +506,22 @@ namespace AiOn.UI
             _studio.Door(large, handle, sealing && L.Sealed.Contains("towel"), L.Wet);
             if (sealing && (L.Sealed.Contains("window") || L.Sealed.Contains("away")))
             {
-                Plate(24, 24, 180, L.Sealed.Contains("window") && L.Sealed.Contains("away") ? 80 : 44);
-                float y = 30;
-                if (L.Sealed.Contains("window")) { Caption("✓ 창문 닫음", 40, y, UiKit.Teal); y += 38; }
+                // two captions of a line each, with room for 글자 크기 150% (30 px a line, 36 high)
+                Plate(24, 24, 240, L.Sealed.Contains("window") && L.Sealed.Contains("away") ? 104 : 56);
+                float y = 32;
+                if (L.Sealed.Contains("window")) { Caption("✓ 창문 닫음", 40, y, UiKit.Teal); y += 44; }
                 if (L.Sealed.Contains("away")) Caption("✓ 안방으로", 40, y, UiKit.Teal);
             }
-            Plate(0, H - 128, W, 128);
-            Caption("302호 현관", 40, H - 112, UiKit.Ink);
-            var strip = UiKit.Label("Corridor", Art, "문 밖 복도 →  엘리베이터 · <b>계단 (가까움)</b> · 303호 · " + (large ? "<color=#f2b33d>304호 (불)</color>" : "304호 (불)"), 19, UiKit.Ink);
-            UiKit.At(strip.rectTransform, 40, H - 66, 700, 40);
+            Plate(0, H - 140, W, 140);
+            Caption("302호 현관", 40, H - 124, UiKit.Ink);
+            var strip = UiKit.LabelPx("Corridor", Art, "문 밖 복도 →  엘리베이터 · <b>계단 (가까움)</b> · 303호 · " + (large ? "<color=#f2b33d>304호 (불)</color>" : "304호 (불)"), Readability.Small, UiKit.Ink);
+            UiKit.At(strip.rectTransform, 40, H - 82, 690, 76);
         }
 
         /// <summary>A dark plate under captions so they read over the picture.</summary>
         void Plate(float x, float y, float w, float h)
         {
-            var img = UiKit.Box("Plate", Art, new Color(0.02f, 0.03f, 0.04f, 0.72f));
+            var img = UiKit.Box("Plate", Art, new Color(0.02f, 0.03f, 0.04f, Readability.PlateAlpha)); // words over the picture: a 0.9 plate
             UiKit.At(img.rectTransform, x, y, w, h);
         }
 
@@ -523,8 +531,9 @@ namespace AiOn.UI
 
         void Caption(string text, float x, float y, Color c)
         {
-            var t = UiKit.Label("Cap", Art, text, 20, c);
-            UiKit.At(t.rectTransform, x, y, 300, 30);
+            var t = UiKit.LabelPx("Cap", Art, text, Readability.Small, c);
+            UiKit.At(t.rectTransform, x, y, 340, 40);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow; // a short name on one line
         }
 
         void DrawPartition(float W, float H)
@@ -534,8 +543,9 @@ namespace AiOn.UI
             _wallImg = UiKit.Box("Partition", _stage, WallShade());
             var wall = _wallImg.rectTransform;
             UiKit.At(wall, 380, 120, 300, 440);
-            var sign = UiKit.Label("Sign", wall, "경량칸막이\n<size=16>비상시 파괴 후 옆 세대로 대피</size>", 22, new Color(0.7f, 0.12f, 0.12f), TextAnchor.UpperCenter, FontStyle.Bold);
-            UiKit.At(sign.rectTransform, 0, 30, 300, 80);
+            // the sign printed on the board (dark red ink on a light wall)
+            var sign = UiKit.LabelPx("Sign", wall, $"경량칸막이\n<size={Px(Readability.Meta)}>비상시 파괴 후 옆 세대로 대피</size>", Readability.Body, new Color(0.62f, 0.1f, 0.1f), TextAnchor.UpperCenter, FontStyle.Bold);
+            UiKit.At(sign.rectTransform, 8, 24, 284, 110);
             _cracks.Clear();
             for (int i = 0; i < 6; i++)
             {
@@ -552,8 +562,8 @@ namespace AiOn.UI
                 UiKit.At(UiKit.Box("Box", _stage, i == 1 ? Color.Lerp(Box, Color.black, 0.12f) : Box).rectTransform, bx, by, 116, 116);
                 UiKit.At(UiKit.Box("Tape", _stage, new Color(0.9f, 0.84f, 0.68f)).rectTransform, bx + 50, by, 16, 44);
             }
-            Caption("302호 베란다", 40, 700, UiKit.Dim);
-            Caption("벽 너머 301호 베란다", 380, 80, UiKit.Dim);
+            Caption("302호 베란다", 40, 690, UiKit.Dim);
+            Caption("벽 너머 301호 베란다", 380, 72, UiKit.Dim);
         }
 
         void DrawPhone(float W, float H)
@@ -574,19 +584,27 @@ namespace AiOn.UI
             }
             var phone = phoneImg.rectTransform;
             UiKit.At(phone, 170, 30, 420, 680);
-            UiKit.At(UiKit.Label("Call", phone, "119 · 통화 중", 24, UiKit.Teal, TextAnchor.UpperCenter, FontStyle.Bold).rectTransform, 0, 24, 420, 36);
-            float y = 80;
+            UiKit.At(UiKit.LabelPx("Call", phone, "119 · 통화 중", Readability.Button, UiKit.Teal, TextAnchor.UpperCenter, FontStyle.Bold).rectTransform, 0, 22, 420, 44);
+            // the said lines as chat bubbles, each as tall as its words; newest at the bottom, the oldest go off the top
+            // (masked) if six long lines at 글자 크기 150% outgrow the screen
+            var thread = UiKit.Rect("Thread", phone);
+            UiKit.At(thread, 20, 78, 380, 584);
+            thread.gameObject.AddComponent<RectMask2D>();
+            var col = UiKit.Rect("Lines", thread);
+            col.anchorMin = new Vector2(0, 0); col.anchorMax = new Vector2(1, 0); col.pivot = new Vector2(0.5f, 0);
+            col.offsetMin = col.offsetMax = Vector2.zero;
+            UiKit.Column(col, 10);
             var lines = L.Picked.Select(id => L.Card(id)?.Text).Where(s => s != null).ToList();
             foreach (var s in lines)
             {
-                var bubImg = UiKit.Box("Bubble", phone, new Color(UiKit.Teal.r, UiKit.Teal.g, UiKit.Teal.b, 0.22f));
+                var bubImg = UiKit.Box("Bubble", col, new Color(UiKit.Teal.r, UiKit.Teal.g, UiKit.Teal.b, 0.22f));
                 if (_studio) { bubImg.sprite = HudDraw.RoundedSprite; bubImg.type = Image.Type.Sliced; }
-                var bub = bubImg.rectTransform;
-                UiKit.At(bub, 40, y, 340, 84);
-                UiKit.At(UiKit.Label("T", bub, s, 18, UiKit.Ink).rectTransform, 14, 8, 312, 72);
-                y += 94;
+                var bv = bubImg.gameObject.AddComponent<VerticalLayoutGroup>();
+                bv.padding = new RectOffset(16, 16, 10, 12);
+                bv.childControlWidth = bv.childControlHeight = true; bv.childForceExpandWidth = true; bv.childForceExpandHeight = false;
+                UiKit.LabelPx("T", bubImg.transform, s, Readability.Small, UiKit.Ink);
             }
-            if (lines.Count == 0) UiKit.At(UiKit.Label("Hint", phone, "전할 말을 오른쪽에서 고릅니다.", 19, UiKit.Dim, TextAnchor.UpperCenter).rectTransform, 20, 300, 380, 60);
+            if (lines.Count == 0) UiKit.At(UiKit.LabelPx("Hint", phone, "전할 말을 오른쪽에서 고릅니다.", Readability.Small, UiKit.Dim, TextAnchor.UpperCenter).rectTransform, 20, 300, 380, 90);
         }
 
         // ---------------------------------------------------------------- input

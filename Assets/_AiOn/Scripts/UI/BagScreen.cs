@@ -175,7 +175,6 @@ namespace AiOn.UI
         // keyboard focus: 0 home list, 1 grid, 2 bag list, 3 the score (평가: why each line counts)
         int _focus, _sel, _cx, _cy, _scoreSel;
         BagScore _score;
-        float _goalsTop = 510;
         int _shownSec = -1, _spokenMark = int.MaxValue;
         bool _keyWhy; // the keyboard chose what the why line shows (the mouse takes over when it moves)
         bool _helpOpen, _asked;
@@ -280,31 +279,43 @@ namespace AiOn.UI
             win.sizeDelta = new Vector2(1840, 1000);
             _win = win;
 
-            UiKit.At(UiKit.Label("Kicker", win, "가방", 22, UiKit.Dim).rectTransform, 40, 22, 300, 30);
-            UiKit.At(UiKit.Label("Title", win, _title, 40, UiKit.Ink, style: FontStyle.Bold).rectTransform, 40, 48, 900, 56);
+            // the heading block (Readability): muted eyebrow, title, the stage word; room under the title for 글자 크기 150%
+            // the title under the kicker's measured height (as UiScreen.Title), so 글자 크기 150% does not run them together
+            var kicker = UiKit.LabelPx("Kicker", win, "가방", Readability.Small, UiKit.Dim);
+            UiKit.At(kicker.rectTransform, 40, 20, 300, 34);
+            float kh = Mathf.Max(30, Mathf.Ceil(kicker.preferredHeight));
+            UiKit.At(kicker.rectTransform, 40, 20, 300, kh);
+            var titleText = UiKit.LabelPx("Title", win, _title, Readability.Title, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.At(titleText.rectTransform, 40, 20 + kh, 1200, 68);
+            UiKit.At(titleText.rectTransform, 40, 20 + kh, 1200, Mathf.Max(56, Mathf.Ceil(titleText.preferredHeight)));
             var stage = _o.Mode == "guided" ? "안내" : _o.Mode == "hint" ? "힌트" : "자유";
             // a plain label, not a chip: it is not a button
-            UiKit.At(UiKit.Label("Stage", win, $"단계 · {stage}", 20, UiKit.Dim, TextAnchor.MiddleRight).rectTransform, 1670, 38, 130, 34);
+            var stageText = UiKit.LabelPx("Stage", win, $"단계 · {stage}", Readability.Small, UiKit.Dim, TextAnchor.MiddleRight);
+            UiKit.At(stageText.rectTransform, 1600, 34, 200, 44);
+            stageText.horizontalOverflow = HorizontalWrapMode.Overflow;
             if (_o.TimerSeconds > 0)
             {
                 _timerChip = UiKit.Box("Timer", win, new Color(0.95f, 0.7f, 0.24f, 0.2f));
-                UiKit.At(_timerChip.rectTransform, 1380, 28, 280, 52);
-                _timerText = UiKit.Label("Text", _timerChip.transform, "", 28, UiKit.Amber, TextAnchor.MiddleCenter, FontStyle.Bold);
+                UiKit.At(_timerChip.rectTransform, 1290, 26, 300, 56);
+                _timerText = UiKit.LabelPx("Text", _timerChip.transform, "", 28, UiKit.Amber, TextAnchor.MiddleCenter, FontStyle.Bold);
                 UiKit.Fill(_timerText.rectTransform);
+                _timerText.horizontalOverflow = HorizontalWrapMode.Overflow;
             }
 
             // Home pane
-            _homePane = UiKit.Rect("HomePane", win); UiKit.At(_homePane, 40, 120, 460, 740);
-            _homeCount = UiKit.Label("Head", _homePane, "", 26, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(_homeCount.rectTransform, 0, 0, 460, 40);
-            var homeBody = UiKit.Rect("Body", _homePane); UiKit.At(homeBody, 0, 46, 460, 694);
-            _homeList = UiKit.ScrollList("List", homeBody);
+            _homePane = UiKit.Rect("HomePane", win); UiKit.At(_homePane, 40, PaneTop, 460, PaneH);
+            _homeCount = UiKit.LabelPx("Head", _homePane, "", Readability.Heading - 2, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.At(_homeCount.rectTransform, 0, 0, 460, 46);
+            _homeCount.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var homeBody = UiKit.Rect("Body", _homePane); UiKit.At(homeBody, 0, 52, 460, PaneH - 52);
+            _homeList = UiKit.ScrollList("List", homeBody, 6);
             _homeScroll = _homeList.GetComponentInParent<ScrollRect>();
 
             // Bag pane: the grid, then what is in it as a list
-            var bag = UiKit.Rect("BagPane", win); UiKit.At(bag, 520, 120, 640, 740);
-            _bagCount = UiKit.Label("Head", bag, "", 26, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(_bagCount.rectTransform, 0, 0, 640, 40);
+            var bag = UiKit.Rect("BagPane", win); UiKit.At(bag, 520, PaneTop, 640, PaneH);
+            _bagCount = UiKit.LabelPx("Head", bag, "", Readability.Heading - 2, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.At(_bagCount.rectTransform, 0, 0, 560, 46);
+            _bagCount.horizontalOverflow = HorizontalWrapMode.Overflow;
             // the open bag: its lining (a render) under faint stitched cells; the flat dark box without it
             var lining = MinigameArt.Plate("bag_interior");
             var frame = UiKit.Box("GridFrame", bag, lining ? Color.white : new Color(0, 0, 0, 0.3f)).rectTransform;
@@ -317,60 +328,89 @@ namespace AiOn.UI
                 for (int x = 0; x < Cols; x++)
                     UiKit.At(UiKit.Box("Cell", _gridArea, new Color(1, 1, 1, lining ? 0.035f : 0.05f)).rectTransform, x * Cell + 1, y * Cell + 1, Cell - 2, Cell - 2);
             // the bag's top marker sits on the pane, above the frame: the frame's RectMask2D (for the lid) would clip it
-            UiKit.At(UiKit.Label("Top", bag, "위", 14, new Color(0.6f, 0.65f, 0.68f, 0.7f), TextAnchor.UpperRight).rectTransform, 560, 46 - 20, 76, 18);
+            UiKit.At(UiKit.LabelPx("Top", bag, "위", Readability.Meta, UiKit.Dim, TextAnchor.LowerRight).rectTransform, 566, 0, 70, 44);
             _pieces = UiKit.Rect("Pieces", _gridArea); UiKit.Fill(_pieces);
             _cursor = UiKit.Box("Cursor", _gridArea, new Color(1, 1, 1, 0));
             var ol = _cursor.gameObject.AddComponent<Outline>(); ol.effectColor = UiKit.Amber; ol.effectDistance = new Vector2(3, -3); ol.useGraphicAlpha = false;
             _ghost = UiKit.Box("Ghost", _gridArea, new Color(0.24f, 0.78f, 0.71f, 0.45f));
-            _ghostText = UiKit.Label("Name", _ghost.transform, "", 15, new Color(0.05f, 0.07f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            // the ghost of a carried piece: its name at the meta size (18, never shrunk)
+            _ghostText = UiKit.LabelPx("Name", _ghost.transform, "", Readability.Meta, new Color(0.05f, 0.07f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold);
             UiKit.Fill(_ghostText.rectTransform, 2, 2);
             _ghost.gameObject.SetActive(false);
             _cursor.gameObject.SetActive(false);
-            var gridKeys = UiKit.Label("GridKeys", bag, "끌어서 옮기기 · 클릭으로 들고 놓기 · R·우클릭 돌리기 · 집 목록으로 끌면 꺼내기", 17, UiKit.Dim);
-            FitOneLine(gridKeys);
-            UiKit.At(gridKeys.rectTransform, 0, 46 + GridRows * Cell + 6, 640, 26);
-            var bagBody = UiKit.Rect("Body", bag); UiKit.At(bagBody, 0, 46 + GridRows * Cell + 38, 640, 740 - (46 + GridRows * Cell + 38));
-            _bagList = UiKit.ScrollList("List", bagBody, 4);
+            // the grid's keys under it: 18, as many lines as they take (never shrunk); the list starts under them
+            var gridKeys = UiKit.LabelPx("GridKeys", bag, "끌어서 옮기기 · 클릭으로 들고 놓기 · R·우클릭 돌리기 · 집 목록으로 끌면 꺼내기", Readability.Meta, UiKit.Dim);
+            float gkY = 46 + GridRows * Cell + 8;
+            UiKit.At(gridKeys.rectTransform, 0, gkY, 640, 30);
+            float gkH = Mathf.Max(30, Mathf.Ceil(gridKeys.preferredHeight) + 2);
+            UiKit.At(gridKeys.rectTransform, 0, gkY, 640, gkH);
+            float bodyY = gkY + gkH + 8;
+            var bagBody = UiKit.Rect("Body", bag); UiKit.At(bagBody, 0, bodyY, 640, PaneH - bodyY);
+            _bagList = UiKit.ScrollList("List", bagBody, 6);
 
-            // Side: meters, the score, goals, help
-            var side = UiKit.Rect("Side", win); UiKit.At(side, 1180, 120, 620, 740);
-            (_wText, _wBar) = Meter(side, 0, "무게");
-            (_vText, _vBar) = Meter(side, 76, "부피");
-            _scoreHead = UiKit.Label("ScoreHead", side, "", 24, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(_scoreHead.rectTransform, 0, 152, 620, 34);
+            // Side: meters, the score, the why line, goals, help. A scrolling column laid out top to bottom by the words'
+            // real heights (LayoutSide), so 글자 크기 150% or a long reason push the rest down instead of being shrunk.
+            var sideView = UiKit.Box("Side", win, new Color(0, 0, 0, 0), raycast: true).rectTransform;
+            UiKit.At(sideView, 1180, PaneTop, 620, PaneH);
+            sideView.gameObject.AddComponent<RectMask2D>();
+            var side = UiKit.Rect("Content", sideView);
+            side.anchorMin = new Vector2(0, 1); side.anchorMax = new Vector2(1, 1); side.pivot = new Vector2(0.5f, 1);
+            side.offsetMin = side.offsetMax = Vector2.zero; side.sizeDelta = new Vector2(0, PaneH);
+            _sideContent = side;
+            _sideScroll = sideView.gameObject.AddComponent<ScrollRect>();
+            _sideScroll.content = side; _sideScroll.viewport = sideView; _sideScroll.horizontal = false;
+            _sideScroll.scrollSensitivity = 30; _sideScroll.movementType = ScrollRect.MovementType.Clamped;
+            (_wLabel, _wText, _wBar) = Meter(side, "무게");
+            (_vLabel, _vText, _vBar) = Meter(side, "부피");
+            _scoreHead = UiKit.LabelPx("ScoreHead", side, "", Readability.Body + 2, UiKit.Ink, style: FontStyle.Bold);
             _scoreBox = UiKit.Rect("Score", side); UiKit.At(_scoreBox, 0, 190, 620, 230);
-            _why = UiKit.Label("Why", side, "", 16, new Color(0.73f, 0.78f, 0.8f));
-            // long reasons shrink to fit instead of running into the goals (the box is three lines at any text size)
-            _why.resizeTextForBestFit = true; _why.resizeTextMinSize = 11; _why.resizeTextMaxSize = _why.fontSize;
-            _why.verticalOverflow = VerticalWrapMode.Truncate;
-            UiKit.At(_why.rectTransform, 0, 424, 620, 48);
+            // the reason for what the pointer or keyboard is on: secondary body size, never shrunk (LayoutSide keeps four
+            // lines for it, so moving over the list does not make the goals under it jump)
+            _why = UiKit.LabelPx("Why", side, "", Readability.Body - 1, UiKit.Dim);
             if (_o.Goals.Count > 0)
-            {
-                _goalsHead = UiKit.Label("GoalsHead", side, "챙길 것", 22, UiKit.Ink, style: FontStyle.Bold).rectTransform;
-                UiKit.At(_goalsHead, 0, 478, 620, 30);
-            }
+                _goalsHead = UiKit.LabelPx("GoalsHead", side, "챙길 것", Readability.Body + 2, UiKit.Ink, style: FontStyle.Bold).rectTransform;
             _goalList = UiKit.Rect("Goals", side); UiKit.At(_goalList, 0, 510, 620, 160);
             _help = UiKit.Rect("Help", side); UiKit.At(_help, 0, 676, 620, 64);
             Backpack(side);
 
-            // Footer
-            _status = UiKit.Label("Status", win, "", 22, UiKit.Teal);
-            UiKit.At(_status.rectTransform, 40, 876, 1120, 32);
+            // Footer: what just happened, the keys (a small scrolling box: two lines at 100%, more at a larger 글자 크기),
+            // and the three buttons, each as tall as its words need
+            _status = UiKit.LabelPx("Status", win, "", Readability.Body, UiKit.Teal, TextAnchor.MiddleLeft);
+            UiKit.At(_status.rectTransform, 40, FooterTop, 1120, 40);
             var keys = "클릭: 한 개 넣기·꺼내기 (Shift 전부) · Space 들고 가서 놓기 · Enter 넣기/들기/놓기 · R 돌리기 · Del 꺼내기 · Tab 목록·가방·평가 · T 정리 · Esc 닫기";
             if (Gamepad.current != null) keys += "\n게임패드  십자키 이동 · A 넣기/들기/놓기 · Y 돌리기 · X 정리 · LB/RB 목록·가방·평가 · B 들기 취소 · Start 다 챙겼다";
-            _keys = UiKit.Label("Keys", win, keys, 17, UiKit.Dim);
-            UiKit.At(_keys.rectTransform, 40, 914, 1120, 60);
-            _tidyBtn = UiKit.Button("Tidy", win, TidyLabel(), 22, new Color(0.24f, 0.78f, 0.71f, 0.22f), UiKit.Ink);
-            UiKit.At((RectTransform)_tidyBtn.transform, 1180, 880, 200, 64);
+            var keysBox = UiKit.Rect("KeysBox", win);
+            UiKit.At(keysBox, 40, FooterTop + 44, 1120, 1000 - 16 - (FooterTop + 44));
+            var keysList = UiKit.ScrollList("Keys", keysBox, 0);
+            keysList.parent.GetComponent<Image>().color = Color.clear;
+            _keys = UiKit.LabelPx("Keys", keysList, keys, Readability.Meta, UiKit.Dim);
+            _tidyBtn = UiKit.ButtonPx("Tidy", win, TidyLabel(), Readability.Body, new Color(0.24f, 0.78f, 0.71f, 0.22f), UiKit.Ink);
             _tidyBtn.onClick.AddListener(Tidy);
-            var empty = UiKit.Button("Empty", win, "가방 비우기", 22, new Color(1, 1, 1, 0.08f), UiKit.Ink);
-            UiKit.At((RectTransform)empty.transform, 1394, 880, 170, 64);
+            var empty = UiKit.ButtonPx("Empty", win, "가방 비우기", Readability.Body, new Color(1, 1, 1, 0.08f), UiKit.Ink);
             empty.onClick.AddListener(() => { if (_closing) return; CancelHeld(); _model.Empty(); Say("가방을 비웠다."); Render(); });
-            var done = UiKit.Button("Done", win, "다 챙겼다", 26, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
-            UiKit.At((RectTransform)done.transform, 1578, 880, 222, 64);
+            var done = UiKit.ButtonPx("Done", win, "다 챙겼다", 26, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
+            done.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
             done.onClick.AddListener(TryClose);
-            // a larger 글자 크기 shrinks these to one line instead of spilling out of their boxes
-            foreach (var b in new[] { _tidyBtn, empty, done }) { FitOneLine(b.GetComponentInChildren<Text>()); PressFeel.On(b); }
+            FooterButton(_tidyBtn, 1180, 214);
+            FooterButton(empty, 1406, 180);
+            FooterButton(done, 1598, 202);
+            foreach (var b in new[] { _tidyBtn, empty, done }) PressFeel.On(b);
+        }
+
+        // the columns and the footer (Readability: the panes end higher so the footer holds the keys at 18 px)
+        const float PaneTop = 132, PaneH = 698, FooterTop = PaneTop + PaneH + 10; // below the heading block at 글자 크기 150% (about 128)
+        RectTransform _sideContent;
+        ScrollRect _sideScroll;
+        Text _wLabel, _vLabel;
+
+        /// <summary>A footer button at x, w wide, bottom-aligned at the window's foot and as tall as its wrapped label.</summary>
+        static void FooterButton(Button b, float x, float w)
+        {
+            var rt = (RectTransform)b.transform;
+            UiKit.At(rt, x, 0, w, 64);
+            var t = b.GetComponentInChildren<Text>();
+            float h = Mathf.Max(64, Mathf.Ceil(t.preferredHeight) + 20);
+            UiKit.At(rt, x, 1000 - 24 - h, w, h);
         }
 
         /// <summary>
@@ -388,10 +428,7 @@ namespace AiOn.UI
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0); rt.pivot = new Vector2(0.5f, 0);
             rt.sizeDelta = new Vector2(134, 155);
             rt.anchoredPosition = Vector2.zero;
-            // the meters make room for it
-            foreach (var t in new[] { _wText, _vText }) if (t) t.rectTransform.sizeDelta = new Vector2(400, t.rectTransform.sizeDelta.y);
-            foreach (var b in new[] { _wBar, _vBar }) if (b) { var tr = (RectTransform)b.transform.parent; tr.sizeDelta = new Vector2(470, tr.sizeDelta.y); }
-            foreach (var t in new[] { _wText, _vText }) if (t) { t.resizeTextForBestFit = true; t.resizeTextMinSize = 14; t.resizeTextMaxSize = t.fontSize; }
+            // the meters make room for it (LayoutSide narrows their words and tracks; the words wrap, never shrink)
         }
 
         /// <summary>Shows the backpack for the load now; a change of level settles it with a squash (and a soft sound).</summary>
@@ -417,13 +454,6 @@ namespace AiOn.UI
             float from = rt.anchoredPosition.y, to = -sag;
             if (Still || Mathf.Abs(from - to) < 0.1f) rt.anchoredPosition = new Vector2(0, to);
             else Tween.Run(_pack.gameObject, 0.35f, k => rt.anchoredPosition = new Vector2(0, Mathf.Lerp(from, to, Ease.OutBack(k))), null, "sag");
-        }
-
-        static void FitOneLine(Text t)
-        {
-            if (!t) return;
-            t.resizeTextForBestFit = true; t.resizeTextMinSize = 12; t.resizeTextMaxSize = t.fontSize;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Truncate;
         }
 
         string TidyLabel() =>
@@ -503,20 +533,33 @@ namespace AiOn.UI
             UiKit.Fill(_confirm);
             var box = ScreenDecor.Rounded("Box", _confirm, new Color(0.09f, 0.13f, 0.14f, 0.99f)).rectTransform;
             var panel = new Color(0.09f, 0.13f, 0.14f, 1);
-            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f); box.sizeDelta = new Vector2(600, 226);
-            var q = UiKit.Label("Q", box, BagCheck.Question(critical), 30, UiKit.Ink, style: FontStyle.Bold);
-            q.resizeTextForBestFit = true; q.resizeTextMinSize = 24; q.resizeTextMaxSize = 30;
-            UiKit.At(q.rectTransform, 36, 32, 528, 42);
+            box.anchorMin = box.anchorMax = box.pivot = new Vector2(0.5f, 0.5f); box.sizeDelta = new Vector2(680, 240);
+            // the question (heading), the other gaps (muted), then the two choices: a stack as tall as its words, so a long
+            // question wraps (at 글자 크기 150% too) instead of being shrunk
+            var v = box.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset(40, 40, 32, 32); v.spacing = 12;
+            v.childControlWidth = v.childControlHeight = true; v.childForceExpandWidth = true; v.childForceExpandHeight = false;
+            box.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            UiKit.LabelPx("Q", box, BagCheck.Question(critical), Readability.Heading, UiKit.Ink, style: FontStyle.Bold);
             // the other gaps (the ones the question names are not repeated)
             var named = new HashSet<string>(critical.Select(c => c.Label));
             var open = BagCheck.OpenLabels(_o.Goals, _model.BagOf, _model.Items).Where(l => !named.Contains(l)).ToList();
-            UiKit.At(UiKit.Label("Open", box, BagCheck.OpenSummary(open), 20, UiKit.Dim).rectTransform, 36, 86, 528, 30);
-            var back = UiKit.Button("Back", box, "다시 보기", 24, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
-            UiKit.At((RectTransform)back.transform, 36, 138, 256, 56);
+            UiKit.LabelPx("Open", box, BagCheck.OpenSummary(open), Readability.Body, UiKit.Dim);
+            var row = UiKit.Rect("Buttons", box);
+            var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 16; h.padding = new RectOffset(0, 0, 12, 0);
+            h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = true; h.childForceExpandHeight = false;
+            var back = UiKit.ButtonPx("Back", row, "다시 보기", Readability.Button, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f));
+            back.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
             back.onClick.AddListener(HideConfirm);
-            var go = UiKit.Button("Go", box, "그대로 나가기", 24, ScreenDecor.Over(panel, Color.white, 0.08f), UiKit.Ink);
-            UiKit.At((RectTransform)go.transform, 308, 138, 256, 56);
+            var go = UiKit.ButtonPx("Go", row, "그대로 나가기", Readability.Button, ScreenDecor.Over(panel, Color.white, 0.08f), UiKit.Ink);
             go.onClick.AddListener(ZipShut);
+            foreach (var b in new[] { back, go })
+            {
+                var le = b.gameObject.AddComponent<LayoutElement>();
+                le.minHeight = le.preferredHeight = Mathf.Max(60, Mathf.Ceil(b.GetComponentInChildren<Text>().fontSize * 1.2f) + 24);
+                le.flexibleWidth = 1;
+            }
             PressFeel.On(back); PressFeel.On(go);
             if (!Still) Tween.Run(box.gameObject, 0.22f, k => box.localScale = Vector3.one * Mathf.Lerp(0.92f, 1f, Ease.OutBack(k)), null, "pop");
         }
@@ -529,18 +572,68 @@ namespace AiOn.UI
             Destroy(c);
         }
 
-        (Text, Image) Meter(RectTransform side, float y, string label)
+        /// <summary>A meter: its name (muted), the value line (bold), the bar; LayoutSide places them by their heights.</summary>
+        (Text, Text, Image) Meter(RectTransform side, string label)
         {
-            UiKit.At(UiKit.Label(label, side, label, 20, UiKit.Dim).rectTransform, 0, y, 120, 28);
-            var text = UiKit.Label(label + "Text", side, "", 22, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(text.rectTransform, 80, y - 2, 540, 30);
+            var name = UiKit.LabelPx(label, side, label, Readability.Small, UiKit.Dim);
+            var text = UiKit.LabelPx(label + "Text", side, "", Readability.Body, UiKit.Ink, style: FontStyle.Bold);
             var track = UiKit.Box(label + "Track", side, new Color(1, 1, 1, 0.08f)).rectTransform;
-            UiKit.At(track, 0, y + 36, 620, 16);
+            UiKit.At(track, 0, 36, 620, 16);
             var fill = UiKit.Box("Fill", track, UiKit.Teal);
             fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = new Vector2(0, 1);
             fill.rectTransform.offsetMin = fill.rectTransform.offsetMax = Vector2.zero;
-            return (text, fill);
+            return (name, text, fill);
         }
+
+        /// <summary>Sets a text's box at (x, y, w) and returns its wrapped height (at least min).</summary>
+        static float Place(Text t, float x, float y, float w, float min = 0)
+        {
+            if (!t) return 0;
+            UiKit.At(t.rectTransform, x, y, w, Mathf.Max(1, min));
+            float h = Mathf.Max(min, Mathf.Ceil(t.preferredHeight) + 2);
+            UiKit.At(t.rectTransform, x, y, w, h);
+            return h;
+        }
+
+        float _whyH;
+
+        /// <summary>
+        /// The side column top to bottom, by the words' real heights (Readability): the two meters (beside the backpack's
+        /// picture), the score's heading and box, the why line (four lines kept, more if it needs them), the goals'
+        /// heading and list, the help; then the scrolling content's height.
+        /// </summary>
+        void LayoutSide()
+        {
+            if (!_sideContent) return;
+            const float W = 620;
+            bool pack = _pack;
+            float textW = pack ? 400 : W - 90, trackW = pack ? 470 : W;
+            float y = 0;
+            foreach (var (name, text, bar) in new[] { (_wLabel, _wText, _wBar), (_vLabel, _vText, _vBar) })
+            {
+                if (!text) continue;
+                float nh = Place(name, 0, y, 86, 30);
+                float th = Place(text, 90, y, textW, 30);
+                float row = Mathf.Max(nh, th);
+                UiKit.At((RectTransform)bar.transform.parent, 0, y + row + 6, trackW, 16);
+                y += row + 6 + 16 + 18;
+            }
+            if (pack) y = Mathf.Max(y, 160);
+            y += Place(_scoreHead, 0, y, W, 34) + 8;
+            UiKit.At(_scoreBox, 0, y, W, _scoreH);
+            y += _scoreH + 8;
+            float whyMin = Readability.BoxHeight(_why.fontSize, 4);
+            _whyH = Place(_why, 0, y, W, whyMin);
+            y += _whyH + 12;
+            if (_goalsHead) y += Place(_goalsHead.GetComponent<Text>(), 0, y, W, 30) + 6;
+            UiKit.At(_goalList, 0, y, W, _goalsH);
+            y += _goalsH + 12;
+            UiKit.At(_help, 0, y, W, _helpH);
+            y += _helpH + 16;
+            _sideContent.sizeDelta = new Vector2(_sideContent.sizeDelta.x, y);
+        }
+
+        float _scoreH, _goalsH, _helpH;
 
         // ---------- render ----------
 
@@ -548,8 +641,8 @@ namespace AiOn.UI
         {
             var home = _model.AtHome.ToList();
             var bag = _model.InBag.ToList();
-            _homeCount.text = $"집 비축  <color=#9aa6ad>{home.Sum(i => _model.HomeOf(i.Id))}개</color>";
-            _bagCount.text = $"가방  <color=#9aa6ad>{bag.Sum(i => _model.BagOf(i.Id))}개 · 칸 {_model.Grid.Used} / {Cols * GridRows}</color>";
+            _homeCount.text = $"집 비축  <color=#b8c4d0>{home.Sum(i => _model.HomeOf(i.Id))}개</color>";
+            _bagCount.text = $"가방  <color=#b8c4d0>{bag.Sum(i => _model.BagOf(i.Id))}개 · 칸 {_model.Grid.Used} / {Cols * GridRows}</color>";
             if (_focus == 0 && home.Count == 0 && _model.Grid.Pieces.Count > 0) _focus = 1;
             var list = _focus == 2 ? bag : home;
             _sel = Mathf.Clamp(_sel, 0, Mathf.Max(0, list.Count - 1));
@@ -570,28 +663,47 @@ namespace AiOn.UI
             int met = goals.Count(g => g.Item2 == true);
             if (_goalsMet >= 0 && met > _goalsMet) UiSound.Play("confirm");
             _goalsMet = met;
-            // more than five goals (the evacuation bag has ten) go in two columns, so the help keeps its room
+            // more than five goals (the evacuation bag has ten) go in two columns; each row is as tall as the taller of its
+            // two goals once wrapped (a goal's note wraps under it, never shrunk or cut)
             bool two = goals.Count > 5;
-            const float rowH = 26;
             int perCol = two ? (goals.Count + 1) / 2 : goals.Count;
             float colW = two ? 310 : 620;
+            var cells = new Text[goals.Count];
             for (int gi = 0; gi < goals.Count; gi++)
             {
                 var (label, ok) = goals[gi];
-                string mark = ok == null ? "·" : ok.Value ? "<color=#3cc6b5>✓</color>" : "<color=#9aa6ad>○</color>";
+                string mark = ok == null ? "·" : ok.Value ? "<color=#3cc6b5>✓</color>" : "<color=#b8c4d0>○</color>";
                 var why = ok == false && gi < _o.Goals.Count ? BagCheck.GoalNote(_o.Goals[gi], _model.BagOf, _model.Items) : null;
-                var tag = why != null ? $" <size=14><color=#f2b33d>({why})</color></size>" : "";
-                var t = UiKit.Label("Goal", _goalList, $"{mark}  {label}{tag}", 19, ok == true ? UiKit.Ink : UiKit.Dim);
-                t.resizeTextForBestFit = true; t.resizeTextMinSize = 12; t.resizeTextMaxSize = 19;
-                t.verticalOverflow = VerticalWrapMode.Truncate;
-                UiKit.At(t.rectTransform, gi / perCol * colW, gi % perCol * rowH, colW - 8, rowH - 2);
+                var tag = why != null ? $" <size={Px(Readability.Meta)}><color=#f2b33d>({why})</color></size>" : "";
+                var t = UiKit.LabelPx("Goal", _goalList, $"{mark}  {label}{tag}", Readability.Body - 1, ok == true ? UiKit.Ink : UiKit.Dim);
+                UiKit.At(t.rectTransform, gi / perCol * colW, 0, colW - 10, 30);
+                cells[gi] = t;
             }
-            float listH = Mathf.Max(60, perCol * rowH);
-            UiKit.At(_goalList, 0, _goalsTop, 620, listH);
-            float helpY = _goalsTop + listH + 6;
-            UiKit.At(_help, 0, helpY, 620, Mathf.Max(44, 740 - helpY));
+            float gy = 0;
+            for (int r = 0; r < perCol; r++)
+            {
+                float rh = 0;
+                for (int c = 0; c < (two ? 2 : 1); c++)
+                {
+                    int gi = c * perCol + r;
+                    if (gi >= cells.Length) continue;
+                    rh = Mathf.Max(rh, Mathf.Ceil(cells[gi].preferredHeight) + 2);
+                }
+                rh = Mathf.Max(rh, 30);
+                for (int c = 0; c < (two ? 2 : 1); c++)
+                {
+                    int gi = c * perCol + r;
+                    if (gi < cells.Length) UiKit.At(cells[gi].rectTransform, c * colW, gy, colW - 10, rh);
+                }
+                gy += rh + 4;
+            }
+            _goalsH = goals.Count == 0 ? 0 : gy;
             Help();
+            LayoutSide();
         }
+
+        /// <summary>A rich &lt;size&gt; for an exact spec size at the current 글자 크기 (LabelPx keeps tags as written).</summary>
+        static int Px(int size) => AiOn.Settings.SettingsMath.Scaled(size, TextScaler.Scale);
 
         void SetMeter(Text text, Image bar, double val, double max, string valText, string maxText, string overWord)
         {
@@ -607,7 +719,7 @@ namespace AiOn.UI
             refs.Clear();
             if (items.Count == 0)
             {
-                UiKit.Height(UiKit.Label("Empty", list, emptyText, 20, UiKit.Dim, TextAnchor.MiddleCenter), 52);
+                UiKit.Height(UiKit.LabelPx("Empty", list, emptyText, Readability.Small, UiKit.Dim, TextAnchor.MiddleCenter), 56);
                 return;
             }
             bool free = _o.Mode == "free";
@@ -629,11 +741,13 @@ namespace AiOn.UI
                 if (BagAids.IsAid(it.Id)) badges = "<color=#b9a3e8>◆ 체험 칸</color> " + badges;
                 if (!it.Ready && !free) badges += $" <color=#f2b33d>! {BagCheck.NotReady}</color>";
                 bool showTip = !inBag && !string.IsNullOrEmpty(it.Tip) && !free;
-                var text = UiKit.Label("Text", row.transform,
-                    $"{(inBag ? "←  " : "")}<b>{it.Name}</b> <color=#9aa6ad>×{n}</color>{(inBag ? "" : "  →")}\n<size=16><color=#9aa6ad>{spec}</color>   {badges}</size>" +
-                    (showTip ? $"\n<size=15><color=#b9c6cc>{it.Tip}</color></size>" : ""), inBag ? 19 : 21, UiKit.Ink);
+                // the name (body size), then its weight, size and tags (18-19, muted), then the tip; each row as tall as
+                // its wrapped lines
+                var text = UiKit.LabelPx("Text", row.transform,
+                    $"{(inBag ? "←  " : "")}<b>{it.Name}</b> <color=#b8c4d0>×{n}</color>{(inBag ? "" : "  →")}\n<size={Px(inBag ? Readability.Meta : Readability.Meta + 1)}><color=#b8c4d0>{spec}</color>   {badges}</size>" +
+                    (showTip ? $"\n<size={Px(Readability.Meta + 1)}><color=#c9d3d8>{it.Tip}</color></size>" : ""), inBag ? Readability.Small : Readability.Body, UiKit.Ink);
                 var fit = row.gameObject.AddComponent<VerticalLayoutGroup>();
-                fit.padding = inBag ? new RectOffset(12, 12, 4, 6) : new RectOffset(14, 14, 8, 10);
+                fit.padding = inBag ? new RectOffset(14, 12, 8, 9) : new RectOffset(16, 14, 11, 13);
                 var rowIcon = BagIcons.For(it.Id);
                 if (rowIcon)
                 {
@@ -717,17 +831,28 @@ namespace AiOn.UI
             else prt.sizeDelta = new Vector2(pw + 4, ph + 4);
             var edge = UiKit.Box("Edge", piece.transform, new Color(col.r, col.g, col.b, lifted ? 0.2f : 0.9f));
             UiKit.At(edge.rectTransform, 0, ph - 3, pw, 3);
-            var name = ShortName(p.Id, _model.View(p.Id)?.Name) + (wet ? " <color=#f2b33d>젖음!</color>" : "");
-            var tag = UiKit.Box("Tag", piece.transform, new Color(0.04f, 0.06f, 0.07f, lifted ? 0.2f : 0.72f));
-            var t = UiKit.Label("Name", tag.transform, name, 12, new Color(0.95f, 0.96f, 0.94f), TextAnchor.MiddleCenter, FontStyle.Bold);
-            t.resizeTextForBestFit = true; t.resizeTextMinSize = 8; t.resizeTextMaxSize = 13;
+            // a one-cell piece is its photograph alone (the full name shows in the line under the grid on hover / focus);
+            // only a wet paper keeps a tag, saying so
+            bool small = p.W == 1 && p.H == 1;
+            if (small && !wet) return pic;
+            var name = small ? "<color=#f2b33d>젖음!</color>" : ShortName(p.Id, _model.View(p.Id)?.Name) + (wet ? " <color=#f2b33d>젖음!</color>" : "");
+            // the name tag: 18 px (never shrunk) on a near-solid plate, wrapping to a second line on a narrow piece
+            var tag = UiKit.Box("Tag", piece.transform, new Color(0.04f, 0.06f, 0.07f, lifted ? 0.2f : 0.86f));
+            var t = UiKit.LabelPx("Name", tag.transform, name, Readability.Meta, new Color(0.95f, 0.96f, 0.94f), TextAnchor.MiddleCenter, FontStyle.Bold);
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             float tw = Mathf.Min(pw - 4, Mathf.Ceil(t.preferredWidth) + 10);
-            UiKit.At(tag.rectTransform, 2, ph - 3 - 17, tw, 16);
-            UiKit.Fill(t.rectTransform, 3, 0);
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            UiKit.At(tag.rectTransform, 2, ph - 3 - 20, tw, 20);
+            UiKit.Fill(t.rectTransform, 3, 0);
+            float th = Mathf.Min(ph - 6, Mathf.Ceil(t.preferredHeight) + 4);
+            UiKit.At(tag.rectTransform, 2, ph - 3 - th, tw, th);
+            UiKit.Fill(t.rectTransform, 3, 0);
+            if (!Fits(t)) tag.gameObject.SetActive(false); // 글자 크기 아주 크게 on a small piece: the photo alone
             return pic;
         }
+
+        /// <summary>Whether a tile's name fits its box at 18 px and the current 글자 크기 (a little slack); the caller hides it if not.</summary>
+        static bool Fits(Text t) => t && t.preferredHeight <= t.rectTransform.rect.height + 4;
 
         /// <summary>A piece that arrived or moved since the last render drops into place (squash, thump); else none.</summary>
         void Land(RectTransform rt, BagPiece p, int order)
@@ -814,7 +939,10 @@ namespace AiOn.UI
                     {
                         var star = UiKit.Box("StarBg", piece.transform, new Color(0.04f, 0.06f, 0.07f, lifted ? 0.2f : 0.72f));
                         UiKit.At(star.rectTransform, 2, 2, 16, 16);
-                        UiKit.Fill(UiKit.Label("Star", star.transform, "★", 11, new Color(0.24f, 0.78f, 0.71f), TextAnchor.MiddleCenter).rectTransform);
+                        UiKit.At(star.rectTransform, 2, 2, 20, 20);
+                        var st = UiKit.Print("Star", star.transform, "★", Readability.PrintFloor, new Color(0.24f, 0.78f, 0.71f), TextAnchor.MiddleCenter);
+                        UiKit.Fill(st.rectTransform);
+                        st.horizontalOverflow = HorizontalWrapMode.Overflow; st.verticalOverflow = VerticalWrapMode.Overflow;
                     }
                     continue;
                 }
@@ -824,8 +952,9 @@ namespace AiOn.UI
                     o.effectColor = wet ? UiKit.Amber : UiKit.Teal; o.effectDistance = new Vector2(3, -3);
                 }
                 var label = ShortName(p.Id, _model.View(p.Id)?.Name) + (wet ? "\n<color=#7a3d00>젖음!</color>" : "");
-                var t = UiKit.Label("Name", piece.transform, label, 15, new Color(0.05f, 0.07f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold);
-                t.resizeTextForBestFit = true; t.resizeTextMinSize = 10; t.resizeTextMaxSize = 16;
+                // the name on the flat tile: 18 px, never shrunk; where it cannot fit, the tile shows its icon alone and
+                // the full name is in the line under the grid on hover / focus
+                var t = UiKit.LabelPx("Name", piece.transform, label, Readability.Meta, new Color(0.05f, 0.07f, 0.08f), TextAnchor.MiddleCenter, FontStyle.Bold);
                 UiKit.Fill(t.rectTransform, 3, 2);
                 var pic = BagIcons.For(p.Id);
                 if (pic)
@@ -839,16 +968,25 @@ namespace AiOn.UI
                     ic.rectTransform.SetAsFirstSibling();
                     if (small)
                     {
-                        const float strip = 17;
-                        float sz = Mathf.Min(pw - 8, ph - strip - 4);
-                        UiKit.At(ic.rectTransform, (pw - sz) / 2, 3, sz, sz);
-                        var bar = UiKit.Box("NameStrip", piece.transform, new Color(0.04f, 0.06f, 0.07f, lifted ? 0.3f : 0.82f));
-                        UiKit.At(bar.rectTransform, 0, ph - strip, pw, strip);
-                        t.transform.SetParent(bar.transform, false);
-                        UiKit.Fill(t.rectTransform, 2, 0);
-                        t.color = new Color(0.95f, 0.96f, 0.94f);
-                        t.text = ShortName(p.Id, _model.View(p.Id)?.Name) + (wet ? " <color=#f2b33d>젖음</color>" : "");
-                        t.resizeTextMinSize = 8; t.resizeTextMaxSize = 12;
+                        // one cell holds the icon whole; the name is not drawn below 18 px, so only a wet paper keeps a
+                        // strip (saying 젖음) and the full name shows under the grid on hover / focus
+                        if (!wet)
+                        {
+                            float whole = Mathf.Min(pw - 8, ph - 8);
+                            UiKit.At(ic.rectTransform, (pw - whole) / 2, (ph - whole) / 2, whole, whole);
+                            t.gameObject.SetActive(false);
+                        }
+                        else
+                        {
+                            t.text = "<color=#f2b33d>젖음</color>";
+                            float strip = Mathf.Min(ph * 0.6f, Mathf.Max(22, Mathf.Ceil(t.preferredHeight) + 2));
+                            float sz = Mathf.Min(pw - 8, ph - strip - 4);
+                            UiKit.At(ic.rectTransform, (pw - sz) / 2, 3, sz, sz);
+                            var bar = UiKit.Box("NameStrip", piece.transform, new Color(0.04f, 0.06f, 0.07f, lifted ? 0.3f : 0.82f));
+                            UiKit.At(bar.rectTransform, 0, ph - strip, pw, strip);
+                            t.transform.SetParent(bar.transform, false);
+                            UiKit.Fill(t.rectTransform, 2, 0);
+                        }
                     }
                     else if (p.H == 1 && p.W >= 2)
                     {
@@ -861,11 +999,11 @@ namespace AiOn.UI
                         float sz = p.H == 1 ? ph * 0.5f : Mathf.Min(pw - 12, ph * 0.62f - 8);
                         UiKit.At(ic.rectTransform, (pw - sz) / 2, 4, sz, sz);
                         UiKit.At(t.rectTransform, 2, sz + 4, pw - 4, ph - sz - 6);
-                        if (p.H == 1) { t.resizeTextMinSize = 9; t.resizeTextMaxSize = 13; }
                     }
                 }
+                if (t.gameObject.activeSelf && !Fits(t) && pic) t.gameObject.SetActive(false);
                 if (BagRules.PriorityOf(p.Id) != null)
-                    UiKit.At(UiKit.Label("Star", piece.transform, "★", 12, new Color(0.05f, 0.07f, 0.08f, 0.8f), TextAnchor.UpperLeft).rectTransform, 3, 1, 16, 16);
+                    UiKit.At(UiKit.Print("Star", piece.transform, "★", Readability.PrintFloor, new Color(0.05f, 0.07f, 0.08f, 0.85f), TextAnchor.UpperLeft).rectTransform, 3, 1, 20, 20);
             }
             // what left the bag since the last render rustles out
             int gone = 0;
@@ -880,7 +1018,7 @@ namespace AiOn.UI
             _hoverLines.Clear();
             var s = _score = _model.Score(_o.LimitKg);
             bool free = _o.Mode == "free";
-            _scoreHead.text = $"꾸림 평가  <color=#3cc6b5>{s.Total}</color><color=#9aa6ad> / {s.Max}점</color>";
+            _scoreHead.text = $"꾸림 평가  <color=#3cc6b5>{s.Total}</color><color=#b8c4d0> / {s.Max}점</color>";
             _scoreSel = Mathf.Clamp(_scoreSel, 0, Mathf.Max(0, s.Lines.Count - 1));
             int index = 0;
             // the official list: one chip per tag, sized to its text (the 글자 크기 setting can make it 1.5x)
@@ -892,50 +1030,60 @@ namespace AiOn.UI
                 var tag = BagRules.Priorities.FirstOrDefault(p => p.Id == l.Id);
                 bool unready = !l.Ok && tag != null && tag.Items.Concat(tag.Also ?? Array.Empty<string>()).Any(id => _model.BagOf(id) > 0 && !_model.Ready(id));
                 var chip = UiKit.Box("Chip_" + l.Id, _scoreBox, sel ? UiKit.RowSelected : l.Ok ? new Color(0.24f, 0.78f, 0.71f, 0.22f) : new Color(1, 1, 1, 0.06f));
-                var t = UiKit.Label("T", chip.transform, (l.Ok ? "✓ " : "○ ") + l.Label + (unready ? " <color=#f2b33d>!</color>" : ""), 17, l.Ok ? UiKit.Ink : UiKit.Dim, TextAnchor.MiddleCenter);
-                float w = Mathf.Ceil(t.preferredWidth) + 24;
-                chipH = Mathf.Max(32, Mathf.Ceil(t.fontSize * 1.4f) + 8);
-                if (x > 0 && x + w > 620) { x = 0; y += chipH + 6; }
+                var t = UiKit.LabelPx("T", chip.transform, (l.Ok ? "✓ " : "○ ") + l.Label + (unready ? " <color=#f2b33d>!</color>" : ""), Readability.Small, l.Ok ? UiKit.Ink : UiKit.Dim, TextAnchor.MiddleCenter);
+                t.horizontalOverflow = HorizontalWrapMode.Overflow; // a chip is one line, sized to it
+                float w = Mathf.Min(620, Mathf.Ceil(t.preferredWidth) + 28);
+                chipH = Mathf.Max(36, Mathf.Ceil(t.fontSize * 1.4f) + 10);
+                if (x > 0 && x + w > 620) { x = 0; y += chipH + 8; }
                 UiKit.At(chip.rectTransform, x, y, w, chipH);
                 UiKit.Fill(t.rectTransform);
                 if (sel) AddSelOutline(chip.gameObject);
                 _hoverLines.Add((chip.rectTransform, (unready ? $"<color=#f2b33d>({BagCheck.NotReady})</color> " : "") + Explain(l)));
-                x += w + 6;
+                x += w + 8;
                 index++;
             }
-            y += chipH + 10;
+            if (pri.Count > 0) y += chipH + 12;
             foreach (var l in s.Lines.Where(l => l.Kind != "priority"))
             {
                 bool sel = _focus == 3 && index == _scoreSel;
-                string mark = l.Points < 0 ? "<color=#f2b33d>!</color>" : l.Ok ? "<color=#3cc6b5>✓</color>" : "<color=#9aa6ad>○</color>";
+                string mark = l.Points < 0 ? "<color=#f2b33d>!</color>" : l.Ok ? "<color=#3cc6b5>✓</color>" : "<color=#b8c4d0>○</color>";
                 string pts = l.Points > 0 ? $"+{l.Points}" : l.Points < 0 ? $"{l.Points}" : "";
-                string tag = l.Hint ? $"  <size=13><color=#9aa6ad>[{(l.Kind == "weight" ? "게임 규칙" : "게임 힌트")}]</color></size>" : l.Kind == "aid" ? "  <size=13><color=#b9a3e8>[체험 칸]</color></size>" : "";
-                string detail = !free && !string.IsNullOrEmpty(l.Detail) ? $"  <size=15><color=#9aa6ad>{l.Detail}</color></size>" : "";
+                string tag = l.Hint ? $"  <size={Px(Readability.Meta)}><color=#b8c4d0>[{(l.Kind == "weight" ? "게임 규칙" : "게임 힌트")}]</color></size>" : l.Kind == "aid" ? $"  <size={Px(Readability.Meta)}><color=#c7b6ee>[체험 칸]</color></size>" : "";
+                string detail = !free && !string.IsNullOrEmpty(l.Detail) ? $"  <size={Px(Readability.Meta)}><color=#b8c4d0>{l.Detail}</color></size>" : "";
                 Image back = sel ? UiKit.Box("Sel", _scoreBox, UiKit.RowSelected) : null;
-                var t = UiKit.Label("Line_" + l.Id, _scoreBox, $"{mark}  {l.Label}{detail}{tag}  <color=#3cc6b5>{pts}</color>", 18,
+                var t = UiKit.LabelPx("Line_" + l.Id, _scoreBox, $"{mark}  {l.Label}{detail}{tag}  <color=#3cc6b5>{pts}</color>", Readability.Body - 1,
                     l.Ok ? UiKit.Ink : l.Points < 0 ? UiKit.Amber : UiKit.Dim);
-                UiKit.At(t.rectTransform, 0, y, 620, 26);
-                float h = Mathf.Max(26, Mathf.Ceil(t.preferredHeight)); // wraps at a larger text size
-                UiKit.At(t.rectTransform, 0, y, 620, h);
-                if (back) { UiKit.At(back.rectTransform, -6, y - 1, 632, h + 2); AddSelOutline(back.gameObject); }
+                UiKit.At(t.rectTransform, 6, y, 608, 30);
+                float h = Mathf.Max(30, Mathf.Ceil(t.preferredHeight) + 2); // wraps at a larger text size
+                UiKit.At(t.rectTransform, 6, y, 608, h);
+                if (back) { UiKit.At(back.rectTransform, 0, y - 2, 620, h + 4); AddSelOutline(back.gameObject); }
                 _hoverLines.Add((t.rectTransform, Explain(l)));
-                y += h + 1;
+                y += h + 4;
                 index++;
             }
-            UiKit.At(_scoreBox, 0, 190, 620, y);
-            // the why line under the score, three lines tall at any text size; the goals follow it
-            float whyY = 190 + y + 4, whyH = Mathf.Ceil(_why.fontSize * 1.25f * 3) + 4;
-            UiKit.At(_why.rectTransform, 0, whyY, 620, whyH);
-            float headY = whyY + whyH + 6;
-            if (_goalsHead)
-            {
-                int headSize = _goalsHead.GetComponent<Text>().fontSize;
-                UiKit.At(_goalsHead, 0, headY, 620, Mathf.Max(30, headSize + 8));
-                _goalsTop = headY + Mathf.Max(32, headSize + 10);
-            }
-            else _goalsTop = headY;
+            // the box's height; LayoutSide places it, the why line, the goals and the help under the meters
+            _scoreH = y;
+            LayoutSide();
             _hoverShown = null;
             ShowWhy(KeyWhyText());
+            KeepScoreInView();
+        }
+
+        /// <summary>The keyboard on the score (Tab to 평가): the chosen line scrolled into the side's view.</summary>
+        void KeepScoreInView()
+        {
+            if (_focus != 3 || !_sideScroll || !_sideContent || _scoreSel >= _hoverLines.Count) return;
+            var item = _hoverLines[_scoreSel].rt;
+            if (!item) return;
+            float viewH = ((RectTransform)_sideScroll.transform).rect.height, contentH = _sideContent.rect.height;
+            if (contentH <= viewH + 0.5f) return;
+            float top = -_scoreBox.anchoredPosition.y - item.anchoredPosition.y; // both placed top-left (UiKit.At)
+            float bottom = top + item.rect.height;
+            float offset = _sideContent.anchoredPosition.y;
+            if (top < offset) offset = top - 8;
+            else if (bottom > offset + viewH) offset = bottom - viewH + 8;
+            _sideScroll.StopMovement();
+            _sideContent.anchoredPosition = new Vector2(_sideContent.anchoredPosition.x, Mathf.Clamp(offset, 0, contentH - viewH));
         }
 
         static void AddSelOutline(GameObject go)
@@ -959,7 +1107,9 @@ namespace AiOn.UI
         {
             if (text == _hoverShown && text != null) return;
             _hoverShown = text;
-            _why.text = text ?? DefaultWhy;
+            Readability.SetExact(_why, text ?? DefaultWhy); // its grey tags lifted on the dark panel, sizes kept at the floor
+            // a reason longer than the four lines kept for it pushes the goals down (never shrunk)
+            if (_why.preferredHeight + 2 > _whyH + 0.5f) LayoutSide();
         }
 
         /// <summary>An item's name, weight and size, then why it counts (its official-list or 체험 칸 line) or its tip.</summary>
@@ -1006,21 +1156,26 @@ namespace AiOn.UI
         {
             Clear(_help);
             if (_o.Mode == "free") return;
+            _helpH = 0;
             float y = 0;
             if (_o.Mode == "hint")
             {
-                var b = UiKit.Button("HintToggle", _help, _helpOpen ? "힌트 닫기" : "힌트 보기", 18, new Color(1, 1, 1, 0.08f), UiKit.Ink);
-                UiKit.At((RectTransform)b.transform, 0, 0, 150, 36);
-                b.onClick.AddListener(() => { _helpOpen = !_helpOpen; Help(); });
-                y = 42;
+                var b = UiKit.ButtonPx("HintToggle", _help, _helpOpen ? "힌트 닫기" : "힌트 보기", Readability.Button, new Color(1, 1, 1, 0.08f), UiKit.Ink);
+                // as wide and tall as its label at the 글자 크기 (24 px, the button size)
+                var bl = b.GetComponentInChildren<Text>();
+                float bw = Mathf.Max(180, Mathf.Ceil(bl.preferredWidth) + 44), bh = Mathf.Max(46, Mathf.Ceil(bl.preferredHeight) + 18);
+                UiKit.At((RectTransform)b.transform, 0, 0, bw, bh);
+                b.onClick.AddListener(() => { _helpOpen = !_helpOpen; Help(); LayoutSide(); });
+                y = bh + 8;
             }
+            _helpH = y;
             if (!_helpOpen) return;
+            // the tips: secondary body size in the scrolling side, as tall as they are (no box of their own to scroll)
             var lines = new List<string> { "★ 공식 목록부터 채우고, 무게 막대가 넘치지 않게. 자리가 없으면 옮기거나 '정리'." };
             lines.AddRange(_o.Tips.Select(t => "· " + t));
-            var box = UiKit.Rect("Scroll", _help);
-            UiKit.At(box, 0, y, 620, Mathf.Max(36, _help.rect.height - y));
-            var content = UiKit.ScrollList("Tips", box, 2);
-            UiKit.Label("Text", content, string.Join("\n", lines), 16, new Color(0.73f, 0.78f, 0.8f));
+            var text = UiKit.LabelPx("Text", _help, string.Join("\n", lines), Readability.Body - 1, UiKit.Dim);
+            Readability.Paragraph(text, Readability.LineSpacing);
+            _helpH = y + Place(text, 0, y, 620, 30);
         }
 
         static void Clear(Transform t)

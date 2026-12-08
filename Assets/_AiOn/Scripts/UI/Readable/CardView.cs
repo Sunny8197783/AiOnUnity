@@ -80,9 +80,10 @@ namespace AiOn.UI.Readable
             Safe(() => v.Header(box, o, kindLabel, out metaShown));
 
             var head = UiKit.Rect("Head", box);
-            ReadableUi.Col(head, (int)PadX, (int)PadX, 18, 2, 6);
-            UiKit.Label("Title", head, o.Title ?? "", skin.TitleSize, skin.Ink, style: FontStyle.Bold).lineSpacing = 1.05f;
-            if (!metaShown && !string.IsNullOrEmpty(o.Meta)) UiKit.Label("Meta", head, o.Meta, 20, skin.Dim);
+            // one clear heading (the skin's title size), then the meta as a quieter secondary line under it
+            ReadableUi.Col(head, (int)PadX, (int)PadX, 22, 4, 10);
+            UiKit.LabelPx("Title", head, o.Title ?? "", skin.TitleSize, skin.Ink, style: FontStyle.Bold).lineSpacing = 1.1f;
+            if (!metaShown && !string.IsNullOrEmpty(o.Meta)) UiKit.LabelPx("Meta", head, o.Meta, Readability.Body, skin.Dim);
 
             // the body: a column inside a viewport, so it can scroll without moving the header or the actions
             v._wrap = UiKit.Rect("Body", box);
@@ -97,9 +98,9 @@ namespace AiOn.UI.Readable
             {
                 var bubble = v.Content.gameObject.AddComponent<Image>();
                 bubble.color = skin.BubbleBg; bubble.raycastTarget = false; HudTheme.Round(bubble);
-                pad = 22; inner -= pad * 2;
+                pad = 24; inner -= pad * 2;
             }
-            ReadableUi.Col(v.Content, pad, pad, skin.Bubble ? 18 : 14, skin.Bubble ? 20 : 6, CardBody.BlockGap);
+            ReadableUi.Col(v.Content, pad, pad, skin.Bubble ? 20 : 18, skin.Bubble ? 22 : 8, CardBody.BlockGap);
             v.Content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             // only 루머 해부 writes its size tags at the 글자 크기 setting (RumorAnatomy.Px): for every other card small print
@@ -125,7 +126,7 @@ namespace AiOn.UI.Readable
                     if (!string.IsNullOrWhiteSpace(p))
                     {
                         string text = skin.Paper ? ReadableText.StripColor(p) : p;
-                        items.Add(ReadableUi.Raw("Body", v.Content, prescaled ? text : ReadableText.ScaleSizes(text, TextScaler.Scale), CardBody.BodySize, skin.Ink).gameObject);
+                        items.Add(ReadableUi.RawPx("Body", v.Content, prescaled ? text : ReadableText.ScaleSizes(text, TextScaler.Scale), CardBody.BodySize, skin.Ink).gameObject);
                     }
             }
             v._hasBody = items.Count > 0;
@@ -133,7 +134,7 @@ namespace AiOn.UI.Readable
             if (v._hasBody && !reduceMotion && items.Count > 1) v._reveal = RevealGroup.On(v.Content.gameObject, items, 0.08f);
 
             v.Actions = UiKit.Rect("ActionsWrap", box);
-            ReadableUi.Col(v.Actions, (int)PadX, (int)PadX, 16, 26, 8);
+            ReadableUi.Col(v.Actions, (int)PadX, (int)PadX, 20, 30, 10);
 
             if (skin.Pin) Safe(() => Pin(box));
         }
@@ -142,8 +143,8 @@ namespace AiOn.UI.Readable
         {
             var skin = Skin;
             var band = UiKit.Box("Header", box, skin.HeaderBg).rectTransform;
-            ReadableUi.Row(band, (int)PadX, (int)PadX, 10, 10, 10, TextAnchor.MiddleLeft);
-            float iconSize = Mathf.Round(22 * ReadableUi.Grow);
+            ReadableUi.Row(band, (int)PadX, (int)PadX, 12, 12, 12, TextAnchor.MiddleLeft);
+            float iconSize = Mathf.Round(24 * ReadableUi.Grow);
             ReadableUi.Fixed(IconView.Make("Icon", band, skin.Icon, iconSize, skin.Accent), iconSize, iconSize);
             if (!string.IsNullOrEmpty(kindLabel))
             {
@@ -151,14 +152,14 @@ namespace AiOn.UI.Readable
                 {
                     // the broadcast's tag: the kind in white on a red deep enough for white letters
                     var tag = ReadableUi.Rounded("KindTag", band, Color.Lerp(skin.Accent, Color.black, 0.18f));
-                    ReadableUi.Row(tag, 12, 12, 3, 4, 0, TextAnchor.MiddleCenter);
-                    UiKit.Label("Kind", tag.transform, kindLabel, 18, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                    ReadableUi.Row(tag, 12, 12, 4, 5, 0, TextAnchor.MiddleCenter);
+                    UiKit.LabelPx("Kind", tag.transform, kindLabel, Readability.Small, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
                 }
-                else UiKit.Label("Kind", band, kindLabel, 18, skin.Accent, TextAnchor.MiddleLeft, FontStyle.Bold);
+                else UiKit.LabelPx("Kind", band, kindLabel, Readability.Small, skin.Accent, TextAnchor.MiddleLeft, FontStyle.Bold);
             }
             ReadableUi.Flex(UiKit.Rect("Space", band));
             metaShown = skin.MetaInHeader && !string.IsNullOrEmpty(o.Meta) && ReadableText.VisibleLength(o.Meta) <= CardSkins.HeaderMetaMax;
-            if (metaShown) UiKit.Label("Meta", band, o.Meta, 18, skin.Dim, TextAnchor.MiddleRight);
+            if (metaShown) UiKit.LabelPx("Meta", band, o.Meta, Readability.Small, skin.Dim, TextAnchor.MiddleRight);
             if (skin.Stamp) Stamp(band, CardSkins.StampWord, skin);
         }
 
@@ -168,7 +169,7 @@ namespace AiOn.UI.Readable
             var outer = ReadableUi.Rounded("Stamp", parent, skin.Accent);
             var inner = ReadableUi.Rounded("In", outer.transform, skin.HeaderBg);
             UiKit.Fill(inner.rectTransform, 2, 2);
-            var label = ReadableUi.Raw("Word", outer.transform, word, 16, skin.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var label = ReadableUi.RawPx("Word", outer.transform, word, Readability.Meta, skin.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             UiKit.Fill(label.rectTransform);
             ReadableUi.Fixed(outer, Mathf.Ceil(label.preferredWidth) + 28, Mathf.Max(28, Mathf.Ceil(label.preferredHeight) + 8));
             outer.rectTransform.localRotation = Quaternion.Euler(0, 0, -5f);
@@ -245,12 +246,12 @@ namespace AiOn.UI.Readable
 
             // "더 보기 ▼": says there is more, and pages down when clicked
             var plate = ReadableUi.Rounded("More", _wrap, Skin.Paper ? Skin.Ink : HudTheme.SlateDense, raycast: true);
-            var label = ReadableUi.Raw("Text", plate.transform, MoreText, 18, Skin.Paper ? Skin.Bg : HudTheme.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var label = ReadableUi.RawPx("Text", plate.transform, MoreText, Readability.Small, Skin.Paper ? Skin.Bg : HudTheme.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             UiKit.Fill(label.rectTransform);
             var pr = plate.rectTransform;
             pr.anchorMin = pr.anchorMax = pr.pivot = new Vector2(0.5f, 0);
             pr.anchoredPosition = new Vector2(0, 8);
-            pr.sizeDelta = new Vector2(Mathf.Ceil(label.preferredWidth) + 32, Mathf.Max(32, Mathf.Ceil(label.preferredHeight) + 12));
+            pr.sizeDelta = new Vector2(Mathf.Ceil(label.preferredWidth) + 36, Mathf.Max(36, Mathf.Ceil(label.preferredHeight) + 14));
             var button = plate.gameObject.AddComponent<Button>();
             var nav = button.navigation; nav.mode = Navigation.Mode.None; button.navigation = nav;
             button.onClick.AddListener(() => ScrollBy(_view.rect.height * 0.8f));
@@ -342,7 +343,8 @@ namespace AiOn.UI.Readable
             if (decision) UiKit.Height(UiKit.Rect("Gap", host), 4); // a clear breath before the choice
             const float rowWidth = CardView.RowWidth, gap = 12;
             float grow = ReadableUi.Grow;
-            float Natural(CardAction a) => Mathf.Min(rowWidth, Mathf.Max(150, 40 + Mathf.Max(a.Label.Length, (a.Hint?.Length ?? 0) * 0.75f) * 26 * grow));
+            // a label at Readability.Button (24 px: about 24 px a syllable), a hint at Small (20 px)
+            float Natural(CardAction a) => Mathf.Min(rowWidth, Mathf.Max(160, 48 + Mathf.Max(a.Label.Length, (a.Hint?.Length ?? 0) * 0.85f) * 26 * grow));
             float total = -gap; foreach (var a in actions) total += gap + Natural(a);
             bool grid = decision || total > rowWidth;
             int perRow = actions.Count;
@@ -368,9 +370,9 @@ namespace AiOn.UI.Readable
                 var bg = UiKit.Box("Action", row, primary ? UiKit.Teal : decision ? v._idle : skin.Ghost, raycast: true);
                 var b = bg.gameObject.AddComponent<Button>();
                 var colors = b.colors; colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f); colors.pressedColor = new Color(0.85f, 0.85f, 0.85f); b.colors = colors;
-                bg.rectTransform.sizeDelta = new Vector2(w, 58);
-                var col = UiKit.Rect("Col", bg.transform); UiKit.Fill(col, 12, 6);
-                var cv = ReadableUi.Col(col, 0, 0, 0, 0, 5, stretch: false);
+                bg.rectTransform.sizeDelta = new Vector2(w, 60);
+                var col = UiKit.Rect("Col", bg.transform); UiKit.Fill(col, 14, 8);
+                var cv = ReadableUi.Col(col, 0, 0, 0, 0, 6, stretch: false);
                 cv.childAlignment = TextAnchor.MiddleCenter;
                 var e = new Entry { Bg = bg, Rt = bg.rectTransform, Col = col };
                 // the keyboard's or the pad's focus on a card that is not a decision: a bar along the button's foot
@@ -378,14 +380,14 @@ namespace AiOn.UI.Readable
                 ring.anchorMin = new Vector2(0, 0); ring.anchorMax = new Vector2(1, 0); ring.pivot = new Vector2(0.5f, 0);
                 ring.offsetMin = new Vector2(10, 4); ring.offsetMax = new Vector2(-10, 8);
                 e.Ring = ring.gameObject; e.Ring.SetActive(false);
-                e.Label = UiKit.Label("Text", col, a.Label, 24, decision && !skin.Paper ? UiKit.Ink : ink, TextAnchor.MiddleCenter, hints ? FontStyle.Bold : FontStyle.Normal);
-                e.Label.lineSpacing = 1.05f;
+                e.Label = UiKit.LabelPx("Text", col, a.Label, Readability.Button, decision && !skin.Paper ? UiKit.Ink : ink, TextAnchor.MiddleCenter, hints ? FontStyle.Bold : FontStyle.Normal);
+                e.Label.lineSpacing = 1.1f;
                 if (!string.IsNullOrEmpty(a.Hint))
                 {
                     // the consequence, as a small tag under the label
                     e.TagBg = ReadableUi.Rounded("Hint", col, primary ? new Color(0, 0, 0, 0.16f) : ScreenDecor.Over(skin.Flat, skin.Paper ? Color.black : Color.white, 0.10f));
-                    ReadableUi.Row(e.TagBg, 10, 10, 3, 4, 0, TextAnchor.MiddleCenter);
-                    e.Tag = UiKit.Label("Text", e.TagBg.transform, a.Hint, 18, primary ? new Color(0.07f, 0.23f, 0.21f) : skin.Dim, TextAnchor.MiddleCenter);
+                    ReadableUi.Row(e.TagBg, 12, 12, 4, 5, 0, TextAnchor.MiddleCenter);
+                    e.Tag = UiKit.LabelPx("Text", e.TagBg.transform, a.Hint, Readability.Small, primary ? new Color(0.07f, 0.23f, 0.21f) : skin.Dim, TextAnchor.MiddleCenter);
                 }
                 int index = i;
                 b.onClick.AddListener(() => onClick(index));
@@ -395,12 +397,12 @@ namespace AiOn.UI.Readable
                 trig.triggers.Add(entry);
                 v._buttons.Add(e);
             }
-            // every button as tall as the tallest needs (58 plain, 66 a decision, 84 with a hint line, more when text wraps)
-            float need = hints ? 84 : decision ? 66 : 58;
+            // every button as tall as the tallest needs (60 plain, 70 a decision, 92 with a hint line, more when text wraps)
+            float need = hints ? 92 : decision ? 70 : 60;
             foreach (var e in v._buttons)
             {
                 LayoutRebuilder.ForceRebuildLayoutImmediate(e.Col);
-                need = Mathf.Max(need, Mathf.Ceil(LayoutUtility.GetPreferredHeight(e.Col)) + 20);
+                need = Mathf.Max(need, Mathf.Ceil(LayoutUtility.GetPreferredHeight(e.Col)) + 24);
             }
             foreach (var e in v._buttons) e.Rt.sizeDelta = new Vector2(e.Rt.sizeDelta.x, need);
             foreach (var r in v._rows) UiKit.Height(r, need + 6);

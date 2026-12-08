@@ -11,11 +11,17 @@ namespace AiOn.UI.Readable
 {
     static class CardBody
     {
-        public const int LeadSize = 26, BodySize = 23, ValueSize = 22, NoteSize = 18, KeySize = 20, HeadSize = 19, CiteSize = 18, ChipSize = 20;
-        /// <summary>Between blocks; between the bullets of one list.</summary>
-        public const float BlockGap = 16, BulletGap = 9;
-        /// <summary>A table with more rows than this is a reference list (the key table): smaller rows, so it fits one screen.</summary>
-        public const int DenseRows = 10, DenseSize = 20;
+        /// <summary>
+        /// Exact px on the 1920 x 1080 reference (Readability roles, drawn with UiKit.LabelPx): the lead a step above the
+        /// body (primary reading text 24-26), fact values as body, keys / chips / callout heads as secondary text, notes as
+        /// small text and the source strip as meta.
+        /// </summary>
+        public const int LeadSize = 26, BodySize = Readability.Read - 1, ValueSize = Readability.Read - 1, NoteSize = Readability.Small,
+            KeySize = Readability.Body, HeadSize = Readability.Read - 1, CiteSize = Readability.Meta, ChipSize = Readability.Body;
+        /// <summary>Between blocks (about 0.75 em of the body); between the bullets of one list.</summary>
+        public const float BlockGap = 18, BulletGap = 10;
+        /// <summary>A table with more rows than this is a reference list (the key table): tighter rows, so it fits one screen.</summary>
+        public const int DenseRows = 10, DenseSize = Readability.Body;
 
         struct Ctx
         {
@@ -78,19 +84,19 @@ namespace AiOn.UI.Readable
         }
 
         /// <summary>A paragraph; with small print of its own, the two in one block (the note under the text).</summary>
-        static GameObject Para(Transform parent, string name, Block b, int size, Ctx c, float lineSpacing = 1.1f)
+        static GameObject Para(Transform parent, string name, Block b, int size, Ctx c, float lineSpacing = Readability.LineSpacing)
         {
             string text = Prep(b.Text, c, true);
             if (string.IsNullOrEmpty(b.Note))
             {
-                var t = ReadableUi.Raw(name, parent, text, size, c.Skin.Ink);
+                var t = ReadableUi.RawPx(name, parent, text, size, c.Skin.Ink);
                 t.lineSpacing = lineSpacing;
                 return t.gameObject;
             }
             var box = UiKit.Rect(name, parent);
-            ReadableUi.Col(box, 0, 0, 0, 0, 4);
-            ReadableUi.Raw("Text", box, text, size, c.Skin.Ink).lineSpacing = lineSpacing;
-            ReadableUi.Raw("Note", box, Prep(b.Note, c, false), NoteSize, c.Skin.Dim).lineSpacing = 1.05f;
+            ReadableUi.Col(box, 0, 0, 0, 0, 6);
+            ReadableUi.RawPx("Text", box, text, size, c.Skin.Ink).lineSpacing = lineSpacing;
+            ReadableUi.RawPx("Note", box, Prep(b.Note, c, false), NoteSize, c.Skin.Dim).lineSpacing = Readability.LineSpacing;
             return box.gameObject;
         }
 
@@ -99,7 +105,7 @@ namespace AiOn.UI.Readable
             if (!c.Skin.FrameLead) return Para(parent, "Lead", b, LeadSize, c);
             // the post on the evidence board: a framed sheet with the accent down its edge
             var frame = ReadableUi.Rounded("Lead", parent, c.Skin.ChipBg);
-            ReadableUi.Col(frame, 24, 20, 14, 16, 0);
+            ReadableUi.Col(frame, 26, 22, 16, 18, 0);
             ReadableUi.Bar(frame.transform, c.Skin.Accent, 4, 10);
             Para(frame.transform, "Text", b, LeadSize, c);
             return frame.gameObject;
@@ -121,13 +127,13 @@ namespace AiOn.UI.Readable
         {
             var group = UiKit.Rect("Bullets", parent);
             ReadableUi.Col(group, 0, 0, 0, 0, BulletGap);
-            float markW = Mathf.Ceil(30 * ReadableUi.Grow);
+            float markW = Mathf.Ceil(32 * ReadableUi.Grow);
             for (int k = from; k <= to; k++)
             {
                 var b = blocks[k];
                 var row = UiKit.Rect("Bullet", group);
-                ReadableUi.Row(row, 2, 0, 0, 0, 8, TextAnchor.UpperLeft);
-                var mark = ReadableUi.Raw("Mark", row, b.Mark, BodySize, MarkColor(b, c.Skin), TextAnchor.UpperCenter, FontStyle.Bold);
+                ReadableUi.Row(row, 2, 0, 0, 0, 10, TextAnchor.UpperLeft);
+                var mark = ReadableUi.RawPx("Mark", row, b.Mark, BodySize, MarkColor(b, c.Skin), TextAnchor.UpperCenter, FontStyle.Bold);
                 mark.horizontalOverflow = HorizontalWrapMode.Overflow; // a wide glyph never wraps under itself
                 ReadableUi.Fixed(mark, markW, -1);
                 ReadableUi.Flex(Para(row, "Text", b, BodySize, c).transform);
@@ -138,28 +144,28 @@ namespace AiOn.UI.Readable
         static GameObject Table(Transform parent, IReadOnlyList<Block> blocks, int from, int to, Ctx c)
         {
             var box = ReadableUi.Rounded("Table", parent, c.Skin.ChipBg);
-            ReadableUi.Col(box, 18, 18, 4, 4, 0);
+            ReadableUi.Col(box, 20, 20, 6, 6, 0);
             var keys = new List<Text>(to - from + 1);
             float keyW = 0;
             // a long reference list (the 19 keys of 조작법): tighter rows a size smaller, so the whole list is on one screen
             // at 글자 크기 100 % and the first card of the game does not open with rows below the fold
             bool dense = to - from + 1 > DenseRows;
-            int padY = dense ? 4 : 9, valueSize = dense ? DenseSize : ValueSize;
-            float lineSpacing = dense ? 1f : 1.1f;
+            int padY = dense ? 5 : 11, valueSize = dense ? DenseSize : ValueSize, keySize = dense ? Readability.Small : KeySize;
+            float lineSpacing = Readability.LineSpacing;
             for (int k = from; k <= to; k++)
             {
                 var b = blocks[k];
                 if (k > from) ReadableUi.Rule(box.transform, c.Skin.Rule);
                 var row = UiKit.Rect("Row", box.transform);
-                ReadableUi.Row(row, 0, 0, padY, padY, 18, TextAnchor.UpperLeft);
-                var key = ReadableUi.Raw("Key", row, Prep(b.Head, c, false), KeySize, c.Skin.KeyInk, TextAnchor.UpperLeft, FontStyle.Bold);
+                ReadableUi.Row(row, 0, 0, padY, padY, 20, TextAnchor.UpperLeft);
+                var key = ReadableUi.RawPx("Key", row, Prep(b.Head, c, false), keySize, c.Skin.KeyInk, TextAnchor.UpperLeft, FontStyle.Bold);
                 key.lineSpacing = lineSpacing;
                 keyW = Mathf.Max(keyW, key.preferredWidth);
                 keys.Add(key);
                 ReadableUi.Flex(Para(row, "Value", b, valueSize, c, lineSpacing).transform);
             }
             // one key column for the whole table: as wide as its longest key, at most 42 % of the row (longer keys wrap)
-            keyW = Mathf.Clamp(Mathf.Ceil(keyW) + 4, 84, (c.Width - 36) * 0.42f);
+            keyW = Mathf.Clamp(Mathf.Ceil(keyW) + 4, 96, (c.Width - 40) * 0.42f);
             foreach (var key in keys) ReadableUi.Fixed(key, keyW, -1);
             return box.gameObject;
         }
@@ -167,18 +173,18 @@ namespace AiOn.UI.Readable
         static GameObject Chain(Transform parent, Block b, Ctx c)
         {
             var box = UiKit.Rect("Chain", parent);
-            ReadableUi.Col(box, 0, 0, 0, 0, 8);
-            if (!string.IsNullOrEmpty(b.Head)) ReadableUi.Raw("Label", box, b.Head, HeadSize, c.Skin.KeyInk, TextAnchor.UpperLeft, FontStyle.Bold);
-            const float gap = 8, padX = 14;
+            ReadableUi.Col(box, 0, 0, 0, 0, 10);
+            if (!string.IsNullOrEmpty(b.Head)) ReadableUi.RawPx("Label", box, b.Head, HeadSize, c.Skin.KeyInk, TextAnchor.UpperLeft, FontStyle.Bold);
+            const float gap = 10, padX = 16;
             RectTransform row = null;
             float used = 0;
             for (int i = 0; i < b.Steps.Count; i++)
             {
                 if (!row) { row = UiKit.Rect("Steps", box); ReadableUi.Row(row, 0, 0, 0, 0, gap, TextAnchor.MiddleLeft); used = 0; }
-                Text arrow = i > 0 ? ReadableUi.Raw("Arrow", row, "→", ChipSize, c.Skin.Dim, TextAnchor.MiddleCenter) : null;
+                Text arrow = i > 0 ? ReadableUi.RawPx("Arrow", row, "→", ChipSize, c.Skin.Dim, TextAnchor.MiddleCenter) : null;
                 var chip = ReadableUi.Rounded("Step", row, c.Skin.ChipBg);
-                ReadableUi.Row(chip, (int)padX, (int)padX, 7, 7, 0, TextAnchor.MiddleLeft);
-                var label = ReadableUi.Raw("Text", chip.transform, Prep(b.Steps[i], c, true), ChipSize, c.Skin.Ink, TextAnchor.MiddleLeft);
+                ReadableUi.Row(chip, (int)padX, (int)padX, 9, 9, 0, TextAnchor.MiddleLeft);
+                var label = ReadableUi.RawPx("Text", chip.transform, Prep(b.Steps[i], c, true), ChipSize, c.Skin.Ink, TextAnchor.MiddleLeft);
                 float need = label.preferredWidth + padX * 2 + (arrow ? arrow.preferredWidth + gap : 0) + gap;
                 if (used > 0 && used + need > c.Width)
                 {
@@ -197,9 +203,9 @@ namespace AiOn.UI.Readable
         static GameObject Callout(Transform parent, Block b, Ctx c)
         {
             var box = ReadableUi.Rounded("Callout", parent, c.Skin.CalloutBg);
-            ReadableUi.Col(box, 24, 18, 12, 14, 4);
+            ReadableUi.Col(box, 26, 22, 16, 18, 8);
             ReadableUi.Bar(box.transform, c.Skin.Accent, 4, 10);
-            ReadableUi.Raw("Head", box.transform, Prep(b.Head, c, false), HeadSize, c.Skin.Accent, TextAnchor.UpperLeft, FontStyle.Bold);
+            ReadableUi.RawPx("Head", box.transform, Prep(b.Head, c, false), HeadSize, c.Skin.Accent, TextAnchor.UpperLeft, FontStyle.Bold);
             if (!string.IsNullOrEmpty(b.Text)) Para(box.transform, "Text", b, ValueSize, c);
             return box.gameObject;
         }
@@ -208,9 +214,9 @@ namespace AiOn.UI.Readable
         static GameObject Footer(Transform parent, List<Block> cites, Ctx c)
         {
             var box = ReadableUi.Rounded("Sources", parent, c.Skin.FooterBg);
-            ReadableUi.Col(box, 16, 16, 10, 12, 7);
+            ReadableUi.Col(box, 18, 18, 12, 14, 8);
             foreach (var b in cites)
-                ReadableUi.Raw("Source", box.transform, Prep(b.Text, c, false), CiteSize, c.Skin.Dim).lineSpacing = 1.1f;
+                ReadableUi.RawPx("Source", box.transform, Prep(b.Text, c, false), CiteSize, c.Skin.Dim).lineSpacing = Readability.LineSpacing;
             return box.gameObject;
         }
     }

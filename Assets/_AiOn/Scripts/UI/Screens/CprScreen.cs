@@ -46,7 +46,7 @@ namespace AiOn.UI
         public static async Task<JToken> Open(JObject o)
         {
             CprScreen me = null;
-            var r = await Show<CprScreen>(s => { s._o = o ?? new JObject(); me = s; });
+            var r = await Show<CprScreen>(s => { s._o = o ?? new JObject(); me = s; }, W, H);
             if (r is JToken t) return t;
             return me != null && me.L != null ? me.L.Result().ToJson(true) : new JObject();
         }
@@ -59,9 +59,14 @@ namespace AiOn.UI
         string _profile;
         bool _reduce, _wide, _oneButton, _vibrate, _deaf, _lowVision, _demo;
 
-        const float W = 1720, H = 940;
-        static readonly Color Floor = new(0.085f, 0.1f, 0.11f, 1f);
+        // Readability: 60 px taller than before for the heading block and a side column that holds the compress page at
+        // 글자 크기 100% without scrolling (larger sizes scroll the side; the picture keeps its 820 x 776)
+        const float W = 1720, H = 1000;
+        const float Top = 136, SideX = 900, SideW = 780;
         static readonly Color Mat = new(0.2f, 0.26f, 0.3f, 1f);
+        // the flat stage's floor: the 3D set's (ShelterSet) green epoxy, its saw-cut joints and the yellow floor tape
+        static readonly Color EpoxyA = new(0.36f, 0.49f, 0.415f, 1f), EpoxyB = new(0.32f, 0.44f, 0.37f, 1f);
+        static readonly Color FloorJoint = new(0.11f, 0.13f, 0.12f, 0.85f), FloorTape = new(0.92f, 0.74f, 0.16f, 1f);
         static readonly Color Shirt = new(0.42f, 0.47f, 0.52f, 1f);
         static readonly Color Skin = new(0.86f, 0.7f, 0.58f, 1f);
         static readonly Color Sleeve = new(0.24f, 0.33f, 0.4f, 1f);
@@ -69,12 +74,13 @@ namespace AiOn.UI
         static readonly Color Dark = new(0.04f, 0.08f, 0.08f);
 
         RectTransform _stage, _side;
+        ScrollRect _sideScroll;
         Vector2 _handsBase;
         Image[] _sleeves;
         string _handsOf;
         static readonly Color NeighbourSleeve = new(0.2f, 0.36f, 0.72f, 1f);  // 파란 점퍼
         static readonly Color VolunteerSleeve = new(0.85f, 0.7f, 0.18f, 1f); // 노란 조끼 (the arms of a light top)
-        RectTransform _hands, _ring, _point, _padA, _padB, _edge, _torso;
+        RectTransform _hands, _ring, _point, _padA, _padB, _edge, _torso, _countPlate;
         Image _pointImg;
         float _overlayIn = 1f; // 0..1: the beat ring and the chest spot, waiting for the camera's move onto the hands to land
 
@@ -140,14 +146,20 @@ namespace AiOn.UI
             _thumpSrc = Source(0.5f);
             _loopSrc = Source(0.4f);
             _loopSrc.loop = true;
-            _kicker = UiKit.Label("Kicker", Window, CprText.Kicker, 22, UiKit.Dim);
-            UiKit.At(_kicker.rectTransform, 40, 26, 900, 30);
-            _title = UiKit.Label("Title", Window, "", 40, UiKit.Ink, style: FontStyle.Bold);
-            UiKit.At(_title.rectTransform, 40, 52, 1300, 56);
+            _kicker = UiKit.LabelPx("Kicker", Window, CprText.Kicker, Readability.Small, UiKit.Dim);
+            UiKit.At(_kicker.rectTransform, 40, 22, 900, 36);
+            _title = UiKit.LabelPx("Title", Window, "", Readability.Title, UiKit.Ink, style: FontStyle.Bold);
+            UiKit.At(_title.rectTransform, 40, 56, 1640, 72);
             _stage = UiKit.Rect("Stage", Window);
-            UiKit.At(_stage, 40, 124, 820, 776);
-            _side = UiKit.Rect("Side", Window);
-            UiKit.At(_side, 900, 124, 780, 776);
+            UiKit.At(_stage, 40, Top, 820, 776);
+            // the side: a stack whose blocks take their wrapped height (a long fact, 쉬운 한국어 or 글자 크기 150% push the
+            // rest down and the column scrolls) instead of fixed rows the words ran out of; about 31 Hangul a line at 25 px
+            var sideBox = UiKit.Rect("SideBox", Window);
+            UiKit.At(sideBox, SideX, Top, SideW, H - 40 - Top);
+            _side = UiKit.ScrollList("Side", sideBox, Readability.Gap);
+            _side.parent.GetComponent<Image>().color = Color.clear;
+            _side.offsetMin = Vector2.zero; _side.offsetMax = new Vector2(-8, 0);
+            _sideScroll = sideBox.GetComponentInChildren<ScrollRect>();
             BuildStage();
             ShowIntro();
             _origin = RawClock();
@@ -195,7 +207,7 @@ namespace AiOn.UI
         void BuildStage()
         {
             _stage.gameObject.AddComponent<RectMask2D>(); // the forearms run off the bottom edge
-            _studio = AiOn.UI.Studio.CprStudio.Create(this, AiOn.UI.Studio.MiniStudio.PixelsFor(Root.GetComponent<Canvas>(), new Vector2(820, 776)), _reduce);
+            _studio = AiOn.UI.Studio.CprStudio.Create(this, AiOn.UI.Studio.MiniStudio.PixelsFor(Root.GetComponent<Canvas>(), new Vector2(820, 776)), _reduce, _lowVision);
             if (_studio) BuildStudioStage(); else BuildFlatStage();
             BuildStageOverlay();
         }
@@ -224,7 +236,26 @@ namespace AiOn.UI
 
         void BuildFlatStage()
         {
-            UiKit.Fill(Rounded("Floor", _stage, Floor).rectTransform);
+            // the shelter's floor under the mat (not a black void), the same place the 3D set shows (ShelterSet): the
+            // level's green epoxy, mottled where the coat was rolled and worn, its saw-cut joints in a grid, a few scuffs,
+            // and the yellow floor tape between the rows on the rescuer's side
+            UiKit.Fill(Rounded("Floor", _stage, EpoxyA).rectTransform);
+            for (int i = 0; i < 7; i++)
+            {
+                float d = 180 + (i * 53 % 5) * 40;
+                var m = Disc("Mottle", _stage, new Color(EpoxyB.r, EpoxyB.g, EpoxyB.b, 0.55f)); m.preserveAspect = false;
+                Centered(m.rectTransform, (i * 197 + 60) % 820, (i * 311 + 90) % 776, d, d * 0.8f);
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                var sc = Disc("Scuff", _stage, new Color(0.15f, 0.17f, 0.16f, 0.12f)); sc.preserveAspect = false;
+                Centered(sc.rectTransform, (i * 263 + 140) % 820, (i * 173 + 420) % 776, 90 + i * 14, 18 + i * 3);
+            }
+            for (float x = 270; x < 820; x += 270)
+                UiKit.At(UiKit.Box("JointX", _stage, FloorJoint).rectTransform, x, 0, 3, 776);
+            for (float y = 250; y < 776; y += 270)
+                UiKit.At(UiKit.Box("JointY", _stage, FloorJoint).rectTransform, 0, y, 820, 3);
+            UiKit.At(UiKit.Box("Tape", _stage, FloorTape).rectTransform, 46, 0, 12, 776);
             Centered(Rounded("Mat", _stage, Mat).rectTransform, 380, 400, 560, 720);
             // the patient, head up the screen (his right side is on our left)
             Centered(Disc("Hair", _stage, new Color(0.72f, 0.72f, 0.7f, 1)).rectTransform, 380, 104, 158, 158);
@@ -259,11 +290,11 @@ namespace AiOn.UI
             if (_studio)
             {
                 // a dark plate under the meter, the count and the beat dot, so they read over the picture
-                var plate = Rounded("MeterPlate", _stage, new Color(0.03f, 0.05f, 0.06f, 0.72f)).rectTransform;
-                UiKit.At(plate, 704, 186, 110, 466);
-                var countPlate = Rounded("CountPlate", _stage, new Color(0.03f, 0.05f, 0.06f, 0.62f)).rectTransform;
-                UiKit.At(countPlate, 16, 16, 190, 84);
-                _compressOnly.Add(plate.gameObject); _compressOnly.Add(countPlate.gameObject);
+                var plate = Rounded("MeterPlate", _stage, new Color(0.03f, 0.05f, 0.06f, Readability.PlateAlpha)).rectTransform;
+                UiKit.At(plate, 700, 180, 114, 478);
+                _countPlate = Rounded("CountPlate", _stage, new Color(0.03f, 0.05f, 0.06f, Readability.PlateAlpha)).rectTransform;
+                UiKit.At(_countPlate, 16, 16, 190, 84);
+                _compressOnly.Add(plate.gameObject); _compressOnly.Add(_countPlate.gameObject);
             }
             var meter = Rounded("DepthMeter", _stage, new Color(1, 1, 1, _studio ? 0.14f : 0.08f)).rectTransform;
             UiKit.At(meter, 742, 230, 34, 380);
@@ -273,17 +304,22 @@ namespace AiOn.UI
             _depthFillRt = _depthFill.rectTransform;
             _depthFillRt.anchorMin = Vector2.zero; _depthFillRt.anchorMax = new Vector2(1, 0); _depthFillRt.pivot = new Vector2(0.5f, 0);
             _depthFillRt.offsetMin = Vector2.zero; _depthFillRt.offsetMax = Vector2.zero;
-            var lab = UiKit.Label("DepthLabel", _stage, "깊이", 18, UiKit.Dim, TextAnchor.MiddleCenter);
-            UiKit.At(lab.rectTransform, 712, 196, 94, 28);
-            _depthWord = UiKit.Label("DepthWord", _stage, "약 5cm", 16, UiKit.Teal, TextAnchor.MiddleCenter);
-            UiKit.At(_depthWord.rectTransform, 712, 616, 94, 26);
+            // the meter's words: 18 at least, each in a box tall enough for 글자 크기 150% (27 px, 33 a line)
+            var lab = UiKit.LabelPx("DepthLabel", _stage, "깊이", Readability.Meta, UiKit.Ink, TextAnchor.MiddleCenter);
+            UiKit.At(lab.rectTransform, 704, 188, 106, 36);
+            _depthWord = UiKit.LabelPx("DepthWord", _stage, "약 5cm", Readability.Meta, UiKit.Teal, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UiKit.At(_depthWord.rectTransform, 704, 614, 106, 36);
+            _depthWord.horizontalOverflow = HorizontalWrapMode.Overflow;
             _compressOnly.Add(meter.gameObject); _compressOnly.Add(lab.gameObject); _compressOnly.Add(_depthWord.gameObject);
 
-            _count = UiKit.Label("Count", _stage, "", 64, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UiKit.At(_count.rectTransform, 28, 18, 300, 80);
+            _count = HudTheme.WorldShadowed(UiKit.Label("Count", _stage, "", 64, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold)); // over the picture: a plate and a soft shadow
+            float countH = Mathf.Max(80f, Mathf.Ceil(_count.fontSize * 1.25f));
+            UiKit.At(_count.rectTransform, 28, 18, 300, countH);
             // the beat punch grows from the left-middle, where the MiddleLeft number sits (not down from the top-left corner)
             _count.rectTransform.pivot = new Vector2(0f, 0.5f);
-            _count.rectTransform.anchoredPosition = new Vector2(28f, -18f - 40f);
+            _count.rectTransform.anchoredPosition = new Vector2(28f, -18f - countH / 2f);
+            // its plate grows with 글자 크기 (the number is 64 x the scale)
+            if (_countPlate) _countPlate.sizeDelta = new Vector2(Mathf.Max(190f, Mathf.Ceil(_count.fontSize * 2.6f)), countH + 4f);
             _beatDot = Disc("BeatDot", _stage, UiKit.Teal);
             UiKit.At(_beatDot.rectTransform, 744, 40, 30, 30);
             _compressOnly.Add(_count.gameObject); _compressOnly.Add(_beatDot.gameObject);
@@ -310,35 +346,83 @@ namespace AiOn.UI
             _gaugeFill = null;
             _factBoxes.Clear(); _compressFact = null; // destroyed with the side
             _choiceKeys.Clear();
+            _aedSlot = null;
             if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null); // Space must not press a focused button
+            if (_sideScroll) { _sideScroll.StopMovement(); _side.anchoredPosition = new Vector2(_side.anchoredPosition.x, 0); } // a new page starts at its top
         }
 
-        Text SideLabel(string name, string text, int size, Color c, float y, float h, FontStyle st = FontStyle.Normal)
+        // ---- the side's blocks (Readability): exact spec sizes, wrapped lines spaced 1.15, each block its real height
+
+        /// <summary>A paragraph in the side's stack (or in <paramref name="parent"/>).</summary>
+        Text SideLabel(string name, string text, int size, Color c, FontStyle st = FontStyle.Normal, Transform parent = null)
+            => UiKit.LabelPx(name, parent ? parent : _side, text, size, c, TextAnchor.UpperLeft, st);
+
+        /// <summary>
+        /// A line that is rewritten as the page runs (feedback, who presses, a reminder): it keeps the height of
+        /// <paramref name="lines"/> lines even when empty, so the buttons under it do not jump as it comes and goes.
+        /// </summary>
+        Text SlotLabel(string name, string text, int size, Color c, int lines, FontStyle st = FontStyle.Normal, Transform parent = null)
         {
-            var t = UiKit.Label(name, _side, text, size, c, style: st);
-            UiKit.At(t.rectTransform, 0, y, 780, h);
+            var t = SideLabel(name, text, size, c, st, parent);
+            t.gameObject.AddComponent<LayoutElement>().minHeight = Readability.BoxHeight(t.fontSize, lines);
             return t;
         }
 
-        Button SideButton(string label, bool primary, System.Action onClick, float y, float h = 64, float x = 0, float w = 780, int size = 22)
+        /// <summary>Extra air between groups (the stack's own gap is Readability.Gap).</summary>
+        void SideGap(float h) => UiKit.Height(UiKit.Rect("Gap", _side), h);
+
+        /// <summary>A vertical stack inside the side (a group whose children take their wrapped heights).</summary>
+        static VerticalLayoutGroup Stack(GameObject go, float spacing)
         {
-            var b = UiKit.Button(label, _side, label, size, primary ? UiKit.Teal : Ghost, primary ? Dark : UiKit.Ink);
-            UiKit.At((RectTransform)b.transform, x, y, w, h);
+            var v = go.AddComponent<VerticalLayoutGroup>();
+            v.spacing = spacing;
+            v.childControlWidth = true; v.childForceExpandWidth = true;
+            v.childControlHeight = true; v.childForceExpandHeight = false;
+            return v;
+        }
+
+        /// <summary>A side button: its label at button size (24), the button as tall as the wrapped label (minH at least).</summary>
+        Button SideButton(string label, bool primary, System.Action onClick, float minH = 64, int size = Readability.Button, Transform parent = null)
+        {
+            var b = UiKit.ButtonPx(label, parent ? parent : _side, label, size, primary ? UiKit.Teal : Ghost, primary ? Dark : UiKit.Ink);
+            b.GetComponent<Image>().sprite = HudDraw.RoundedSprite; b.GetComponent<Image>().type = Image.Type.Sliced;
             var t = b.GetComponentInChildren<Text>(); t.alignment = TextAnchor.MiddleLeft;
-            UiKit.Fill(t.rectTransform, 22, 4);
+            if (primary) t.fontStyle = FontStyle.Bold;
+            var v = Stack(b.gameObject, 0);
+            v.padding = new RectOffset(24, 24, 12, 12); v.childAlignment = TextAnchor.MiddleLeft;
+            b.gameObject.AddComponent<LayoutElement>().minHeight = minH;
             b.onClick.AddListener(() => { UiSound.Play("click"); onClick(); });
             _nav.Add(b); _navColors.Add(b.GetComponent<Image>().color);
             return b;
         }
 
-        Text Toggle(string label, bool on, float y, System.Action<bool> set)
+        Text Toggle(string label, bool on, System.Action<bool> set)
         {
             Text t = null;
             bool state = on;
             string Mark() => (state ? "■  " : "□  ") + label;
-            var b = SideButton(Mark(), false, () => { state = !state; t.text = Mark(); set(state); }, y, 56);
+            var b = SideButton(Mark(), false, () => { state = !state; t.text = Mark(); set(state); }, 56);
             t = b.GetComponentInChildren<Text>();
             return t;
+        }
+
+        /// <summary>Scrolls the side so this block is in view (the pad's highlight moving past the fold).</summary>
+        void ScrollIntoView(RectTransform item)
+        {
+            if (!_sideScroll || !item || !_sideScroll.viewport) return;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_side);
+            float viewH = _sideScroll.viewport.rect.height, contentH = _side.rect.height;
+            if (contentH <= viewH + 0.5f) return;
+            var corners = new Vector3[4];
+            item.GetWorldCorners(corners);
+            float top = -_side.InverseTransformPoint(corners[1]).y, bottom = -_side.InverseTransformPoint(corners[0]).y;
+            if (float.IsNaN(top) || float.IsNaN(bottom)) return;
+            float offset = _side.anchoredPosition.y;
+            if (top < offset) offset = top - 8;
+            else if (bottom > offset + viewH) offset = bottom - viewH + 8;
+            offset = Mathf.Clamp(offset, 0, contentH - viewH);
+            _sideScroll.StopMovement();
+            _side.anchoredPosition = new Vector2(_side.anchoredPosition.x, offset);
         }
 
         string FactText(string id)
@@ -353,32 +437,25 @@ namespace AiOn.UI
             return f?["source"]?.Type == JTokenType.String ? (string)f["source"] : null;
         }
 
-        const float FactH = 108;
-
-        RectTransform FactBox(string id, float y)
+        /// <summary>
+        /// A fact on its soft teal plate: the words at reading size, the 출처 line under them (18, muted). The plate takes
+        /// the words' wrapped height, so a long fact, 쉬운 한국어 or 글자 크기 150% grow it instead of being shrunk to fit.
+        /// </summary>
+        RectTransform FactBox(string id, Transform parent = null)
         {
             var text = id != null ? FactText(id) : null;
             if (string.IsNullOrEmpty(text)) return null;
             var src = FactSource(id);
-            var box = Rounded("Fact_" + id, _side, new Color(UiKit.Teal.r, UiKit.Teal.g, UiKit.Teal.b, 0.1f)).rectTransform;
-            UiKit.At(box, 0, y, 780, FactH);
-            // fixed box, so the text fits itself into its band: at 글자 크기 150% or in easy Korean a long fact would otherwise
-            // run over the 출처 line and into the next box
-            var t = UiKit.Label("Text", box, text, 19, UiKit.Ink);
-            UiKit.At(t.rectTransform, 18, 8, 744, src != null ? 62 : 92);
-            Fit(t, 12);
-            if (src != null) { var s = UiKit.Label("Source", box, "출처: " + src, 14, UiKit.Dim); UiKit.At(s.rectTransform, 18, 72, 744, 32); Fit(s, 10); }
-            return box;
-        }
-
-        static void Fit(Text t, int min)
-        {
-            t.verticalOverflow = VerticalWrapMode.Truncate;
-            t.resizeTextForBestFit = true; t.resizeTextMinSize = Mathf.Min(min, t.fontSize); t.resizeTextMaxSize = t.fontSize;
+            var img = Rounded("Fact_" + id, parent ? parent : _side, new Color(UiKit.Teal.r, UiKit.Teal.g, UiKit.Teal.b, 0.1f));
+            var v = Stack(img.gameObject, 6);
+            v.padding = new RectOffset(20, 20, 14, 16);
+            UiKit.LabelPx("Text", img.transform, text, Readability.Fact, UiKit.Ink);
+            if (src != null) UiKit.LabelPx("Source", img.transform, "출처: " + src, Readability.Meta, UiKit.Dim);
+            return img.rectTransform;
         }
 
         readonly List<GameObject> _factBoxes = new();
-        RectTransform _compressFact;
+        RectTransform _compressFact, _aedSlot;
 
         /// <summary>A step page's facts (CprText.StepFacts), stacked up from the old place; drawn again after a wrong pick.</summary>
         void ShowStepFacts(CprPhase p, string feedbackId)
@@ -388,7 +465,7 @@ namespace AiOn.UI
             var ids = CprText.StepFacts(p, feedbackId);
             for (int i = 0; i < ids.Count; i++)
             {
-                var box = FactBox(ids[i], 600 - (ids.Count - 1 - i) * (FactH + 8));
+                var box = FactBox(ids[i]); // at the end of the page, under the feedback
                 if (box) _factBoxes.Add(box.gameObject);
             }
         }
@@ -409,14 +486,18 @@ namespace AiOn.UI
             ClearSide();
             _kicker.text = "심폐소생술 · 조작 안내";
             _title.text = "두 손의 리듬";
-            SideLabel("Body", CprText.ControlsLine, 22, UiKit.Ink, 0, 110);
-            SideLabel("Note", "압박 속도는 분당 110회로 고정입니다. 판정을 넓혀도 박자는 느려지지 않습니다.", 19, UiKit.Dim, 116, 60);
-            Toggle(CprText.WideLabel, _wide, 190, v => _wide = v);
-            Toggle(CprText.OneButtonLabel, _oneButton, 256, v => _oneButton = v);
-            Toggle(CprText.VibrateLabel, _vibrate, 322, v => _vibrate = v);
-            SideLabel("OneButton", CprText.OneButtonLine, 18, UiKit.Dim, 390, 50);
-            SideLabel("Practice", CprText.PracticeNote, 18, UiKit.Amber, 450, 56);
-            var start = SideButton("시작 ▶", true, Begin, 700, 70);
+            // the lead (how to press), its note; the three settings as one group; the notes on them; then the way in
+            SideLabel("Body", CprText.ControlsLine, Readability.Read, UiKit.Ink);
+            SideLabel("Note", "압박 속도는 분당 110회로 고정입니다. 판정을 넓혀도 박자는 느려지지 않습니다.", Readability.Body, UiKit.Dim);
+            SideGap(Readability.Gap);
+            Toggle(CprText.WideLabel, _wide, v => _wide = v);
+            Toggle(CprText.OneButtonLabel, _oneButton, v => _oneButton = v);
+            Toggle(CprText.VibrateLabel, _vibrate, v => _vibrate = v);
+            SideLabel("OneButton", CprText.OneButtonLine, Readability.Body, UiKit.Dim);
+            SideGap(Readability.Gap);
+            SideLabel("Practice", CprText.PracticeNote, Readability.Body, UiKit.Amber);
+            SideGap(Readability.GroupGap);
+            var start = SideButton("시작 ▶", true, Begin, 72);
             start.GetComponentInChildren<Text>().alignment = TextAnchor.MiddleCenter;
             _choiceKeys.Add(Begin);
         }
@@ -439,21 +520,23 @@ namespace AiOn.UI
             var p = L.Phase;
             _title.text = CprText.Title(p);
             string body = p == CprPhase.Check ? CprText.CheckBody : p == CprPhase.Call ? CprText.CallBody : CprText.BreathBody;
-            SideLabel("Body", body, 22, UiKit.Ink, 0, 120);
+            // the situation at reading size, the numbered choices right under it (in view at any 글자 크기), then what
+            // the pick did, the breathing clock, and the facts
+            SideLabel("Body", body, Readability.Read, UiKit.Ink);
+            SideGap(4);
             var choices = p == CprPhase.Check ? CprText.CheckChoices : p == CprPhase.Call ? CprText.CallChoices : CprText.BreathChoices;
-            float y = 132;
             for (int i = 0; i < choices.Length; i++)
             {
                 var (id, label) = choices[i];
                 System.Action act = () => Choose(id);
-                SideButton($"{i + 1}  {label}", false, act, y, 74, size: 21); // sized through the 글자 크기 setting, not over it
+                SideButton($"{i + 1}  {label}", false, act, 68); // sized through the 글자 크기 setting, not over it
                 _choiceKeys.Add(act);
-                y += 84;
             }
-            _feedback = SideLabel("Feedback", CprText.Feedback(feedbackId), 21, UiKit.Amber, y + 10, 90);
+            SideGap(4);
+            _feedback = SideLabel("Feedback", CprText.Feedback(feedbackId), Readability.Body + 2, UiKit.Amber);
             if (p == CprPhase.Breath)
             {
-                _timer = SideLabel("Timer", "", 26, UiKit.Teal, y + 100, 40, FontStyle.Bold);
+                _timer = SlotLabel("Timer", "", Readability.Heading, UiKit.Teal, 1, FontStyle.Bold);
                 _shownSecond = -1;
             }
             // the facts: the one behind the feedback (the step just answered) and the breathing check's 10 seconds; a step's
@@ -512,46 +595,62 @@ namespace AiOn.UI
             _title.text = CprText.Title(CprPhase.Compress);
             _hands.gameObject.SetActive(true); _ring.gameObject.SetActive(true);
             foreach (var g in _compressOnly) g.SetActive(true);
-            SideLabel("Body", CprText.CompressBody, 20, UiKit.Dim, 0, 64);
-            _feedback = SideLabel("Feedback", CprText.Feedback(L.Feedback), 30, UiKit.Ink, 70, 84, FontStyle.Bold);
-            _timer = SideLabel("Timer", "", 22, UiKit.Dim, 160, 32);
-            // 장면 바로가기: the AED comes sooner than in the story; say so on the page
-            if (L.Demo) UiKit.At(UiKit.Label("DemoNote", _side, CprText.DemoAedNote, 17, UiKit.Amber, TextAnchor.MiddleRight).rectTransform, 380, 160, 400, 32);
-            SideLabel("GaugeLabel", CprText.GaugeLabel, 19, UiKit.Dim, 200, 28);
-            var track = Rounded("GaugeTrack", _side, new Color(1, 1, 1, 0.1f)).rectTransform;
-            UiKit.At(track, 0, 232, 640, 34);
-            _gaugeFill = Rounded("GaugeFill", track, UiKit.Teal);
-            _gaugeFillRt = _gaugeFill.rectTransform;
-            _gaugeFillRt.anchorMin = Vector2.zero; _gaugeFillRt.anchorMax = new Vector2(0, 1); _gaugeFillRt.pivot = new Vector2(0, 0.5f);
-            _gaugeFillRt.offsetMin = _gaugeFillRt.offsetMax = Vector2.zero;
-            _gaugeWord = UiKit.Label("GaugeWord", _side, "", 22, UiKit.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
-            UiKit.At(_gaugeWord.rectTransform, 650, 232, 130, 34);
-            _who = SideLabel("Who", "", 20, UiKit.Ink, 282, 56);
-            _hint = SideLabel("Hint", "", 20, UiKit.Amber, 340, 56);
-            _aedLabel = SideLabel("Aed", "", 22, UiKit.Ink, 400, 96, FontStyle.Bold);
+            // In the order it is needed while pressing: the dispatcher's line; the big feedback; who presses now and a
+            // reminder; the AED's line (or the breathing check's fact until the first one); the AED and swap buttons; then
+            // the meters (time, count, the gauge) and the keys. Each line keeps its slot when empty, so nothing jumps.
+            // At 글자 크기 100% the page fits the column; larger sizes scroll it, with the buttons still near the top.
+            SideLabel("Body", CprText.CompressBody, Readability.Body, UiKit.Dim);
+            _feedback = SlotLabel("Feedback", CprText.Feedback(L.Feedback), 32, UiKit.Ink, 1, FontStyle.Bold);
+            _who = SlotLabel("Who", "", Readability.Body, UiKit.Ink, 1);
+            _hint = SlotLabel("Hint", "", Readability.Body, UiKit.Amber, 1);
+            // the AED's line and, until it first speaks, the breathing check's fact in its place (one slot of two lines)
+            _aedSlot = UiKit.Rect("AedSlot", _side);
+            Stack(_aedSlot.gameObject, 8);
+            _aedLabel = SideLabel("Aed", "", Readability.Button, UiKit.Ink, FontStyle.Bold, _aedSlot);
+            _aedSlot.gameObject.AddComponent<LayoutElement>().minHeight = Readability.BoxHeight(_aedLabel.fontSize, 2);
             // the breathing check's fact comes with its feedback (never before the pick); it gives way to the first step line
-            _compressFact = FactBox(CprText.FactFor(L.Feedback), 400);
-            _aedButton = SideButton("", true, () => { if (AedByHand) _aedHands.Operate(L, Clock()); else L.AedButton(Clock()); }, 500, 70);
+            _compressFact = FactBox(CprText.FactFor(L.Feedback), _aedSlot);
+            _aedButton = SideButton("", true, () => { if (AedByHand) _aedHands.Operate(L, Clock()); else L.AedButton(Clock()); }, 68);
             _aedImage = _aedButton.GetComponent<Image>();
             _logicPhase = CprPhase.Compress;
             _aedButtonText = _aedButton.GetComponentInChildren<Text>();
             _aedButtonText.alignment = TextAnchor.MiddleCenter;
-            _swap = SideButton(CprText.SwapButton, false, () => L.RequestSwap(Clock(), true), 586, 60);
-            _takeBack = SideButton(CprText.TakeBackButton, false, () => L.TakeBack(Clock()), 586, 60);
-            _vague = SideButton(CprText.VagueSwapButton, false, () => L.RequestSwap(Clock(), false), 652, 56);
-            _skip = SideButton(CprText.SkipButton, false, () => L.SkipToHandover(Clock()), 500, 70);
+            _skip = SideButton(CprText.SkipButton, false, () => L.SkipToHandover(Clock()), 68);
             _skip.gameObject.SetActive(false);
+            _swap = SideButton(CprText.SwapButton, false, () => L.RequestSwap(Clock(), true), 58);
+            _takeBack = SideButton(CprText.TakeBackButton, false, () => L.TakeBack(Clock()), 58);
             if (AedByHand)
             {
-                _clearButton = SideButton(AiOn.Game.HandsOn.AedText.ClearButton, false, () => _aedHands.Clear(L, Clock()), 586, 60);
+                _clearButton = SideButton(AiOn.Game.HandsOn.AedText.ClearButton, false, () => _aedHands.Clear(L, Clock()), 58);
                 _clearButton.gameObject.SetActive(false);
-                _aedFact = SideLabel("AedFact", "", 16, new Color(0.62f, 0.86f, 0.8f), 652, 62);
-                // a larger text scale shrinks the fact to its box rather than running into the key line under it
-                _aedFact.resizeTextForBestFit = true; _aedFact.resizeTextMinSize = 12; _aedFact.resizeTextMaxSize = _aedFact.fontSize;
             }
+            _vague = SideButton(CprText.VagueSwapButton, false, () => L.RequestSwap(Clock(), false), 58);
+            if (AedByHand)
+            {
+                // the hands-on fact behind the AED's line, in the "누가 좀" button's place; it grows with its words
+                _aedFact = SideLabel("AedFact", "", Readability.Small, new Color(0.62f, 0.86f, 0.8f));
+            }
+            SideGap(4);
+            // the meters: the time and count (with the demo's note), then what the rescuer feels
+            _timer = SlotLabel("Timer", "", Readability.Body, UiKit.Dim, 1);
+            // 장면 바로가기: the AED comes sooner than in the story; say so on the page
+            if (L.Demo) SideLabel("DemoNote", CprText.DemoAedNote, Readability.Meta, UiKit.Amber);
+            SideLabel("GaugeLabel", CprText.GaugeLabel, Readability.Small, UiKit.Dim);
+            var gaugeRow = UiKit.Rect("GaugeRow", _side);
+            UiKit.Height(gaugeRow, 36);
+            var track = Rounded("GaugeTrack", gaugeRow, new Color(1, 1, 1, 0.1f)).rectTransform;
+            UiKit.At(track, 0, 1, 620, 34);
+            _gaugeFill = Rounded("GaugeFill", track, UiKit.Teal);
+            _gaugeFillRt = _gaugeFill.rectTransform;
+            _gaugeFillRt.anchorMin = Vector2.zero; _gaugeFillRt.anchorMax = new Vector2(0, 1); _gaugeFillRt.pivot = new Vector2(0, 0.5f);
+            _gaugeFillRt.offsetMin = _gaugeFillRt.offsetMax = Vector2.zero;
+            _gaugeWord = UiKit.LabelPx("GaugeWord", gaugeRow, "", Readability.Body, UiKit.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
+            UiKit.At(_gaugeWord.rectTransform, 630, -4, 140, 44);
+            _gaugeWord.horizontalOverflow = HorizontalWrapMode.Overflow;
+            SideGap(4);
             string keys = _oneButton ? "Space · 클릭 · 터치: 누르기   길게: 교대 요청   Enter: AED 버튼" : "Space · 클릭 · 터치: 누르기   E: 교대 요청   Enter: AED 버튼";
             if (Gamepad.current != null) keys += "\n게임패드 A: 누르기   Y: 교대 요청   X: \"누가 좀\"   RB: AED 버튼";
-            _keys = SideLabel("Keys", keys, 17, UiKit.Dim, 716, 52);
+            _keys = SideLabel("Keys", keys, Readability.Meta, UiKit.Dim);
             _compressKeys = keys;
             _shownPhase = (CprPhase)(-1); _shownSecond = -1; _shownCount = -1;
             _seenPress = L.PressSeq; _depthWord.text = "약 5cm"; _depthWord.color = UiKit.Dim; _depthFillRt.anchorMax = new Vector2(1, 0);
@@ -639,9 +738,11 @@ namespace AiOn.UI
             foreach (var g in _compressOnly) g.SetActive(false);
             _edgeImg.color = new Color(0, 0, 0, 0);
             if (_studio) { _studio.Drive("none", 0f, Vector2.zero, 0f); _studio.Handover(); } // the paramedics have him now: the camera rises
-            SideLabel("Body", CprText.HandoverBody, 24, UiKit.Ink, 0, 170);
-            SideLabel("Done", $"가슴압박 {CprLogic.Clock(L.CompressTime(L.EndAt))} · 압박 {L.Compressions}회 · 교대 {L.Swaps}번", 20, UiKit.Dim, 190, 40);
-            var b = SideButton("돌아보기 ▶", true, ShowDebrief, 700, 70);
+            SideLabel("Body", CprText.HandoverBody, Readability.Read, UiKit.Ink);
+            SideGap(4);
+            SideLabel("Done", $"가슴압박 {CprLogic.Clock(L.CompressTime(L.EndAt))} · 압박 {L.Compressions}회 · 교대 {L.Swaps}번", Readability.Body, UiKit.Dim);
+            SideGap(Readability.GroupGap);
+            var b = SideButton("돌아보기 ▶", true, ShowDebrief, 72);
             b.GetComponentInChildren<Text>().alignment = TextAnchor.MiddleCenter;
             _choiceKeys.Add(ShowDebrief);
             _speech.Say(CprText.HandoverBody);
@@ -657,53 +758,64 @@ namespace AiOn.UI
             Clear(_stage);
             if (_aedHands != null) { _aedHands.Dispose(); _aedHands = null; }
             if (_studio) { Destroy(_studio.gameObject); _studio = null; } // the chart takes the whole left
-            // the chart over the whole left: the true quality and what the gauge showed
+            // the chart over the top of the left: the legend in two rows above it (18 px words, one row at 글자 크기 150%
+            // would run past the box), the true quality and what the gauge showed, the axes' numbers outside the plot
+            const float CW = 820, CH = 384, CL = 64, CR = 24, CT = 88, CB = 44;
             var chartBox = Rounded("ChartBox", _stage, new Color(1, 1, 1, 0.04f)).rectTransform;
-            UiKit.At(chartBox, 0, 0, 820, 470);
+            UiKit.At(chartBox, 0, 0, CW, CH);
             var chartRt = UiKit.Rect("Chart", chartBox);
             chartRt.gameObject.AddComponent<CanvasRenderer>();
             var chart = chartRt.gameObject.AddComponent<CprChart>();
-            UiKit.Fill(chart.rectTransform, 56, 40);
+            var crt = chart.rectTransform;
+            crt.anchorMin = Vector2.zero; crt.anchorMax = Vector2.one;
+            crt.offsetMin = new Vector2(CL, CB); crt.offsetMax = new Vector2(-CR, -CT);
             chart.raycastTarget = false;
             chart.Set(r.Curve, r.Seconds, r.ShallowAt);
+            float plotH = CH - CT - CB, plotW = CW - CL - CR;
             for (int i = 0; i <= 2; i++)
             {
-                var yl = UiKit.Label("Y" + i, chartBox, (i * 50) + "%", 15, UiKit.Dim, TextAnchor.MiddleRight);
-                UiKit.At(yl.rectTransform, 0, 470 - 40 - i * (470 - 80) / 2f - 12, 50, 24);
+                var yl = UiKit.LabelPx("Y" + i, chartBox, (i * 50) + "%", Readability.Meta, UiKit.Dim, TextAnchor.MiddleRight);
+                UiKit.At(yl.rectTransform, 0, CH - CB - i * plotH / 2f - 16, CL - 8, 32);
+                yl.horizontalOverflow = HorizontalWrapMode.Overflow;
             }
-            var xl = UiKit.Label("X", chartBox, "0초", 15, UiKit.Dim); UiKit.At(xl.rectTransform, 56, 436, 100, 24);
-            var xr = UiKit.Label("XEnd", chartBox, CprLogic.Clock(r.Seconds), 15, UiKit.Dim, TextAnchor.UpperRight); UiKit.At(xr.rectTransform, 664, 436, 100, 24);
-            Legend(chartBox, CprChart.TrueColor, CprText.ChartTrue, 56, 8);
-            Legend(chartBox, CprChart.GaugeColor, CprText.ChartGauge, 300, 8);
-            Legend(chartBox, CprChart.SwapColor, "이웃이 누른 구간", 560, 8);
-            Legend(chartBox, new Color(1, 1, 1, 0.25f), "AED", 730, 8);
+            var xl = UiKit.LabelPx("X", chartBox, "0초", Readability.Meta, UiKit.Dim); UiKit.At(xl.rectTransform, CL, CH - CB + 6, 160, 34);
+            var xr = UiKit.LabelPx("XEnd", chartBox, CprLogic.Clock(r.Seconds), Readability.Meta, UiKit.Dim, TextAnchor.UpperRight); UiKit.At(xr.rectTransform, CW - CR - 240, CH - CB + 6, 240, 34);
+            Legend(chartBox, CprChart.TrueColor, CprText.ChartTrue, CL, 10);
+            Legend(chartBox, CprChart.GaugeColor, CprText.ChartGauge, CL + 300, 10);
+            Legend(chartBox, CprChart.SwapColor, "이웃이 누른 구간", CL, 46);
+            Legend(chartBox, new Color(1, 1, 1, 0.25f), "AED", CL + 300, 46);
             if (r.ShallowAt >= 0)
             {
-                float mx = 56 + (float)(r.ShallowAt / System.Math.Max(1, r.Seconds)) * (820 - 112);
-                var ml = UiKit.Label("ShallowMark", chartBox, "얕아지기 시작", 15, UiKit.Red, TextAnchor.UpperRight);
-                UiKit.At(ml.rectTransform, mx - 206, 470 - 40 - 30, 200, 22); // above the time axis, clear of the 100% lines
+                float mx = CL + (float)(r.ShallowAt / System.Math.Max(1, r.Seconds)) * plotW;
+                var ml = UiKit.LabelPx("ShallowMark", chartBox, "얕아지기 시작", Readability.Meta, UiKit.Red, TextAnchor.UpperRight, FontStyle.Bold);
+                UiKit.At(ml.rectTransform, Mathf.Max(CL, mx - 246), CH - CB - 38, 240, 32); // above the time axis, clear of the 100% lines
+                ml.horizontalOverflow = HorizontalWrapMode.Overflow;
             }
-            float y = 490;
+            // under it, what happened, line by line (a scrolling stack if they outgrow the space)
+            var linesBox = UiKit.Rect("Lines", _stage);
+            UiKit.At(linesBox, 0, CH + 16, CW, 776 - CH - 16);
+            var lines = UiKit.ScrollList("DebriefLines", linesBox, 10);
+            lines.parent.GetComponent<Image>().color = Color.clear;
             foreach (var line in CprLogic.DebriefLines(r))
-            {
-                var t = UiKit.Label("Line", _stage, line, 19, UiKit.Ink);
-                UiKit.At(t.rectTransform, 0, y, 820, 60);
-                y += t.preferredHeight > 30 ? 60 : 34;
-            }
-            // right: the judged rows, then the facts behind them
-            float sy = 0;
+                UiKit.LabelPx("Line", lines, line, Readability.Body, UiKit.Ink);
+            // right: the judged rows (a mark and its line), then the facts behind them
             foreach (var row in ev.Rows)
             {
-                var mark = UiKit.Label("Mark", _side, row.Ok ? "✓" : "!", 24, row.Ok ? UiKit.Teal : UiKit.Amber, TextAnchor.UpperCenter, FontStyle.Bold);
-                UiKit.At(mark.rectTransform, 0, sy, 32, 40);
-                var t = UiKit.Label("Row", _side, row.Label, 20, UiKit.Ink);
-                UiKit.At(t.rectTransform, 40, sy + 2, 740, 56);
-                sy += 58;
+                var rowRt = UiKit.Rect("Row", _side);
+                var h = rowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+                h.spacing = 12; h.childAlignment = TextAnchor.UpperLeft;
+                h.childControlWidth = h.childControlHeight = true; h.childForceExpandWidth = h.childForceExpandHeight = false;
+                var mark = UiKit.LabelPx("Mark", rowRt, row.Ok ? "✓" : "!", Readability.Button, row.Ok ? UiKit.Teal : UiKit.Amber, TextAnchor.UpperCenter, FontStyle.Bold);
+                var me = mark.gameObject.AddComponent<LayoutElement>(); me.minWidth = me.preferredWidth = 32;
+                var t = UiKit.LabelPx("Row", rowRt, row.Label, Readability.Body + 1, UiKit.Ink);
+                t.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
             }
-            FactBox("cpr_fatigue", sy + 8);
-            FactBox("cpr_fatigue_why", sy + 8 + FactH + 8);
-            FactBox("cpr_practice", sy + 8 + 2 * (FactH + 8));
-            var b = SideButton("계속 ▶", true, () => Finish(r.ToJson(true)), 706, 70);
+            SideGap(4);
+            FactBox("cpr_fatigue");
+            FactBox("cpr_fatigue_why");
+            FactBox("cpr_practice");
+            SideGap(Readability.GroupGap - Readability.Gap);
+            var b = SideButton("계속 ▶", true, () => Finish(r.ToJson(true)), 72);
             b.GetComponentInChildren<Text>().alignment = TextAnchor.MiddleCenter;
             _choiceKeys.Add(() => Finish(r.ToJson(true)));
             _speech.Say(string.Join(" ", CprLogic.DebriefLines(r)));
@@ -711,8 +823,11 @@ namespace AiOn.UI
 
         static void Legend(RectTransform parent, Color c, string label, float x, float y)
         {
-            UiKit.At(UiKit.Box("Swatch", parent, c).rectTransform, x, y + 9, 22, 6);
-            UiKit.At(UiKit.Label("Legend", parent, label, 15, UiKit.Dim).rectTransform, x + 30, y, 260, 24);
+            // the swatch, then its words (18, muted; one line, growing to the right at a large 글자 크기)
+            UiKit.At(UiKit.Box("Swatch", parent, c).rectTransform, x, y + 12, 24, 8);
+            var t = UiKit.LabelPx("Legend", parent, label, Readability.Meta, UiKit.Dim, TextAnchor.MiddleLeft);
+            UiKit.At(t.rectTransform, x + 32, y, 260, 32);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
         // ---------------------------------------------------------------- clock and input
@@ -1177,7 +1292,9 @@ namespace AiOn.UI
             var text = HoFact(id, out var src);
             if (string.IsNullOrEmpty(text)) return null;
             _aedFactId = id;
-            _aedFact.text = string.IsNullOrEmpty(src) ? text : text + "\n<color=#8FA3A8>" + src + "</color>";
+            // the source on its own line, 18 and muted (#B8C4D0 on the dark panel, not the old grey)
+            var srcSize = AiOn.Settings.SettingsMath.Scaled(Readability.Meta, TextScaler.Scale);
+            _aedFact.text = string.IsNullOrEmpty(src) ? text : text + $"\n<size={srcSize}><color=#B8C4D0>{src}</color></size>";
             return text;
         }
 
@@ -1206,7 +1323,7 @@ namespace AiOn.UI
         {
             if (_cursor >= 0 && _cursor < _nav.Count && _nav[_cursor]) _nav[_cursor].GetComponent<Image>().color = _navColors[_cursor];
             _cursor = i;
-            if (_nav[i]) _nav[i].GetComponent<Image>().color = Color.Lerp(_navColors[i], UiKit.Amber, 0.55f);
+            if (_nav[i]) { _nav[i].GetComponent<Image>().color = Color.Lerp(_navColors[i], UiKit.Amber, 0.55f); ScrollIntoView((RectTransform)_nav[i].transform); }
         }
 
         /// <summary>The breathing check: his chest stays still but gives a gasp every few seconds (still with reduce motion).</summary>

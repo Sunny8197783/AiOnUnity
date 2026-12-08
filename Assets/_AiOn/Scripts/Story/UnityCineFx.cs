@@ -183,7 +183,10 @@ namespace AiOn.Story
         // at max(24px, 5vw) and the hint 34 px up inside the bottom bar at max(16px, 3vw).
         const float Bar = 110, Left = 96, Right = 58;
         static readonly Color TitleInk = new(0xf2 / 255f, 0xef / 255f, 0xe6 / 255f);
-        static readonly Color SubInk = new(0xc9 / 255f, 0xc4 / 255f, 0xb6 / 255f);
+        static readonly Color SubInk = new(0xd4 / 255f, 0xcf / 255f, 0xc2 / 255f);
+        static readonly Color SkipInk = new(Readability.InkMuted.r, Readability.InkMuted.g, Readability.InkMuted.b, 0.9f);
+        // the corner title's type: the place as a heading, the date / time lines as secondary body (px, LabelPx)
+        const int TitleSize = Readability.Heading, SubSize = Readability.Body;
 
         CanvasGroup _titleGroup, _skipGroup;
         RectTransform _titleBox;
@@ -206,14 +209,15 @@ namespace AiOn.Story
             _scrim = new GameObject("Scrim", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             _scrim.transform.SetParent(_titleBox, false);
             _scrim.sprite = SoftScrim(); _scrim.type = Image.Type.Sliced; _scrim.raycastTarget = false;
-            _scrim.color = new Color(0.02f, 0.03f, 0.05f, 0.42f);
+            _scrim.color = new Color(0.02f, 0.03f, 0.05f, 0.58f); // denser: the date line reads on the haze (the edges still fade)
             _scrim.gameObject.SetActive(false);
 
-            var skip = UiKit.Label("CineSkip", root, "Space · 건너뛰기", 13, new Color(1, 1, 1, 0.55f), TextAnchor.LowerRight);
+            // the skip hint inside the bottom bar: a meta line (18 px), muted ink on black (was 13 px at 55 % white)
+            var skip = UiKit.LabelPx("CineSkip", root, "Space · 건너뛰기", Readability.Meta, SkipInk, TextAnchor.LowerRight);
             var srt = skip.rectTransform;
             srt.anchorMin = srt.anchorMax = srt.pivot = new Vector2(1, 0);
-            srt.anchoredPosition = new Vector2(-Right, Bar - 34); // bottom: calc(12vh - 34px)
-            srt.sizeDelta = new Vector2(400, 30);
+            srt.anchoredPosition = new Vector2(-Right, Bar - 40); // inside the bar, room for 글자 크기 아주 크게 (27 px)
+            srt.sizeDelta = new Vector2(440, 36);
             _skipGroup = skip.gameObject.AddComponent<CanvasGroup>();
             _skipGroup.alpha = 0; _skipGroup.blocksRaycasts = false;
 
@@ -259,13 +263,13 @@ namespace AiOn.Story
             {
                 _lines[i] = lines[i] ?? "";
                 bool sub = i > 0;
-                int size = sub ? 16 : 22; // clamp(.82rem,1.6vw,1rem) / clamp(1rem,2.2vw,1.35rem) at 1920
-                var t = UiKit.Label("Line" + i, _titleBox, "", size, sub ? SubInk : TitleInk, TextAnchor.UpperLeft, sub ? FontStyle.Normal : FontStyle.Bold);
+                var t = UiKit.LabelPx("Line" + i, _titleBox, "", sub ? SubSize : TitleSize, sub ? SubInk : TitleInk, TextAnchor.UpperLeft, sub ? FontStyle.Normal : FontStyle.Bold);
                 t.horizontalOverflow = HorizontalWrapMode.Overflow;
                 var sh = t.gameObject.AddComponent<Shadow>();
                 sh.effectColor = new Color(0, 0, 0, 0.85f); sh.effectDistance = new Vector2(1, -1.5f);
-                UiKit.At(t.rectTransform, 0, y, 1100, size * 1.3f);
-                y += size * 1.3f + size * 0.35f;
+                float lh = Mathf.Ceil(t.fontSize * 1.3f); // the drawn size (글자 크기 included), so the lines never run together
+                UiKit.At(t.rectTransform, 0, y, 1100, lh);
+                y += lh + Mathf.Ceil(t.fontSize * (sub ? 0.3f : 0.45f)); // a little more air under the place than between the dates
                 _lineTexts.Add(t);
             }
             float w = 0;

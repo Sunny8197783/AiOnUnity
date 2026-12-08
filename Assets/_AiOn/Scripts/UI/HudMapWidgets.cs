@@ -121,7 +121,7 @@ namespace AiOn.UI
             {
                 var t = UiKit.Label("Name" + i, transform, "", 18, Minor, TextAnchor.MiddleCenter, FontStyle.Bold);
                 t.horizontalOverflow = HorizontalWrapMode.Overflow;
-                var rt = t.rectTransform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(80, 30);
+                var rt = t.rectTransform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(96, 40); // room for a name at 글자 크기 150 %
                 var sh = t.gameObject.AddComponent<Shadow>(); sh.effectColor = new Color(0, 0, 0, 0.6f); sh.effectDistance = new Vector2(1, -1);
                 t.gameObject.SetActive(false);
                 _labels[i] = t;
@@ -141,7 +141,8 @@ namespace AiOn.UI
                 var t = _labels[used++];
                 bool big = HudMapMath.IsCardinal(a);
                 t.text = HudMapMath.CompassName(a);
-                t.fontSize = Mathf.RoundToInt((big ? 14 : 11) * s * 1.05f);
+                // 북 / 동 / 남 / 서 at 21 px, the between names at the 18 px floor (on the 470 px strip), at the 글자 크기 setting
+                t.fontSize = AiOn.Settings.SettingsMath.Scaled(Mathf.Max(Readability.Floor, Mathf.RoundToInt((big ? 16 : 13.7f) * s)), TextScaler.Scale);
                 Color c = HudMapMath.Wrap360(a) == 0 ? North : big ? Cardinal : Minor;
                 float px = (float)x * s;
                 c.a = Mathf.Clamp01((half - Mathf.Abs(px)) / (half * 0.22f)); // the names fade out with the band

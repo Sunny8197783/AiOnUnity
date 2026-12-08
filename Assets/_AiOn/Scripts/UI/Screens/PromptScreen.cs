@@ -34,15 +34,16 @@ namespace AiOn.UI
         protected override void Build()
         {
             float y = 32, inner = W - Pad * 2;
-            var q = UiKit.Label("Question", Window, _question, 28, UiKit.Ink, style: FontStyle.Bold);
+            var q = UiKit.LabelPx("Question", Window, _question, Readability.Heading, UiKit.Ink, style: FontStyle.Bold);
             q.supportRichText = false;
             UiKit.At(q.rectTransform, Pad, y, inner, 40);
-            float qh = Mathf.Max(40, q.preferredHeight);
+            float qh = Mathf.Max(40, Mathf.Ceil(q.preferredHeight) + 2);
             q.rectTransform.sizeDelta = new Vector2(inner, qh);
             y += qh + 18;
 
             var bg = UiKit.Box("Field", Window, new Color(0, 0, 0, 0.35f), raycast: true);
-            UiKit.At(bg.rectTransform, Pad, y, inner, 64);
+            float fieldH = Mathf.Max(64, Mathf.Ceil(Terminal.Px(26) * Readability.LineHeightEm) + 18);
+            UiKit.At(bg.rectTransform, Pad, y, inner, fieldH);
             var ring = bg.gameObject.AddComponent<Outline>();
             ring.effectColor = UiKit.Teal; ring.effectDistance = new Vector2(2, -2);
             var text = UiKit.Label("Text", bg.transform, "", 26, UiKit.Ink, TextAnchor.MiddleLeft);
@@ -61,17 +62,20 @@ namespace AiOn.UI
             _field.onValidateInput = (s, i, c) => c == '\t' || c == '\n' || c == '\r' ? '\0' : c;
             _field.onValueChanged.AddListener(_ => UpdateCounter());
             _field.onEndEdit.AddListener(OnEndEdit);
-            y += 64 + 8;
+            y += fieldH + 10;
 
-            _counter = UiKit.Label("Counter", Window, "", 18, UiKit.Dim, TextAnchor.MiddleRight);
-            UiKit.At(_counter.rectTransform, Pad, y, inner, 26);
-            UiKit.At(UiKit.Label("Hint", Window, "Enter 확인 · Esc 취소", 18, UiKit.Dim, TextAnchor.MiddleLeft).rectTransform, Pad, y, inner, 26);
-            y += 26 + 18;
+            // the key hint on the left and the count on the right, one row (Readability.Small, muted)
+            float rowH = Terminal.Room(Readability.Small);
+            _counter = UiKit.LabelPx("Counter", Window, "", Readability.Small, UiKit.Dim, TextAnchor.MiddleRight);
+            UiKit.At(_counter.rectTransform, Pad, y, inner, rowH);
+            UiKit.At(UiKit.LabelPx("Hint", Window, "Enter 확인 · Esc 취소", Readability.Small, UiKit.Dim, TextAnchor.MiddleLeft).rectTransform, Pad, y, inner, rowH);
+            y += rowH + 22;
 
-            var ok = Action(Window, "확인", true, Submit, W - Pad - 200, y, 200, 58);
-            var cancel = Action(Window, "취소", false, Cancel, W - Pad - 200 - 16 - 180, y, 180, 58);
+            float btnH = Terminal.FitHeight(58);
+            var ok = Action(Window, "확인", true, Submit, W - Pad - 200, y, 200, btnH);
+            var cancel = Action(Window, "취소", false, Cancel, W - Pad - 200 - 16 - 180, y, 180, btnH);
             foreach (var b in new[] { ok, cancel }) { var n = b.navigation; n.mode = Navigation.Mode.None; b.navigation = n; }
-            y += 58 + 32;
+            y += btnH + 32;
 
             Window.sizeDelta = new Vector2(W, y);
             UpdateCounter();

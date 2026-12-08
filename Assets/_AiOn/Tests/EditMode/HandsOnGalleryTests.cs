@@ -6,11 +6,13 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using AiOn.Game;
 using AiOn.Game.HandsOn;
+using AiOn.Settings;
 using AiOn.Story;
 using AiOn.UI;
 using AiOn.UI.HandsOn;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using Mathf = UnityEngine.Mathf;
 using G = AiOn.UI.HandsOn.HandsOnGalleryLogic;
 
 namespace AiOn.Tests
@@ -82,6 +84,22 @@ namespace AiOn.Tests
             Assert.That(h * G.PictureShare(h), Is.GreaterThan(170f), "the picture is no thin strip");
             Assert.That(G.Medium(250f), Is.False);
             Assert.That(G.Medium(G.MaxTileH), Is.False, "a big tile is not a medium one");
+        }
+
+        [Test]
+        public void The_words_under_a_picture_get_their_room_and_the_picture_what_is_left()
+        {
+            float h = G.Layout(6)[0].H;
+            Assert.That(G.PictureHeight(h, 100f), Is.EqualTo(Mathf.Round(h * G.PictureShare(h))), "short words: the picture keeps its share");
+            Assert.That(G.PictureHeight(h, h * 0.6f), Is.EqualTo(Mathf.Round(h * 0.4f)).Within(0.5f), "long words: the picture gives way");
+            Assert.That(G.PictureHeight(h, h), Is.EqualTo(Mathf.Round(h * G.MinPictureShare)), "never below its least share");
+            // the six benches at 글자 크기 아주 크게 (name 26, a two-line blurb 22, foot 20 and their padding) still fit their
+            // tile with the picture above its least share
+            float s = Readability.MaxTextScale;
+            float words = 12 + Readability.BoxHeight(SettingsMath.Scaled(26, s), 1) + 4 + Readability.BoxHeight(SettingsMath.Scaled(Readability.Body, s), 2)
+                + 8 + Readability.BoxHeight(SettingsMath.Scaled(Readability.Small, s), 1) + 14;
+            float tile = G.Layout(6, G.GridW, G.GridH - 48)[0].H; // the grid a little lower under the larger header
+            Assert.That(tile - words, Is.GreaterThanOrEqualTo(tile * G.MinPictureShare), "the words fit under the least picture");
         }
 
         [Test]

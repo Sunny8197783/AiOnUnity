@@ -42,7 +42,12 @@ namespace AiOn.UI
         static readonly Color CardBg = new(1, 1, 1, 0.05f);
         static readonly Color DoneInk = new(0.72f, 0.93f, 0.85f); // #b7ecd9
         static readonly Color Green = new(0.3f, 0.76f, 0.54f); // #4cc38a
-        const string DimHex = "#9aa6ad";
+        const string DimHex = "#b8c4d0"; // Readability.InkMuted: muted text on the dark panel, not the old grey
+
+        // Readability: 80 px wider than before so the side column reads about 29 Hangul a line at 24 px; the scene is
+        // drawn at 1.5x (960 x 540) and the side scrolls when a large 글자 크기 or the guided facts outgrow it
+        const float W = 1800, H = 960, StageW = 960, StageH = 540, Top = 140, SideX = 1032, SideW = W - 40 - SideX;
+        ScrollRect _sideScroll;
 
         // ---------- entry ----------
 
@@ -53,7 +58,7 @@ namespace AiOn.UI
             // 움직임 줄이기: a wrong step must not shake the stage (nothing set Reduced, so every mistake shook)
             logic.Reduced = AiOn.Rendering.AtmosphereDirector.ReduceMotion
                 || (options?["reduceMotion"]?.Type == JTokenType.Boolean && (bool)options["reduceMotion"]);
-            var r = await Show<ExtinguisherScreen>(s => s.L = logic);
+            var r = await Show<ExtinguisherScreen>(s => s.L = logic, W, H);
             return r as JToken ?? logic.Result();
         }
 
@@ -76,51 +81,57 @@ namespace AiOn.UI
             L.Squeezed += () => { if (_steps.TryGetValue("sweep", out var s)) Focus(s.b); };
             L.CloseRequested += () => Finish(L.Result());
 
-            Title(L.Eyebrow, L.Title);
+            // the heading block: a muted eyebrow and the title, with room under it for 글자 크기 150%
+            UiKit.At(UiKit.LabelPx("Kicker", Window, L.Eyebrow ?? "", Readability.Small, UiKit.Dim).rectTransform, 40, 22, 1200, 36);
+            UiKit.At(UiKit.LabelPx("Title", Window, L.Title ?? "", Readability.Title, UiKit.Ink, style: FontStyle.Bold).rectTransform, 40, 56, 1460, 72);
             var chip = L.ModeChip;
             if (chip != null)
             {
                 var c = UiKit.Box("Mode", Window, new Color(0.24f, 0.78f, 0.71f, 0.18f)).rectTransform;
-                UiKit.At(c, 1520, 34, 160, 40);
-                UiKit.Fill(UiKit.Label("Text", c, chip, 22, UiKit.Teal, TextAnchor.MiddleCenter).rectTransform);
+                UiKit.At(c, W - 40 - 200, 34, 200, 50);
+                UiKit.Fill(UiKit.LabelPx("Text", c, chip, Readability.Body, UiKit.Teal, TextAnchor.MiddleCenter).rectTransform, 8, 2);
             }
-            if (L.Practice) UiKit.At(UiKit.Label("Why", Window, ExtinguisherLogic.PracticeNote, 22, UiKit.Dim).rectTransform, 40, 110, 1000, 30);
 
-            // Stage: the scene (640 x 360 in the original, drawn here at 1.575x) and the danger meter.
+            // Stage: the scene (640 x 360 in the original, drawn here at 1.5x) and the danger meter.
             _stage = UiKit.Box("Stage", Window, new Color(0.1f, 0.11f, 0.12f)).rectTransform;
-            UiKit.At(_stage, 40, 150, 1008, 567);
+            UiKit.At(_stage, 40, Top, StageW, StageH);
             _stage.gameObject.AddComponent<RectMask2D>();
-            _scene = new SceneView(_stage, L, 1008f / 640f);
+            _scene = new SceneView(_stage, L, StageW / 640f);
 
+            float keysY = Top + StageH + 18;
             if (!L.Practice)
             {
                 var meter = UiKit.Rect("Danger", Window);
-                UiKit.At(meter, 40, 734, 1008, 60);
-                UiKit.At(UiKit.Label("Label", meter, $"<color=#f2b33d>▲ </color>{L.MeterLabel}", 20, UiKit.Dim).rectTransform, 0, 0, 400, 28);
-                _dangerWord = UiKit.Label("Word", meter, "", 22, UiKit.Ink, TextAnchor.UpperRight, FontStyle.Bold);
-                UiKit.At(_dangerWord.rectTransform, 600, 0, 408, 28);
+                UiKit.At(meter, 40, Top + StageH + 16, StageW, 60);
+                UiKit.At(UiKit.LabelPx("Label", meter, $"<color=#f2b33d>▲ </color>{L.MeterLabel}", Readability.Small, UiKit.Dim).rectTransform, 0, 0, 560, 38);
+                _dangerWord = UiKit.LabelPx("Word", meter, "", Readability.Body, UiKit.Ink, TextAnchor.UpperRight, FontStyle.Bold);
+                UiKit.At(_dangerWord.rectTransform, 560, 0, StageW - 560, 38);
                 var track = UiKit.Box("Track", meter, new Color(1, 1, 1, 0.1f)).rectTransform;
-                UiKit.At(track, 0, 36, 1008, 10);
+                UiKit.At(track, 0, 44, StageW, 12);
+                keysY = Top + StageH + 16 + 60 + 16;
                 _dangerFill = UiKit.Box("Fill", track, Green);
                 var f = _dangerFill.rectTransform;
                 f.anchorMin = Vector2.zero; f.anchorMax = new Vector2(0, 1); f.offsetMin = f.offsetMax = Vector2.zero;
             }
 
-            // Side: help, actions, feedback, retreat (top to bottom, growing with their content).
-            _side = UiKit.Rect("Side", Window);
-            UiKit.At(_side, 1080, 150, 600, 700);
-            var col = _side.gameObject.AddComponent<VerticalLayoutGroup>();
-            col.spacing = 14; col.childAlignment = TextAnchor.UpperLeft;
-            col.childControlWidth = true; col.childForceExpandWidth = true;
-            col.childControlHeight = true; col.childForceExpandHeight = false;
-            _help = Stack("Help", _side, 8);
-            _actions = Stack("Actions", _side, 10);
-            _feedback = UiKit.Label("Feedback", _side, "", 22, UiKit.Teal);
-            (_retreat, _retreatText, _) = TextButton("Retreat", _side, "", 22, ButtonBg, UiKit.Ink, 60);
+            // Side: (the practice note), help, actions, feedback, retreat: top to bottom, growing with their content, in a
+            // column that scrolls when they outgrow it
+            var sideBox = UiKit.Rect("SideBox", Window);
+            UiKit.At(sideBox, SideX, Top, SideW, H - 40 - Top);
+            _side = UiKit.ScrollList("Side", sideBox, 16);
+            _side.parent.GetComponent<Image>().color = Color.clear;
+            _side.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
+            _sideScroll = sideBox.GetComponentInChildren<ScrollRect>();
+            if (L.Practice) UiKit.LabelPx("Why", _side, ExtinguisherLogic.PracticeNote, Readability.Body, UiKit.Dim);
+            _help = Stack("Help", _side, 10);
+            _actions = Stack("Actions", _side, 12);
+            _feedback = UiKit.LabelPx("Feedback", _side, "", Readability.Button, UiKit.Teal);
+            (_retreat, _retreatText, _) = TextButton("Retreat", _side, "", Readability.Button, ButtonBg, UiKit.Ink, 62);
             SetRetreatText($"⤺ {L.RetreatLabel}");
             _retreat.onClick.AddListener(() => { Focus(_retreat); L.RetreatButton(); });
 
-            UiKit.At(UiKit.Label("Keys", Window, ExtinguisherLogic.Keys, 18, UiKit.Dim).rectTransform, 40, 880, 1640, 30);
+            // the keys under the picture (18, muted), wrapping in the left column
+            UiKit.At(UiKit.LabelPx("Keys", Window, ExtinguisherLogic.Keys, Readability.Meta, UiKit.Dim).rectTransform, 40, keysY, StageW, H - 24 - keysY);
 
             if (L.Phase == "decide") RenderDecide(); else RenderAct();
         }
@@ -147,13 +158,13 @@ namespace AiOn.UI
             colors.pressedColor = new Color(0.85f, 0.85f, 0.85f);
             b.colors = colors;
             var lay = img.gameObject.AddComponent<VerticalLayoutGroup>();
-            lay.padding = new RectOffset(18, 18, 12, 12);
+            lay.padding = new RectOffset(22, 22, 14, 14);
             lay.childAlignment = align;
             lay.childControlWidth = true; lay.childForceExpandWidth = true;
             lay.childControlHeight = true; lay.childForceExpandHeight = false;
             var le = img.gameObject.AddComponent<LayoutElement>();
             le.minHeight = minH;
-            var t = UiKit.Label("Text", img.transform, text, size, fg, align);
+            var t = UiKit.LabelPx("Text", img.transform, text, size, fg, align); // exact spec sizes (Readability.Button 24 ...)
             var o = img.gameObject.AddComponent<Outline>();
             o.effectColor = UiKit.Amber; o.effectDistance = new Vector2(3, 3); o.enabled = false;
             return (b, t, img);
@@ -168,12 +179,13 @@ namespace AiOn.UI
 
         static void Next(Button b, bool on) { var o = b ? b.GetComponent<Outline>() : null; if (o) { o.effectColor = UiKit.Amber; o.enabled = on; } }
 
-        void SetRetreatText(string rich) => _retreatText.text = rich;
+        void SetRetreatText(string rich) => Readability.SetExact(_retreatText, rich);
 
         Text Para(Transform parent, string rich, int size, Color color, FontStyle style = FontStyle.Normal) =>
-            UiKit.Label("P", parent, rich, size, color, TextAnchor.UpperLeft, style);
+            UiKit.LabelPx("P", parent, rich, size, color, TextAnchor.UpperLeft, style);
 
-        static string Small(string s) => $"<size=18><color={DimHex}>{s}</color></size>";
+        /// <summary>A fact or tip under a label: 19 px (scaled with 글자 크기; LabelPx keeps tags as written), muted.</summary>
+        static string Small(string s) => $"<size={AiOn.Settings.SettingsMath.Scaled(Readability.Meta + 1, TextScaler.Scale)}><color={DimHex}>{s}</color></size>";
 
         // ---------- decision ----------
 
@@ -182,12 +194,12 @@ namespace AiOn.UI
             var rec = L.Recommended;
             bool guided = L.Mode == "guided";
             ClearPanel(_actions);
-            Para(_actions, ExtinguisherLogic.DecideQuestion, 24, UiKit.Ink, FontStyle.Bold);
+            Para(_actions, ExtinguisherLogic.DecideQuestion, Readability.Heading - 2, UiKit.Ink, FontStyle.Bold);
             Button first = null;
             foreach (var c in L.Choices.Where(c => c.Id == "fight"))
             {
                 var text = $"<b>{c.Label}</b>" + (guided ? string.Concat(Facts(c).Select(t => "\n" + Small(t))) : "");
-                var (b, _, _) = TextButton("Choice_" + c.Id, _actions, text, 24, ButtonBg, UiKit.Ink, 64);
+                var (b, _, _) = TextButton("Choice_" + c.Id, _actions, text, Readability.Button, ButtonBg, UiKit.Ink, 64);
                 Next(b, guided && c.Id == rec);
                 b.onClick.AddListener(() => L.Fight());
                 first ??= b;
@@ -204,7 +216,7 @@ namespace AiOn.UI
                 RectTransform body = null;
                 Text btnText = null;
                 Button hb = null;
-                (hb, btnText, _) = TextButton("HintToggle", _help, "힌트 보기", 20, ButtonBg, UiKit.Ink, 48);
+                (hb, btnText, _) = TextButton("HintToggle", _help, "힌트 보기", Readability.Button, ButtonBg, UiKit.Ink, 50);
                 hb.onClick.AddListener(() =>
                 {
                     Focus(hb);
@@ -212,7 +224,7 @@ namespace AiOn.UI
                     if (body == null)
                     {
                         body = HelpBox(_help);
-                        foreach (var l in lines) Para(body, l, 20, UiKit.Ink);
+                        foreach (var l in lines) Para(body, l, Readability.Body, UiKit.Ink);
                     }
                     body.gameObject.SetActive(open);
                     btnText.text = open ? "힌트 닫기" : "힌트 보기";
@@ -225,7 +237,7 @@ namespace AiOn.UI
         {
             var box = UiKit.Box("HelpBody", parent, new Color(0.24f, 0.78f, 0.71f, 0.08f)).rectTransform;
             var v = box.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(16, 16, 12, 12); v.spacing = 6;
+            v.padding = new RectOffset(20, 20, 14, 16); v.spacing = 8;
             v.childControlWidth = true; v.childForceExpandWidth = true;
             v.childControlHeight = true; v.childForceExpandHeight = false;
             return box;
@@ -247,12 +259,12 @@ namespace AiOn.UI
             if (!L.Practice) SetRetreatText($"⤺ {L.RetreatLabel}");
             ClearPanel(_actions);
             _steps.Clear();
-            Para(_actions, ExtinguisherLogic.ActQuestion, 24, UiKit.Ink, FontStyle.Bold);
+            Para(_actions, ExtinguisherLogic.ActQuestion, Readability.Heading - 2, UiKit.Ink, FontStyle.Bold);
             var list = Stack("Steps", _actions, 8);
             foreach (var s in L.Order)
             {
                 var id = s.Id;
-                var (b, t, img) = TextButton("Step_" + id, list, "", 23, ButtonBg, UiKit.Ink, 62);
+                var (b, t, img) = TextButton("Step_" + id, list, "", Readability.Button, ButtonBg, UiKit.Ink, 64);
                 // Hold progress (the original's --p): a bar filling the button from the left.
                 var fill = UiKit.Box("Hold", img.transform, new Color(0.24f, 0.78f, 0.71f, 0.28f));
                 fill.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
@@ -283,7 +295,7 @@ namespace AiOn.UI
                 var label = L.Step(id)?.Label ?? id;
                 var tip = id == "squeeze" ? ExtinguisherLogic.HoldTip : id == "sweep" ? ExtinguisherLogic.SweepTip : null;
                 var mark = done ? "<color=#4cc38a><b>✓</b></color>" : "○";
-                kv.Value.t.text = $"{mark}  {label}" + (tip != null ? $"   {Small(tip)}" : "");
+                Readability.SetExact(kv.Value.t, $"{mark}  {label}" + (tip != null ? $"   {Small(tip)}" : ""));
                 kv.Value.t.color = done ? DoneInk : UiKit.Ink;
                 Next(kv.Value.b, guided && !done && id == expected);
             }
@@ -293,14 +305,14 @@ namespace AiOn.UI
             void Make(Transform into)
             {
                 if (nx == null) return;
-                Para(into, $"<b>다음: </b>{nx.Label}", 22, UiKit.Ink);
-                foreach (var t in Facts(nx)) Para(into, t, 19, UiKit.Dim);
+                Para(into, $"<b>다음: </b>{nx.Label}", Readability.Body, UiKit.Ink);
+                foreach (var t in Facts(nx)) Para(into, t, Readability.Body - 1, UiKit.Dim);
             }
             if (L.Mode == "guided") Make(HelpBox(_help));
             else if (L.Mode == "hint")
             {
                 Button hb = null;
-                (hb, _, _) = TextButton("Hint", _help, "힌트: 다음 순서", 20, ButtonBg, UiKit.Ink, 48);
+                (hb, _, _) = TextButton("Hint", _help, "힌트: 다음 순서", Readability.Small, ButtonBg, UiKit.Ink, 50);
                 hb.onClick.AddListener(() =>
                 {
                     bool wasFocused = _focused == hb;
@@ -323,7 +335,7 @@ namespace AiOn.UI
             _steps.Clear();
             var card = UiKit.Box("End_" + kind, _actions, CardBg).rectTransform;
             var v = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            v.padding = new RectOffset(20, 20, 16, 16); v.spacing = 10;
+            v.padding = new RectOffset(24, 24, 20, 22); v.spacing = 12;
             v.childControlWidth = true; v.childForceExpandWidth = true;
             v.childControlHeight = true; v.childForceExpandHeight = false;
             var edge = card.gameObject.AddComponent<Outline>();
@@ -338,14 +350,14 @@ namespace AiOn.UI
                 {
                     n++;
                     bool done = L.IsDone(s.Id);
-                    Para(card, $"{n}. {(done ? "<color=#4cc38a>✓</color> " : "○ ")}{s.Label}", 21, done ? DoneInk : UiKit.Dim);
+                    Para(card, $"{n}. {(done ? "<color=#4cc38a>✓</color> " : "○ ")}{s.Label}", Readability.Body, done ? DoneInk : UiKit.Dim);
                 }
-                if (!L.ShoutFirst) Para(card, Fact("fire_shout") ?? "", 19, UiKit.Dim);
-                if (L.Practice) foreach (var t in ExtinguisherLogic.FactTexts(new[] { "ext_1", "ext_2", "ext_3" }, Fact)) Para(card, t, 19, UiKit.Dim);
+                if (!L.ShoutFirst) Para(card, Fact("fire_shout") ?? "", Readability.Body - 1, UiKit.Dim);
+                if (L.Practice) foreach (var t in ExtinguisherLogic.FactTexts(new[] { "ext_1", "ext_2", "ext_3" }, Fact)) Para(card, t, Readability.Body - 1, UiKit.Dim);
             }
-            else Para(card, ExtinguisherLogic.EndBody(kind), 22, UiKit.Ink);
+            else Para(card, ExtinguisherLogic.EndBody(kind), Readability.Read - 1, UiKit.Ink);
 
-            var (ok, okText, _) = TextButton("Ok", card, ExtinguisherLogic.EndOk(kind), 24, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f), 60, TextAnchor.MiddleCenter);
+            var (ok, okText, _) = TextButton("Ok", card, ExtinguisherLogic.EndOk(kind), Readability.Button, UiKit.Teal, new Color(0.04f, 0.08f, 0.08f), 64, TextAnchor.MiddleCenter);
             okText.fontStyle = FontStyle.Bold;
             ok.onClick.AddListener(() => L.Close());
 
@@ -391,12 +403,31 @@ namespace AiOn.UI
                 UiKit.Fill(_ring, -5, -5);
                 _ring.SetAsLastSibling();
                 _ring.gameObject.SetActive(true);
+                ScrollIntoView((RectTransform)b.transform);
             }
             else
             {
                 _ring.SetParent(Window, false);
                 _ring.gameObject.SetActive(false);
             }
+        }
+
+        /// <summary>Scrolls the side so the focused button is in view (Tab past the fold at a large 글자 크기).</summary>
+        void ScrollIntoView(RectTransform item)
+        {
+            if (!_sideScroll || !item || !_sideScroll.viewport || !item.IsChildOf(_side)) return;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_side);
+            float viewH = _sideScroll.viewport.rect.height, contentH = _side.rect.height;
+            if (contentH <= viewH + 0.5f) return;
+            var corners = new Vector3[4];
+            item.GetWorldCorners(corners);
+            float top = -_side.InverseTransformPoint(corners[1]).y, bottom = -_side.InverseTransformPoint(corners[0]).y;
+            if (float.IsNaN(top) || float.IsNaN(bottom)) return;
+            float offset = _side.anchoredPosition.y;
+            if (top < offset) offset = top - 8;
+            else if (bottom > offset + viewH) offset = bottom - viewH + 8;
+            _sideScroll.StopMovement();
+            _side.anchoredPosition = new Vector2(_side.anchoredPosition.x, Mathf.Clamp(offset, 0, contentH - viewH));
         }
 
         void MoveFocus(int step)
@@ -506,7 +537,7 @@ namespace AiOn.UI
                 Put(Img("Handle", C(0xc9c2b4)), 80, FloorY - 120, 8, 4);
                 var sign = Img("Exit", C(0x2e7d4f));
                 Put(sign, 34, FloorY - 262, 50, 18);
-                UiKit.Fill(UiKit.Label("Text", sign.transform, "비상구", Mathf.RoundToInt(11 * k), C(0xe9fff1), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform);
+                UiKit.Fill(UiKit.Print("Text", sign.transform, "비상구", Mathf.Max(Readability.PrintFloor, Mathf.RoundToInt(11 * k)), C(0xe9fff1), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform); // a print on the scene's sign
                 // Floor with perspective lines.
                 Put(Img("Floor", C(0x1b1814)), 0, FloorY, W, H - FloorY);
                 Put(Img("FloorLight", C(0x3b342d), _vgrad), 0, FloorY, W, H - FloorY);
@@ -547,7 +578,7 @@ namespace AiOn.UI
                 Put(Img("BodyLight", new Color(1, 0.48f, 0.4f, 0.6f)), x0 - 2, top, 6, bh);
                 var plate = Img("Plate", C(0xf3f0e8));
                 Put(plate, x0 - 17, top + 36, 34, 46);
-                UiKit.Fill(UiKit.Label("Text", plate.transform, "분말\n소화기", Mathf.RoundToInt(10 * k), C(0xc42a1f), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform);
+                UiKit.Fill(UiKit.Print("Text", plate.transform, "분말\n소화기", Mathf.Max(Readability.PrintFloor, Mathf.RoundToInt(10 * k)), C(0xc42a1f), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform);
                 Put(Img("Head", C(0x2a2c2f)), x0 - 9, top - 16, 18, 18);
                 Rot(Img("Gauge", C(0xe8e8e4), _disc), x0 + 14, top - 6, 14, 14, 0);
                 Rot(Img("GaugeGreen", C(0x2fa35a), _ring), x0 + 14, top - 6, 11, 11, 0);
