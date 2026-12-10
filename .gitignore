@@ -34,3 +34,6 @@ __pycache__/
 # Unity crash-recovery scene backups (kept locally, not committed)
 /Assets/_Recovery/
 /Assets/_Recovery.meta
+
+# machine-specific preview launch config (absolute local paths)
+/.claude/launch.json
