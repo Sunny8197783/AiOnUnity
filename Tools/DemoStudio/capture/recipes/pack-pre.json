@@ -1,0 +1,10 @@
+{"name":"팩 장면 준비 — 타이틀에서 이어하기, 1장 컷신 건너뛰기 (계획판 열기는 pack-open.sh가 확인)",
+ "steps":[
+  {"cmd":"wait","ms":5000,"label":"타이틀이 다 뜰 때까지"},
+  {"cmd":"waitpix","x":290,"y":546,"rgb":[61,199,181],"tol":40,"timeout":40000,"label":"새로 시작 버튼(청록)"},
+  {"cmd":"wait","ms":1500},
+  {"cmd":"click","x":600,"y":546,"label":"이어하기"},
+  {"cmd":"wait","ms":9000},
+  {"cmd":"key","key":"SPACE","hold":1500,"label":"1장 컷신 건너뛰기"},
+  {"cmd":"wait","ms":5000}
+ ]}

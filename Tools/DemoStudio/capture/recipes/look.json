@@ -1,0 +1,33 @@
+{
+  "name": "살펴서 대피 — S11 C9 (타이틀 화면에서 '이어하기', 칸막이 상자를 치운 1장 상태의 저장)",
+  "notes": "저장: work/capture/saves/look-partition.save.json (장면 바로가기 look.json + partitionCleared). 단서 4개(약 14초)를 보면 불이 커져 복도가 막히고, 경량칸막이가 맞는 판단이 된다. 칸막이: Space 길게. 119: 1·3·5·7·8 → Enter.",
+  "steps": [
+    { "cmd": "mark", "label": "title" },
+    { "cmd": "click", "x": 600, "y": 603, "label": "이어하기" },
+    { "cmd": "wait", "ms": 7000 },
+    { "cmd": "mark", "label": "look screen" },
+    { "cmd": "key", "key": "1", "label": "손등으로 문손잡이" }, { "cmd": "wait", "ms": 3800 },
+    { "cmd": "key", "key": "2", "label": "문틈 살피기" }, { "cmd": "wait", "ms": 3800 },
+    { "cmd": "key", "key": "3", "label": "복도 소리 듣기" }, { "cmd": "wait", "ms": 4300 },
+    { "cmd": "key", "key": "4", "label": "집 안 둘러보기 (불이 커짐)" }, { "cmd": "wait", "ms": 4500 },
+    { "cmd": "key", "key": "7", "label": "다 살폈다 · 판단한다" }, { "cmd": "wait", "ms": 2600 },
+    { "cmd": "key", "key": "2", "label": "현관 밖 복도 · 304호 쪽" }, { "cmd": "wait", "ms": 3500 },
+    { "cmd": "mark", "label": "choose partition" },
+    { "cmd": "key", "key": "3", "label": "베란다 경량칸막이를 넘어 옆집으로" }, { "cmd": "wait", "ms": 3800 },
+    { "cmd": "key", "key": "SPACE", "hold": 3500, "label": "칸막이를 발로 차서 부순다" }, { "cmd": "wait", "ms": 2800 },
+    { "cmd": "key", "key": "1" }, { "cmd": "wait", "ms": 600 },
+    { "cmd": "key", "key": "3" }, { "cmd": "wait", "ms": 600 },
+    { "cmd": "key", "key": "5" }, { "cmd": "wait", "ms": 600 },
+    { "cmd": "key", "key": "7" }, { "cmd": "wait", "ms": 600 },
+    { "cmd": "key", "key": "8" }, { "cmd": "wait", "ms": 1200 },
+    { "cmd": "key", "key": "ENTER", "label": "말하기" }, { "cmd": "wait", "ms": 3500 },
+    { "cmd": "key", "key": "1", "label": "돌아보기" },
+    { "cmd": "mark", "label": "S11 review" },
+    { "cmd": "wait", "ms": 7500 },
+    { "cmd": "snap", "name": "look-review" },
+    { "cmd": "key", "key": "1", "label": "계속 (3D로 돌아가며 '내 기록: 준비가 도움이 됐습니다' 카드)" },
+    { "cmd": "mark", "label": "prep card" },
+    { "cmd": "wait", "ms": 8000 },
+    { "cmd": "snap", "name": "look-card" }
+  ]
+}

@@ -1,0 +1,279 @@
+{
+  "name": "소화기 쓰기 — S9 작업대 + S10 1인칭 분사 (장면 바로가기 화면에서 시작)",
+  "notes": "작업대 순서: E 봉인줄 → F 몸통 → E 안전핀 → E 노즐 → Space 손잡이(분사) → Enter 마치기. 1인칭: T 불이야 → R 길게 안전핀 → 아래로 겨누고 Space 누른 채 좌우로 쓸기. 불은 시간이 지나면 커지므로 멈추지 않고 진행. rel 300 ≈ 45°.",
+  "steps": [
+    {
+      "cmd": "mark",
+      "label": "shortcut list"
+    },
+    {
+      "cmd": "click",
+      "x": 1566,
+      "y": 704,
+      "label": "row9 소화기 쓰기 시작"
+    },
+    {
+      "cmd": "wait",
+      "ms": 5000
+    },
+    {
+      "cmd": "mark",
+      "label": "corridor"
+    },
+    {
+      "cmd": "hold",
+      "keys": [
+        "W"
+      ],
+      "ms": 2600
+    },
+    {
+      "cmd": "wait",
+      "ms": 300
+    },
+    {
+      "cmd": "key",
+      "key": "E",
+      "label": "소화기·소화전"
+    },
+    {
+      "cmd": "wait",
+      "ms": 2300
+    },
+    {
+      "cmd": "mark",
+      "label": "S9 bench"
+    },
+    {
+      "cmd": "drag",
+      "x1": 1550,
+      "y1": 650,
+      "x2": 1250,
+      "y2": 640,
+      "ms": 900,
+      "label": "끌어 돌려 보기"
+    },
+    {
+      "cmd": "wait",
+      "ms": 500
+    },
+    {
+      "cmd": "key",
+      "key": "E",
+      "label": "봉인줄 떼기"
+    },
+    {
+      "cmd": "wait",
+      "ms": 1100
+    },
+    {
+      "cmd": "key",
+      "key": "F",
+      "label": "몸통 잡기"
+    },
+    {
+      "cmd": "wait",
+      "ms": 1200
+    },
+    {
+      "cmd": "mark",
+      "label": "pin pull"
+    },
+    {
+      "cmd": "key",
+      "key": "E",
+      "hold": 600,
+      "label": "안전핀 당기기"
+    },
+    {
+      "cmd": "wait",
+      "ms": 1400
+    },
+    {
+      "cmd": "key",
+      "key": "E",
+      "hold": 300,
+      "label": "노즐 빼서 잡기"
+    },
+    {
+      "cmd": "wait",
+      "ms": 1200
+    },
+    {
+      "cmd": "mark",
+      "label": "bench spray"
+    },
+    {
+      "cmd": "keydown",
+      "key": "SPACE",
+      "label": "손잡이 쥐기"
+    },
+    {
+      "cmd": "wait",
+      "ms": 1900
+    },
+    {
+      "cmd": "keyup",
+      "key": "SPACE"
+    },
+    {
+      "cmd": "wait",
+      "ms": 1300
+    },
+    {
+      "cmd": "key",
+      "key": "ENTER",
+      "label": "마치기 · 소화기 들기"
+    },
+    {
+      "cmd": "wait",
+      "ms": 2300
+    },
+    {
+      "cmd": "mark",
+      "label": "S10 first person"
+    },
+    {
+      "cmd": "hold",
+      "keys": [
+        "W"
+      ],
+      "ms": 3000
+    },
+    {
+      "cmd": "wait",
+      "ms": 300
+    },
+    {
+      "cmd": "key",
+      "key": "T",
+      "label": "불이야"
+    },
+    {
+      "cmd": "wait",
+      "ms": 700
+    },
+    {
+      "cmd": "key",
+      "key": "R",
+      "hold": 2500,
+      "label": "안전핀 뽑기 (R 길게)"
+    },
+    {
+      "cmd": "wait",
+      "ms": 300
+    },
+    {
+      "cmd": "rel",
+      "dx": 61,
+      "dy": 132,
+      "ms": 450,
+      "label": "불이 난 곳(상자 밑동)으로 겨누기"
+    },
+    {
+      "cmd": "mark",
+      "label": "S10 spray"
+    },
+    {
+      "cmd": "keydown",
+      "key": "SPACE",
+      "label": "분사"
+    },
+    {
+      "cmd": "rel",
+      "dx": -50,
+      "dy": 0,
+      "ms": 300
+    },
+    {
+      "cmd": "rel",
+      "dx": 100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": -100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": 100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": -100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": 100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": -100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": 100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": -100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": 100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": -100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": 100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": -100,
+      "dy": 0,
+      "ms": 650
+    },
+    {
+      "cmd": "rel",
+      "dx": 50,
+      "dy": 0,
+      "ms": 300
+    },
+    {
+      "cmd": "keyup",
+      "key": "SPACE"
+    },
+    {
+      "cmd": "wait",
+      "ms": 1800
+    },
+    {
+      "cmd": "snap",
+      "name": "ext-end"
+    }
+  ]
+}

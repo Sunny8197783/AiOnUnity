@@ -1,0 +1,25 @@
+{
+ "name": "준비 계획표 D-2 저녁 6/6 → 집 안 대비 — S4 (v3 레이아웃 12-09 빌드; 사용자 저장 1장 D-2 18:30을 이어하기, pack-pre.json + pack-open.sh로 계획판을 연 뒤, --cursor)",
+ "notes": "v3 계획판 카드 중심: 열 x 287/665/1043, 행 y 460/633/805. 오른쪽 '이 일을 한다' (1539,685). 계획판 확인 픽셀 (560,44) 빨강 띠.",
+ "steps": [
+  { "cmd": "waitpix", "x": 560, "y": 44, "rgb": [190, 60, 50], "tol": 70, "timeout": 5000, "label": "계획판 빨강 띠" },
+  { "cmd": "mark", "label": "준비 계획표 D-2 저녁 6/6" },
+  { "cmd": "wait", "ms": 1500 },
+  { "cmd": "move", "x": 665, "y": 460, "ms": 700 },
+  { "cmd": "wait", "ms": 900 },
+  { "cmd": "move", "x": 1043, "y": 460, "ms": 500 },
+  { "cmd": "wait", "ms": 800 },
+  { "cmd": "move", "x": 1043, "y": 633, "ms": 500 },
+  { "cmd": "wait", "ms": 800 },
+  { "cmd": "move", "x": 287, "y": 805, "ms": 700 },
+  { "cmd": "wait", "ms": 500 },
+  { "cmd": "click", "x": 287, "y": 805, "label": "집 안 대비" },
+  { "cmd": "wait", "ms": 1800 },
+  { "cmd": "move", "x": 1539, "y": 685, "ms": 600 },
+  { "cmd": "wait", "ms": 400 },
+  { "cmd": "click", "x": 1539, "y": 685, "label": "이 일을 한다" },
+  { "cmd": "mark", "label": "chose home prep" },
+  { "cmd": "wait", "ms": 4000 },
+  { "cmd": "snap", "name": "after-homeprep-v3" }
+ ]
+}

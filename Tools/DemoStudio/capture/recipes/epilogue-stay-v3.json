@@ -1,0 +1,32 @@
+{
+ "name": "엔딩 시네마틱 미리보기 — S14 (v3 레이아웃 12-09 빌드; 장면 바로가기 화면에서 --pre epilogue-v3-pre.json로 미리보기 목록을 연 뒤 시작). 3 지킨 사람 보기",
+ "steps": [
+  {
+   "cmd": "waitpix",
+   "x": 1420,
+   "y": 572,
+   "rgb": [
+    242,
+    178,
+    61
+   ],
+   "tol": 40,
+   "timeout": 8000,
+   "label": "보기 버튼(노랑) 보임"
+  },
+  {
+   "cmd": "mark",
+   "label": "preview list"
+  },
+  {
+   "cmd": "click",
+   "x": 1458,
+   "y": 572,
+   "label": "3 지킨 사람 보기"
+  },
+  {
+   "cmd": "mark",
+   "label": "epilogue starts"
+  }
+ ]
+}

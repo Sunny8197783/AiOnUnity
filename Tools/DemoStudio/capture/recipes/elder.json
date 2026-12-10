@@ -1,0 +1,164 @@
+{
+ "name": "304호의 계단 — S12 어르신 시점 (장면 바로가기 화면에서)",
+ "steps": [
+  {
+   "cmd": "mark",
+   "label": "shortcut list"
+  },
+  {
+   "cmd": "click",
+   "x": 1566,
+   "y": 394,
+   "label": "row4 304호의 계단"
+  },
+  {
+   "cmd": "wait",
+   "ms": 5000
+  },
+  {
+   "cmd": "click",
+   "x": 1284,
+   "y": 722,
+   "label": "어르신으로"
+  },
+  {
+   "cmd": "wait",
+   "ms": 4500
+  },
+  {
+   "cmd": "mark",
+   "label": "elder at door"
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "1",
+   "label": "촛불을 끄고 나선다"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "mark",
+   "label": "walk with Jeongmin (flashlight)"
+  },
+  {
+   "cmd": "hold",
+   "keys": [
+    "W"
+   ],
+   "ms": 8000
+  },
+  {
+   "cmd": "key",
+   "key": "E",
+   "label": "계단"
+  },
+  {
+   "cmd": "mark",
+   "label": "stairs"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2500
+  },
+  {
+   "cmd": "snap",
+   "name": "elder-stairs-1"
+  },
+  {
+   "cmd": "hold",
+   "keys": [
+    "W"
+   ],
+   "ms": 5000
+  },
+  {
+   "cmd": "snap",
+   "name": "elder-stairs-2"
+  },
+  {
+   "cmd": "hold",
+   "keys": [
+    "W"
+   ],
+   "ms": 5000
+  },
+  {
+   "cmd": "snap",
+   "name": "elder-stairs-3"
+  }
+ ]
+}
