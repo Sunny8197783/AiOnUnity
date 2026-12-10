@@ -1,0 +1,237 @@
+{
+ "name": "살펴서 대피 — S11 재촬영 v4 (최종 빌드 12-10 15:24, 타이틀에서 이어하기, 저장 look-partition-v2; reshoot-s11.sh 흐름: prep-save 후 저장 설치, launch 직후 rec)",
+ "notes": "저장: work/capture/saves/look-partition-v2.save.json = 장면 바로가기 look 저장 + 1장 D-2 18:40 경량칸막이 앞 상자 치움(S5와 같은 시각) + 어르신 선택 '먼저 내려간다'(아무도 일찍 문을 두드리지 않아 살피는 동안 불이 커짐 → 칸막이 판정 초록 ✓ 현관 대신 베란다로). 단서 4개 → 판단 → 칸막이 → 119 → 돌아보기 → 계속(3D 복귀 + 내 기록 카드 D-2 저녁). knocked=false라 카드 뒤에 '알리기' 대화가 뜸(녹화 끝 이후). 12-08 take4 실패: 녹화 시작 1.5초에 누른 이어하기가 타이틀 페이드 중이라 무시됨 → waitpix로 타이틀·살피기 화면을 기다림. v3 좌표: 새로 시작 (290,546) rgb 61,199,181 · 이어하기 (600,546) · 살피기 화면 1번 막대 (1600,316) rgb 79,81,81. 키 순서는 v2와 같음. v4: 좌표·키 순서 v3와 같음.",
+ "steps": [
+  {
+   "cmd": "wait",
+   "ms": 5000,
+   "label": "타이틀이 다 뜰 때까지"
+  },
+  {
+   "cmd": "waitpix",
+   "x": 290,
+   "y": 546,
+   "rgb": [
+    61,
+    199,
+    181
+   ],
+   "tol": 40,
+   "timeout": 30000,
+   "label": "새로 시작 버튼(청록) 보임 (v3)"
+  },
+  {
+   "cmd": "wait",
+   "ms": 1500
+  },
+  {
+   "cmd": "mark",
+   "label": "title"
+  },
+  {
+   "cmd": "click",
+   "x": 600,
+   "y": 546,
+   "label": "이어하기 (v3)"
+  },
+  {
+   "cmd": "waitpix",
+   "x": 290,
+   "y": 546,
+   "rgb": [
+    61,
+    199,
+    181
+   ],
+   "tol": 40,
+   "not": true,
+   "timeout": 8000,
+   "label": "타이틀을 떠남 (v3)"
+  },
+  {
+   "cmd": "waitpix",
+   "x": 1600,
+   "y": 316,
+   "rgb": [
+    79,
+    81,
+    81
+   ],
+   "tol": 20,
+   "timeout": 30000,
+   "label": "살피기 화면 1번 선택지 막대 (v3)"
+  },
+  {
+   "cmd": "wait",
+   "ms": 800
+  },
+  {
+   "cmd": "mark",
+   "label": "look screen"
+  },
+  {
+   "cmd": "key",
+   "key": "1",
+   "label": "손등으로 문손잡이"
+  },
+  {
+   "cmd": "wait",
+   "ms": 3800
+  },
+  {
+   "cmd": "key",
+   "key": "2",
+   "label": "문틈 살피기"
+  },
+  {
+   "cmd": "wait",
+   "ms": 3800
+  },
+  {
+   "cmd": "key",
+   "key": "3",
+   "label": "복도 소리 듣기"
+  },
+  {
+   "cmd": "wait",
+   "ms": 4300
+  },
+  {
+   "cmd": "key",
+   "key": "4",
+   "label": "집 안 둘러보기 (불이 커짐)"
+  },
+  {
+   "cmd": "wait",
+   "ms": 4500
+  },
+  {
+   "cmd": "key",
+   "key": "7",
+   "label": "다 살폈다 · 판단한다"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2600
+  },
+  {
+   "cmd": "key",
+   "key": "2",
+   "label": "현관 밖 복도 · 304호 쪽"
+  },
+  {
+   "cmd": "wait",
+   "ms": 3500
+  },
+  {
+   "cmd": "mark",
+   "label": "choose partition"
+  },
+  {
+   "cmd": "key",
+   "key": "3",
+   "label": "베란다 경량칸막이를 넘어 옆집으로"
+  },
+  {
+   "cmd": "wait",
+   "ms": 3800
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE",
+   "hold": 3500,
+   "label": "칸막이를 발로 차서 부순다"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2800
+  },
+  {
+   "cmd": "key",
+   "key": "1"
+  },
+  {
+   "cmd": "wait",
+   "ms": 600
+  },
+  {
+   "cmd": "key",
+   "key": "3"
+  },
+  {
+   "cmd": "wait",
+   "ms": 600
+  },
+  {
+   "cmd": "key",
+   "key": "5"
+  },
+  {
+   "cmd": "wait",
+   "ms": 600
+  },
+  {
+   "cmd": "key",
+   "key": "7"
+  },
+  {
+   "cmd": "wait",
+   "ms": 600
+  },
+  {
+   "cmd": "key",
+   "key": "8"
+  },
+  {
+   "cmd": "wait",
+   "ms": 1200
+  },
+  {
+   "cmd": "key",
+   "key": "ENTER",
+   "label": "말하기"
+  },
+  {
+   "cmd": "wait",
+   "ms": 3500
+  },
+  {
+   "cmd": "key",
+   "key": "1",
+   "label": "돌아보기"
+  },
+  {
+   "cmd": "mark",
+   "label": "S11 review"
+  },
+  {
+   "cmd": "wait",
+   "ms": 7500
+  },
+  {
+   "cmd": "snap",
+   "name": "look2-review-early-v4"
+  },
+  {
+   "cmd": "snap",
+   "name": "look-review-v4"
+  },
+  {
+   "cmd": "key",
+   "key": "1",
+   "label": "계속 (3D로 돌아가며 '내 기록: 준비가 도움이 됐습니다' 카드)"
+  },
+  {
+   "cmd": "mark",
+   "label": "prep card"
+  },
+  {
+   "cmd": "wait",
+   "ms": 8000
+  },
+  {
+   "cmd": "snap",
+   "name": "look-card-v4"
+  }
+ ]
+}

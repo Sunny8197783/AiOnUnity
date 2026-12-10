@@ -64,7 +64,7 @@
 
 ### 테스트
 
-Window → General → Test Runner → EditMode에서 전체 실행합니다. 현재 **1937개 모두 통과**합니다.
+Window → General → Test Runner → EditMode에서 전체 실행합니다. 현재 **2,088개 중 실패 0**입니다(통과 2,082 · 건너뜀 6: 촬영용 저장을 만드는 생성기라 평소에는 끔).
 원작 대조(parity) 테스트가 장·체크포인트·사실 목록을 지킵니다.
 
 ## 사실과 출처 원칙

@@ -1,0 +1,84 @@
+{
+ "name": "베란다 끝 경량칸막이 앞 상자 치우기 — S5 (v4 최종 빌드 12-10 15:24; S4 직후 같은 판에서, 계획판 이후 3D 집 안 대비 상태). 시작 자리: 베란다 서쪽 끝을 향해 상자에서 약 2m, 아래로 약 30° (partition-v4-nav.json으로 이동).",
+ "notes": "take1과 같은 키 순서. 걸음 뒤 칸막이 안내(E 아이콘 815,834)를 확인하고 E.",
+ "steps": [
+  {
+   "cmd": "mark",
+   "label": "boxes in front of partition"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2200
+  },
+  {
+   "cmd": "hold",
+   "keys": [
+    "W"
+   ],
+   "ms": 420
+  },
+  {
+   "cmd": "waitpix",
+   "x": 815,
+   "y": 834,
+   "rgb": [
+    61,
+    199,
+    181
+   ],
+   "tol": 60,
+   "timeout": 2500,
+   "label": "E 베란다 끝 벽 (경량칸막이) 안내 보임"
+  },
+  {
+   "cmd": "wait",
+   "ms": 500
+  },
+  {
+   "cmd": "key",
+   "key": "E",
+   "label": "베란다 끝 벽 (경량칸막이)"
+  },
+  {
+   "cmd": "mark",
+   "label": "talk"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2500
+  },
+  {
+   "cmd": "snap",
+   "name": "s5-talk1-v4"
+  },
+  {
+   "cmd": "key",
+   "key": "SPACE"
+  },
+  {
+   "cmd": "wait",
+   "ms": 2500
+  },
+  {
+   "cmd": "snap",
+   "name": "s5-talk2-v4"
+  },
+  {
+   "cmd": "key",
+   "key": "1",
+   "label": "상자를 치운다 (10분)"
+  },
+  {
+   "cmd": "mark",
+   "label": "cleared"
+  },
+  {
+   "cmd": "wait",
+   "ms": 5000
+  },
+  {
+   "cmd": "snap",
+   "name": "s5-after-v4"
+  }
+ ]
+}

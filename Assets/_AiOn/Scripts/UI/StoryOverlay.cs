@@ -158,6 +158,21 @@ namespace AiOn.UI
     {
         public static StoryOverlay Instance { get; private set; }
 
+        /// <summary>
+        /// The objective plate's bottom edge in screen pixels (0 = the screen's bottom) while it shows, else null. Panels
+        /// that stack up from the bottom-left (the held extinguisher's) stop under it instead of growing over it.
+        /// </summary>
+        public float? ObjectiveBottomPx
+        {
+            get
+            {
+                if (!_objective || !_objective.activeInHierarchy) return null;
+                var c = new Vector3[4];
+                ((RectTransform)_objective.transform).GetWorldCorners(c); // a screen-space overlay canvas: corners are pixels
+                return c[0].y;
+            }
+        }
+
         // Info labels (original ui/dom.js LABELS and style.css .tag-*).
         static readonly Dictionary<string, (string text, Color color)> Labels = new()
         {

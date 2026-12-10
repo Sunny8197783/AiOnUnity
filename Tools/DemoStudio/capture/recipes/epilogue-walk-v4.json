@@ -1,0 +1,32 @@
+{
+ "name": "엔딩 시네마틱 미리보기 — S14 (v4 최종 빌드 12-10 15:24; 게임을 막 띄운 뒤 --pre epilogue-v4-pre.json로 미리보기 목록을 연 뒤 시작). 5 국도의 끝 보기",
+ "steps": [
+  {
+   "cmd": "waitpix",
+   "x": 1420,
+   "y": 815,
+   "rgb": [
+    242,
+    178,
+    61
+   ],
+   "tol": 40,
+   "timeout": 8000,
+   "label": "보기 버튼(노랑) 보임"
+  },
+  {
+   "cmd": "mark",
+   "label": "preview list"
+  },
+  {
+   "cmd": "click",
+   "x": 1458,
+   "y": 815,
+   "label": "5 국도의 끝 보기"
+  },
+  {
+   "cmd": "mark",
+   "label": "epilogue starts"
+  }
+ ]
+}

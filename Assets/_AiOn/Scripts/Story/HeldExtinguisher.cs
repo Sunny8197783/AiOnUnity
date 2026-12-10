@@ -100,6 +100,8 @@ namespace AiOn.Story
         string _hintShown = "";
         Vector2Int _screenSeen;
         Rect _safeSeen;
+        float _objSeen = -2; // the objective plate's bottom (pixels) the panel was last fitted under; -1 = none showing
+        const float UnderObjectiveGap = 12;
 
         public HeldExtinguisherLogic Logic => _logic;
 
@@ -368,24 +370,30 @@ namespace AiOn.Story
         /// <summary>
         /// Keeps the panel inside the screen's safe area at any resolution and text size: its corner sits above the vitals
         /// at the safe area's left, and it shrinks (never below about half) when the room above is shorter than it is.
+        /// The room above ends under the 현재 목표 plate when that shows (same left column, drawn on top), so the larger
+        /// readable objective never prints over the panel's rows; it refits whenever the objective grows or shrinks.
         /// </summary>
         void LayoutPanel(bool force)
         {
             var root = (RectTransform)_canvas.transform;
             var size = new Vector2Int(Screen.width, Screen.height);
             var safe = Screen.safeArea;
-            if (!force && size == _screenSeen && safe == _safeSeen) return;
-            _screenSeen = size; _safeSeen = safe;
+            float? objPx = StoryOverlay.Instance ? StoryOverlay.Instance.ObjectiveBottomPx : null;
+            float objKey = objPx ?? -1f;
+            if (!force && size == _screenSeen && safe == _safeSeen && Mathf.Abs(objKey - _objSeen) < 0.5f) return;
+            _screenSeen = size; _safeSeen = safe; _objSeen = objKey;
             float k = Screen.width > 0 ? root.rect.width / Screen.width : 1f; // pixels -> canvas units
             float left = safe.xMin * k, bottom = safe.yMin * k, top = (Screen.height - safe.yMax) * k;
             float x = left + HudTheme.Edge, y = bottom + HudTheme.Edge + 128;
             float availW = root.rect.width - x - HudTheme.Edge - (Screen.width - safe.xMax) * k;
-            float availH = root.rect.height - y - top - HudTheme.Edge;
+            float ceiling = root.rect.height - top - HudTheme.Edge; // the highest the panel's top may reach (canvas units from the bottom)
+            if (objPx.HasValue) ceiling = Mathf.Min(ceiling, objPx.Value * k - UnderObjectiveGap);
+            float availH = ceiling - y;
             float s = HeldControls.FitScale(availW, availH, _panel.sizeDelta.x, _panel.sizeDelta.y);
             if (s < 0.999f && availH < _panel.sizeDelta.y * s)
             {
                 // not even scaled does it fit above the vitals: let it come down over the bottom margin instead
-                y = Mathf.Max(bottom + 8f, root.rect.height - top - HudTheme.Edge - _panel.sizeDelta.y * s);
+                y = Mathf.Max(bottom + 8f, ceiling - _panel.sizeDelta.y * s);
             }
             _panel.anchoredPosition = new Vector2(x, y);
             _panel.localScale = Vector3.one * s;

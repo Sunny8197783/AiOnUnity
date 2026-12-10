@@ -1,5 +1,7 @@
 Copy of the contract kept by the scenario studio tool (AiOnScenarioStudio/docs/audit-v4/pack-contract.md); that file wins.
 
+> **출품 빌드(태그 `finals-entry`)에 실린 팩: 0개.** 12-10 커밋 `097283e`에서 시험 팩 「비상구 앞 자전거」(`pk_gwanrisamuso_sobang_jeomgeom`, 14번째 결말 「비워 둔 비상구」)를 뺐습니다. 출품작은 본편 세 장의 완성도에 집중하기로 했기 때문입니다. 팩을 읽는 장치(`Scripts/Game/Packs`, `Scripts/Story/Packs`)와 테스트는 그대로 있습니다.
+
 # Scenario Pack contract v1 (binding)
 
 This file is the single source of truth shared by the Unity runtime (`Assets/_AiOn/Scripts/Game/Packs`,
