@@ -162,6 +162,34 @@ namespace AiOn.Tests
         }
 
         [Test]
+        public void The_3F_stairs_are_never_described_as_blocked()
+        {
+            // final playtest: "계단 막혀있다고 뜸" - the way down is open in every chapter; only the up flight is wet
+            foreach (var power in new[] { true, false })
+            {
+                var c = Ctx(power: power);
+                foreach (var line in ApartmentWorld.Use(c, "stairs3F", "계단").Lines)
+                {
+                    Assert.That(line, Does.Not.Contain("막혀"));
+                    Assert.That(line, Does.Not.Contain("출입 금지"));
+                }
+            }
+            foreach (var line in World.Desc["apartment:stairs3F"](null))
+            {
+                Assert.That(line, Does.Not.Contain("막혀"));
+                Assert.That(line, Does.Contain("내려갈 수 있다"));
+            }
+        }
+
+        [Test]
+        public void The_wet_stairs_notice_is_hidden_with_the_power_off()
+        {
+            Assert.That(World.StairsWetShown("on"), Is.True);
+            Assert.That(World.StairsWetShown(null), Is.True);
+            Assert.That(World.StairsWetShown("off"), Is.False);
+        }
+
+        [Test]
         public void Blackout_descriptions_add_the_verified_fact()
         {
             var c = Ctx(power: false);

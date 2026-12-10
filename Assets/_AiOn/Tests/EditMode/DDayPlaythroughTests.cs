@@ -92,6 +92,139 @@ namespace AiOn.Tests
             g.SetKnow("bagPacked", true);
         }
 
+        // ---- 박 소장 during the alert (final playtest: "관리사무소 아저씨 대피 x") ----
+
+        const double WindowX = 10.4, WindowZ = -4.1; // apartment-level.json npcs.manager: behind the office wall
+
+        [Test]
+        public void AlertManager_OutOfHisOffice_GuidingInTheLobby_GoesUpWhenTold_AndIsGoneUnseen()
+        {
+            var host = new FakeStoryHost();
+            var ctx = host.CreateContext(TestSupport.Rules);
+            var g = host.G;
+            FakePerson m = null;
+            (double x, double z, bool visible, string anim, bool torch) guiding = default, near = default, atDoorSeen = default, upUnseen = default;
+            bool told = false;
+            host.Run(async () =>
+            {
+                await ctx.Goto("apartment", "lobby");
+                m = host.Person("manager");
+                var mgr = new DDay.AlertManager(ctx);
+                host.MoveTo(4, -5.4, 0);
+                mgr.Tick(0.016);
+                guiding = (m.X, m.Z, m.Visible, m.Anim, m.Props.Contains("flashlight"));
+                host.MoveTo(7.4, -4.6, 0); // 정민 walks up to him
+                mgr.Tick(0.016);
+                near = (m.X, m.Z, m.Visible, m.Anim, m.LookX.HasValue);
+                g.SetKnow("elderPick", "manager");
+                told = await Elder.CreateElderDilemma(ctx).ManagerLine();
+                mgr.GoUp();
+                host.PlayerYaw = DDay.AlertManager.Facing(7.4, -4.6, 5.0, -0.5); // watching him go
+                mgr.Tick(0.016);
+                atDoorSeen = (m.X, m.Z, m.Visible, m.Anim, false);
+                host.PlayerYaw = DDay.AlertManager.Facing(7.4, -4.6, 4, -6); // turned to the way out
+                mgr.Tick(0.016);
+                upUnseen = (m.X, m.Z, m.Visible, m.Anim, false);
+            });
+            Assert.That((guiding.x, guiding.z), Is.Not.EqualTo((WindowX, WindowZ)), "he does not stay at his window");
+            Assert.That((guiding.x, guiding.z), Is.EqualTo((DDay.AlertManager.GuideX, DDay.AlertManager.GuideZ)), "out on the lobby side");
+            Assert.That(guiding.visible && guiding.torch, Is.True, "with his torch");
+            Assert.That(guiding.anim, Is.EqualTo("point"), "pointing the way out");
+            Assert.That(near.anim, Is.EqualTo("idle"));
+            Assert.That(near.torch, Is.True, "turned to 정민 (LookAt set)");
+            Assert.That(told, Is.True);
+            Assert.That(m.Walked, Is.EqualTo(new[] { DDay.AlertManager.UpPath[0], DDay.AlertManager.UpPath[1] }), "across the lobby to the stair door");
+            Assert.That(atDoorSeen.visible, Is.True, "not vanishing in front of 정민");
+            Assert.That(upUnseen.visible, Is.False, "up the stairs once 정민 looked away");
+            Assert.That((upUnseen.x, upUnseen.z), Is.EqualTo(DDay.AlertManager.UpPath[2]));
+            Assert.That(host.Talks.Count, Is.EqualTo(2), "his two lines and nothing more: the staging is silent");
+        }
+
+        [Test]
+        public void AlertManager_TakesOverAtTheStairFoot_WhenJeongminBroughtHerDown_AndLightsTheStairsAfterTheAllClear()
+        {
+            var host = new FakeStoryHost();
+            var ctx = host.CreateContext(TestSupport.Rules);
+            var g = host.G;
+            FakePerson m = null;
+            (double x, double z) foot = default, after = default;
+            host.Run(async () =>
+            {
+                await ctx.Goto("apartment", "lobby");
+                m = host.Person("manager");
+                var mgr = new DDay.AlertManager(ctx);
+                mgr.Tick(0.016);
+                g.SetKnow("elderPick", "help");
+                ctx.SetLevelState("apartment", "elder304", "shelter"); // Arrive: she is down on 1F
+                mgr.Tick(0.016); mgr.Tick(0.016);
+                foot = (m.X, m.Z);
+                m.SetPosition(WindowX, 0, WindowZ, 1.571); // a fresh lobby after the all-clear puts him back at his window
+                DDay.AlertManager.AtStairsAfterAllClear(ctx);
+                after = (m.X, m.Z);
+            });
+            Assert.That(foot, Is.EqualTo((DDay.AlertManager.FootX, DDay.AlertManager.FootZ)), "\"여기서부터는 소장님이랑 천천히 갈게요\"");
+            Assert.That(after, Is.EqualTo((DDay.AlertManager.FootX, DDay.AlertManager.FootZ)), "\"소장님이 계단 비춰 주신대요\"");
+            Assert.That(m.Visible && m.Props.Contains("flashlight"), Is.True);
+        }
+
+        [Test]
+        public void AlertManager_Pose_FollowsTheStory()
+        {
+            var g = TestSupport.Rules.CreateGame(1);
+            var states = new Dictionary<string, Dictionary<string, JToken>>();
+            Assert.That(DDay.AlertManager.Pose(g, states), Is.EqualTo("guide"));
+            g.SetKnow("elderPick", "help");
+            Assert.That(DDay.AlertManager.Pose(g, states), Is.EqualTo("guide"), "she is not down yet");
+            states["apartment"] = new Dictionary<string, JToken> { ["elder304"] = "shelter" };
+            Assert.That(DDay.AlertManager.Pose(g, states), Is.EqualTo("foot"));
+            g.SetKnow("elderPick", "go");
+            Assert.That(DDay.AlertManager.Pose(g, states), Is.EqualTo("up"), "she set off alone: he goes up to meet her");
+            states["apartment"]["elder304"] = "on";
+            Assert.That(DDay.AlertManager.Pose(g, states), Is.EqualTo("guide"), "not until she is on the stairs");
+            states["apartment"]["elder304"] = "shelter";
+            g.SetKnow("elderPick", "manager"); g.SetKnow("elderTold", true);
+            Assert.That(DDay.AlertManager.Pose(g, states), Is.EqualTo("up"));
+            g.SetKnow("closureHeard", true); // his detour told (or he has none for 정민)
+            Assert.That(DDay.AlertManager.WindowOpen(g, "guide"), Is.True, "at his post");
+            Assert.That(DDay.AlertManager.WindowOpen(g, "up"), Is.False, "no voice from an empty office");
+            Assert.That(DDay.AlertManager.WindowOpen(g, "foot"), Is.False);
+            Assert.That(DDay.AlertManager.InView(0, 0, 0, 0, -5), Is.True, "yaw 0 looks toward -z");
+            Assert.That(DDay.AlertManager.InView(0, 0, 0, 0, 5), Is.False);
+            Assert.That(DDay.AlertManager.InView(0, 0, System.Math.PI, 0, 5), Is.True);
+            Assert.That(DDay.AlertManager.Facing(0, 0, 0, -1), Is.EqualTo(0).Within(1e-9));
+        }
+
+        [Test]
+        public void Prepared_TheManagerIsOutOfHisOfficeDuringTheAlert_AndAtTheStairsAfter()
+        {
+            var (host, ctx) = Rig(PrepareWell);
+            var g = host.G;
+            host.Strict = true;
+            host.AnswerCard("ok");
+            host.Answer("hall", "tip", "radio");
+            host.AnswerOpen("radio", JObject.Parse("{ official: true, noted: [] }"));
+            host.AnswerOpen("emergencyAlert", new JObject()); host.AnswerOpen("emergencyAlert", new JObject()); host.AnswerOpen("emergencyAlert", new JObject());
+            host.Answer("ask", "give", "ask");
+            host.AnswerOpen("chapterCard", new JObject());
+            AwaitAlert(host, ctx);
+            host.QueuePress("apartment:homeExitDoor");
+            Downstairs(host, ctx);
+            (double x, double z, bool visible) inLobby = default;
+            host.Queue(h => { var m = h.Person("manager"); inLobby = (m.X, m.Z, m.Visible); }, () => Ready(host, ctx, "apartment") && host.PlayerY < 1, "look at 박 소장");
+            host.QueuePresses("apartment:managerWindow", "apartment:lobbyExit");
+            host.Queue(h => h.Press("shelterA"), () => Ready(host, ctx, "town") && g.Knows("strikeSeen"), "shelterA after the strike");
+            host.QueuePresses("shelter:reception", "shelter:spot");
+
+            Play(host, ctx);
+
+            Assert.That(inLobby.visible, Is.True);
+            Assert.That((inLobby.x, inLobby.z), Is.EqualTo((DDay.AlertManager.GuideX, DDay.AlertManager.GuideZ)), "guiding on the lobby side, not behind his window");
+            Assert.That(host.LevelId, Is.EqualTo("apartment"));
+            var after = host.Person("manager");
+            Assert.That((after.X, after.Z), Is.EqualTo((DDay.AlertManager.FootX, DDay.AlertManager.FootZ)), "at the stair foot with his torch after the all-clear");
+            Assert.That(g.Minute, Is.EqualTo(21 * 60 + 20), "the same run as the prepared playthrough");
+        }
+
         [Test]
         public void Prepared_RadioFirst_PackedBagOut_ManagerDetour_StairsGate_HelpsAtReception_AsksSeoyeon()
         {

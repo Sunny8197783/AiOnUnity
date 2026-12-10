@@ -64,9 +64,19 @@ namespace AiOn.People
         /// <summary>How far the back reaches behind the feet when standing (heels, buttocks, shoulder blades): lifts the tipped body onto the floor.</summary>
         public const float LieLift = 0.12f;
 
+        /// <summary>
+        /// "collapse" (the shelter CPR cutscene, Story/CprCollapseCine): the current clip keeps playing while the model tips
+        /// back toward a slump (<see cref="CollapseTip"/>); the cutscene then cuts to "lie". Any other SetAnim ends it.
+        /// </summary>
+        public const string Collapse = "collapse";
+        /// <summary>Degrees the model tips back over <see cref="CollapseSeconds"/> before the cut to lying.</summary>
+        public const float CollapseDegrees = -35f, CollapseSeconds = 0.55f;
+
         public void SetAnim(string anim, double? speed = null)
         {
             Cast();
+            if (anim == Collapse) { StartCollapse(); return; }
+            StopCollapse();
             bool lie = anim == Lie;
             if (_anim)
             {
@@ -102,6 +112,23 @@ namespace AiOn.People
             if (_autoProp != null && !_props.Contains(_autoProp)) PersonProps.Set(Root, _autoProp, false);
             _autoProp = auto;
             if (auto != null && Root) PersonProps.Set(Root, auto, true);
+        }
+
+        void StartCollapse()
+        {
+            if (!_anim || !Root) return;
+            var t = _anim.transform;
+            if (t == Root.transform) return; // no separate model to tip
+            var tip = _anim.GetComponent<CollapseTip>();
+            if (!tip) tip = _anim.gameObject.AddComponent<CollapseTip>();
+            tip.Begin(t.localRotation, Quaternion.Euler(CollapseDegrees, 0f, 0f) * _modelRot, CollapseSeconds);
+        }
+
+        void StopCollapse()
+        {
+            if (!_anim) return;
+            var tip = _anim.GetComponent<CollapseTip>();
+            if (tip) tip.Stop();
         }
 
         /// <summary>Degrees the head of a lying person rolls to one side (and the neck a third of it): slack, not lying at attention.</summary>

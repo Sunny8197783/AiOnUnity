@@ -16,6 +16,11 @@ namespace AiOn.Story
     {
         static bool Has(GameState g, string id) => g.Items.TryGetValue(id, out var e) && e.Home + e.Bag > 0;
 
+        /// <summary>The "위층 계단 (물청소 중)" inspect point on the 3F landing belongs to the ordinary days. With the
+        /// building power off (blackout, the siren, the fire, the war chapters) the player is on the landing to go DOWN,
+        /// and the point would otherwise take the E prompt in front of the real "계단".</summary>
+        public static bool StairsWetShown(string power) => power != "off";
+
         static Func<StoryContext, IEnumerable<string>> Lines(params string[] lines) => _ => lines;
 
         /// <summary>level:point -> lines for the context (DESC). Chapters that handle a point override these.</summary>
@@ -44,7 +49,7 @@ namespace AiOn.Story
             ["apartment:managerWindow"] = Lines("관리사무소 창구. 박 소장이 전화를 받고 있다."),
             ["apartment:elevator"] = c => c.Power ? new[] { "엘리베이터. 정전되면 멈추니 비상시에는 계단을 쓴다." } : new[] { "엘리베이터가 멈춰 있다. 버튼에 불이 들어오지 않는다.", c.Facts.Text("alert_stairs") },
             ["apartment:stairs1F"] = Lines("계단실. 층마다 비상조명등이 있다."),
-            ["apartment:stairs3F"] = Lines("계단실. 4층 쪽은 물청소 중이라 막혀 있다."),
+            ["apartment:stairs3F"] = Lines("계단실. 1층까지 걸어서 내려갈 수 있다. 위층(4층) 쪽만 물청소 중이다."),
             ["apartment:extinguisher"] = Lines("복도 옥내소화전 옆 분말소화기. 안전핀 → 노즐 → 손잡이 → 쓸듯이."),
             ["apartment:seoyeonDoor"] = Lines("303호. 오서연 씨 집이다."),
             ["apartment:elderDoor"] = Lines("304호. 문 옆에 신발장이 있다."),

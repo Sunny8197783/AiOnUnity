@@ -1,6 +1,8 @@
 // 2장 대피소 · 쓰러진 할아버지 (competition upgrade). After 정민 has signed in and sat down, the grandfather on the next
-// mat collapses. The whole bystander CPR (반응 확인 -> 지목해 119·AED -> 호흡 확인 -> 가슴압박 + 교대 + AED) is the "cpr"
-// screen (UI/Screens/CprScreen.cs, rules in Game/CprLogic.cs); it always ends with the paramedics taking over. The story
+// mat collapses: on a host that draws cutscenes that is a short skippable cutscene (Story/CprCollapseCine.cs) ending on
+// the CPR framing; elsewhere (FakeStoryHost) he is simply lying there, and the recorded story calls are the same. The
+// whole bystander CPR (반응 확인 -> 지목해 119·AED -> 호흡 확인 -> 가슴압박 + 교대 + AED) is the "cpr" screen
+// (UI/Screens/CprScreen.cs, rules in Game/CprLogic.cs); it always ends with the paramedics taking over. The story
 // records what happened: a "cpr" event with the summary (the deeds cpr_helped / cpr_relay, the learning report's 응급
 // 처치 rows and the Fates line read it), the Drills ladder encounter (tool "cpr"), and time passing.
 using System;
@@ -28,7 +30,7 @@ namespace AiOn.Story
         /// <summary>Where he lies: his middle this far in front of 정민 (whichever way they face), across the view.</summary>
         public const double ManAhead = 1.4;
         /// <summary>From the feet (the person's origin) to the middle of the body when lying.</summary>
-        const double HalfBody = 0.8;
+        public const double HalfBody = 0.8;
 
         public static void EnsureTool(GameState g)
         {
@@ -58,14 +60,15 @@ namespace AiOn.Story
             EnsureTool(g);
             var stage = Drills.LadderStage(g, Tool);
             var e = ctx.Engine;
-            double fx = -Math.Sin(e.PlayerYaw), fz = -Math.Cos(e.PlayerYaw);
-            double mx = e.PlayerX + fx * ManAhead, mz = e.PlayerZ + fz * ManAhead;
-            // lying across the view: his feet one way, his head the other (the body runs back from the origin)
-            double yaw = e.PlayerYaw + Math.PI * 0.5, px = -Math.Sin(yaw), pz = -Math.Cos(yaw);
+            // lying across the view in front of 정민: his feet one way, his head the other (the body runs back from the origin)
+            var spot = CprCollapseCine.Spot.Of(e);
+            bool cine = CprCollapseCine.Can(ctx);
             IStoryPerson man = null;
-            try { man = e.SpawnPerson(Model, mx + px * HalfBody, e.PlayerY, mz + pz * HalfBody, yaw); man?.SetAnim("lie"); } catch { man = null; }
+            try { man = e.SpawnPerson(Model, spot.FeetX, spot.Y, spot.FeetZ, spot.LieYaw); man?.SetAnim(cine ? "sit" : "lie"); } catch { man = null; }
+            // the collapse itself, where the host draws cutscenes (it always leaves him lying, the camera on the framing below)
+            if (cine && man != null) await CprCollapseCine.Play(ctx, man, spot);
             // look at him from where 정민 sits, a little above (put back after the paramedics leave)
-            e.SetCameraOverride(new CameraShot { X = e.PlayerX - fx * 0.4, Y = e.PlayerY + 1.6, Z = e.PlayerZ - fz * 0.4, TargetX = mx, TargetY = e.PlayerY + 0.25, TargetZ = mz, Fov = 55 });
+            e.SetCameraOverride(CprCollapseCine.Handover(spot));
             ctx.Objective("대피소 안에서", "쓰러진 할아버지 곁을 지킵니다.", new List<ObjectiveStep>());
             JToken res;
             try

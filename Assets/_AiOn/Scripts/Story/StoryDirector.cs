@@ -275,6 +275,34 @@ namespace AiOn.Story
         /// <summary>Whose eyes the player sees through (SetPlayer): 정민's bag and phone chips are not shown for 서연.</summary>
         public string Pov { get; private set; } = "jeongmin";
         bool OtherPov => Pov != null && Pov != "jeongmin";
+        /// <summary>The POV character's own health for her meter (PovVitals.StartHealth), not 정민's.</summary>
+        double _povHealth = 100;
+        /// <summary>정민's bag-driven stamina use, kept while someone else is the player and put back after.</summary>
+        double _jmStaminaUse = 1;
+
+        /// <summary>
+        /// Whose meters the vitals plate shows (final playtest: as 서연 the 체력 / 기력 bars were gone): someone else's POV
+        /// gets her own, labelled with her name; back to 정민, his. Presentation only (StoryOverlay), and her stamina use
+        /// replaces his bag's for the POV. No recorded host call.
+        /// </summary>
+        void PovHud()
+        {
+            var so = _rawHud as AiOn.UI.StoryOverlay;
+            if (OtherPov)
+            {
+                _povHealth = PovVitals.StartHealth(Pov);
+                Engine.StaminaUse = PovVitals.StaminaUse(Pov);
+                if (so) so.SetPovVitals(PovVitals.Label(Pov), _povHealth);
+                _povHudOn = true;
+            }
+            else if (_povHudOn)
+            {
+                _povHudOn = false;
+                Engine.StaminaUse = _jmStaminaUse;
+                if (so) so.EndPovVitals();
+            }
+        }
+        bool _povHudOn;
         readonly IStoryHud _rawHud;
         string _lightLevel;
         bool _lightLit;
@@ -344,7 +372,7 @@ namespace AiOn.Story
             Ctx = new StoryContext(Rules, () => G, g => G = g, Facts, ctxEngine, Hud, Ui, Audio, this, StorySettings);
             Ctx.EventsChanged = AnnounceArchive;
             // The 서연 interlude swaps who you are; the engine keeps one controller, so swap the model it drives.
-            Ctx.SetPlayer = preset => { Pov = preset; Engine.SetPlayerPreset(preset); ApplyBody(); };
+            Ctx.SetPlayer = preset => { Pov = preset; Engine.SetPlayerPreset(preset); ApplyBody(); PovHud(); };
             // 304호 어르신's slow steps (ElderPovScene): walking only while she is the player.
             Ctx.WalkOnly = on => { if (_walkOnly == on) return; _walkOnly = on; ApplyBody(); };
             // An optional scene (ElderPovScene) is left out of the chapter time; a pause inside it is not counted twice.
@@ -1699,7 +1727,7 @@ namespace AiOn.Story
             public void Teleport(string spawn) => E.Teleport(spawn);
             public void TeleportTo(double x, double y, double z, double yaw) => E.TeleportTo(x, y, z, yaw);
             public double SpeedMul { set => E.SpeedMul = value; }
-            public double StaminaUse { set => E.StaminaUse = value; }
+            public double StaminaUse { set { _d._jmStaminaUse = value; E.StaminaUse = _d.OtherPov ? PovVitals.StaminaUse(_d.Pov) : value; } }
             public bool Crouching => E.Crouching;
             public string Carrying { get => E.Carrying; set => E.Carrying = value; }
             public void SetFlashlight(bool on) => E.SetFlashlight(on);
@@ -1756,8 +1784,9 @@ namespace AiOn.Story
             public void SetClock(string text) => _h.SetClock(text);
             public void SetStats(Stats stats)
             {
-                // 정민's health and fatigue are not 서연's or 어르신's: the panel waits until he is the player again
-                if (_d.OtherPov && _h is AiOn.UI.StoryOverlay so) { so.HideStats(); return; }
+                // 정민's health and fatigue are not 서연's or 어르신's: the plate shows hers (labelled with her name) until he
+                // is the player again
+                if (_d.OtherPov && _h is AiOn.UI.StoryOverlay so) { so.SetPovVitals(PovVitals.Label(_d.Pov), _d._povHealth); return; }
                 _h.SetStats(stats);
             }
             public void SetBattery(double percent)

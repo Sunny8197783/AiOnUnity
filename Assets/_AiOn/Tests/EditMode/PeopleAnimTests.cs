@@ -225,6 +225,120 @@ namespace AiOn.Tests
             Assert.Greater(posL.x, -0.2f, "left palm faces +x");
         }
 
+        // ---------------------------------------------------------------- phone in the hand (PhoneGrip.Fit)
+
+        // A right palm at a tilted, offset spot so the maths is checked in a general frame: normal (out of the palm), up
+        // (toward the wrist), across (little finger to index, the thumb's side).
+        static readonly Quaternion PalmRot = Quaternion.Euler(20, 35, -10);
+        static readonly Vector3 PalmAt = new(0.3f, 1.1f, 0.2f);
+        static Vector3 N => PalmRot * Vector3.left;
+        static Vector3 U => PalmRot * Vector3.up;
+        static Vector3 A => PalmRot * Vector3.forward;
+
+        /// <summary>A point in the palm frame: across, along (toward the wrist), depth (out of the palm).</summary>
+        static Vector3 P(float across, float along, float depth) => PalmAt + A * across + U * along + N * depth;
+
+        /// <summary>Four fingers (7 points each, like PhoneGrip samples) from the knuckles to the tips.</summary>
+        static Vector3[] Fingers(System.Func<float, (float along, float depth)> shape)
+        {
+            var pts = new List<Vector3>();
+            foreach (var across in new[] { 0.027f, 0.009f, -0.009f, -0.027f })
+                for (int i = 0; i < 7; i++)
+                {
+                    var (al, de) = shape(i / 6f);
+                    pts.Add(P(across, al, de));
+                }
+            return pts.ToArray();
+        }
+
+        /// <summary>Curled toward the palm: from the knuckles (along -0.036) bending round to tips 3 cm out of the palm.</summary>
+        static Vector3[] Curled() => Fingers(k => (-0.036f - 0.045f * Mathf.Sin(k * 1.9f), -0.012f + 0.042f * (1 - Mathf.Cos(k * 1.9f))));
+
+        static Vector3[] Straight() => Fingers(k => (-0.036f - 0.08f * k, -0.012f));
+
+        static (Vector3 local, Vector3 half) InPhone(Vector3 p, Vector3 pos, Quaternion rot) =>
+            (Quaternion.Inverse(rot) * (p - pos), PhoneGrip.Size * 0.5f);
+
+        static void AssertNoFingerInside(Vector3[] fingers, Vector3 pos, Quaternion rot)
+        {
+            foreach (var f in fingers)
+            {
+                var (l, h) = InPhone(f, pos, rot);
+                bool over = Mathf.Abs(l.x) < h.x + PhoneGrip.FingerSkin && Mathf.Abs(l.y) < h.y + PhoneGrip.FingerSkin;
+                if (over) Assert.LessOrEqual(l.z, -h.z - PhoneGrip.FingerSkin + 1e-4f, $"a finger at {l} is inside the phone");
+            }
+        }
+
+        static void AssertThumbClear(Vector3 thumb, Vector3 pos, Quaternion rot, out bool onScreen)
+        {
+            var (l, h) = InPhone(thumb, pos, rot);
+            bool over = Mathf.Abs(l.x) < h.x + PhoneGrip.ThumbSkin && Mathf.Abs(l.y) < h.y + PhoneGrip.ThumbSkin;
+            bool front = l.z >= h.z + PhoneGrip.ThumbSkin - 1e-4f, behind = l.z <= -h.z - PhoneGrip.ThumbSkin + 1e-4f;
+            Assert.IsTrue(!over || front || behind, $"the thumb at {l} is inside the phone");
+            onScreen = over && front;
+        }
+
+        [Test]
+        public void PhoneFitsCurledFingersWithoutAFingerThroughTheScreen()
+        {
+            var fingers = Curled();
+            var thumb = P(0.045f, -0.02f, 0.02f); // beside the index, a little out of the palm: inside the slab if unfitted
+            var (pos, rot) = PhoneGrip.Fit(PalmAt, N, U, A, fingers, thumb, PhoneGrip.Size);
+            Assert.Less(Vector3.Angle(rot * Vector3.forward, N), 0.5f, "screen faces out of the palm");
+            Assert.Less(Vector3.Angle(rot * Vector3.up, U), 0.5f, "long side along the fingers");
+            AssertNoFingerInside(fingers, pos, rot);
+            AssertThumbClear(thumb, pos, rot, out _);
+
+            // the old fixed placement (centre 8 mm out of the palm) had these fingers through it
+            var oldPos = P(0.005f, -0.035f, 0.008f);
+            Assert.IsTrue(fingers.Any(f =>
+            {
+                var (l, h) = InPhone(f, oldPos, rot);
+                return Mathf.Abs(l.x) < h.x && Mathf.Abs(l.y) < h.y && Mathf.Abs(l.z) < h.z;
+            }), "the curled test hand really pokes through the old placement");
+        }
+
+        [Test]
+        public void PhoneStopsShortOfTheFingertipsSoTheyWrapItsEdge()
+        {
+            var fingers = Straight();
+            var (pos, rot) = PhoneGrip.Fit(PalmAt, N, U, A, fingers, P(0.05f, 0f, -0.01f), PhoneGrip.Size);
+            float tipMost = fingers.Min(f => InPhone(f, pos, rot).local.y);
+            Assert.AreEqual(-PhoneGrip.Size.y * 0.5f - PhoneGrip.EdgeShort, tipMost, 1e-4f, "lower edge 5 mm short of the farthest tip");
+            AssertNoFingerInside(fingers, pos, rot);
+        }
+
+        [Test]
+        public void PhoneOnStraightFingersStaysAgainstThePalm()
+        {
+            var fingers = Straight();
+            var (pos, _) = PhoneGrip.Fit(PalmAt, N, U, A, fingers, P(0.05f, 0f, -0.01f), PhoneGrip.Size);
+            float back = Vector3.Dot(pos - PalmAt, N) - PhoneGrip.Size.z * 0.5f;
+            Assert.GreaterOrEqual(back, PhoneGrip.MinBack - 1e-5f, "never into the palm");
+            Assert.LessOrEqual(back, PhoneGrip.MinBack + 1e-3f, "and not floating off a flat hand");
+        }
+
+        [Test]
+        public void ThumbAboveTheScreenRestsOnIt()
+        {
+            var fingers = Curled();
+            var thumb = P(0.02f, -0.03f, 0.08f); // reaching over the screen
+            var (pos, rot) = PhoneGrip.Fit(PalmAt, N, U, A, fingers, thumb, PhoneGrip.Size);
+            AssertNoFingerInside(fingers, pos, rot);
+            AssertThumbClear(thumb, pos, rot, out bool onScreen);
+            Assert.IsTrue(onScreen, "the thumb is over the screen, not pushed off it");
+            var (l, h) = InPhone(thumb, pos, rot);
+            Assert.LessOrEqual(Mathf.Abs(l.x), h.x - PhoneGrip.ThumbInset + 1e-4f, "inset from the side");
+        }
+
+        [Test]
+        public void PhoneWithoutFingersKeepsTheDefaultSpot()
+        {
+            var (pos, rot) = PhoneGrip.Fit(PalmAt, N, U, A, new Vector3[0], 0, Vector3.zero, false, PhoneGrip.Size);
+            Assert.AreEqual(0f, Vector3.Distance(pos, P(PhoneGrip.DefaultAcross, PhoneGrip.DefaultAlong, PhoneGrip.MinBack + PhoneGrip.Size.z * 0.5f)), 1e-5f);
+            Assert.Less(Quaternion.Angle(rot, Quaternion.LookRotation(N, U)), 0.1f);
+        }
+
         // ---------------------------------------------------------------- echo ghost
 
         [Test]

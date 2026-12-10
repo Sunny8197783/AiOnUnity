@@ -348,6 +348,7 @@ namespace AiOn.Story
             var direct = Routes.ShortestPath(TownMap.Graph(closures, new Dictionary<string, bool> { ["east"] = false, ["stairs"] = true, ["ramp"] = true, ["access"] = false }), "home", "shelter")?.Length ?? 205;
             bool Wandered() => trail.Count * 1.5 > direct * 1.4 + 30;
             var elder = Elder.CreateElderDilemma(ctx);
+            var mgr = new AlertManager(ctx); // 박 소장 out of his office: guiding in the lobby, up for 304호 when told
             List<ObjectiveStep> Steps() => new()
             {
                 new ObjectiveStep("배낭 챙기기", g.Knows("bagOn") || left), new ObjectiveStep("계단으로 1층까지", inStairs), new ObjectiveStep("가까운 대피소로", false),
@@ -440,7 +441,7 @@ namespace AiOn.Story
                 },
                 ["managerWindow"] = async _ =>
                 {
-                    await elder.ManagerLine(); // 어르신 first, then the detour in the same visit
+                    bool told = await elder.ManagerLine(); // 어르신 first, then the detour in the same visit
                     if (g.Rel.TryGetValue("manager", out var mg) && Truthy(mg.Contact))
                     {
                         await ctx.Ui.Talk(new TalkOptions { Speaker = "박영수 소장", Role = "1층 현관", Lines = { $"정민 씨! 생활문화센터로 가요. 연무로 가운데는 통제한대요. {detour}로 돌아가요!" } });
@@ -448,6 +449,7 @@ namespace AiOn.Story
                         ctx.Remember("manager_detour");
                     }
                     else await ctx.Ui.Talk(new TalkOptions { Speaker = "관리사무소장", Role = "1층 현관", Lines = { "생활문화센터 대피소로 가세요! 길 막힌 데 있으니 안내 잘 보시고요!" } });
+                    if (told) mgr.GoUp(); // his lines said, he goes up the stairs for her
                     return null;
                 },
                 ["shelterNotice"] = async _ =>
@@ -492,7 +494,11 @@ namespace AiOn.Story
                 Tick = dt =>
                 {
                     var e = ctx.Engine;
-                    if (left) elder.Tick(dt);
+                    // door302 is an auto door: a player who walks out through it (instead of pressing E on 현관문) is out
+                    // too. Without this the 304호 dilemma never started and 어르신 stood at her door all night (final playtest).
+                    if (!left && LeftHome(e.LevelId, e.PlayerY, e.PlayerZ)) left = true;
+                    mgr.Tick(dt);
+                    elder.Tick(dt); // self-gated: 3F only, within Elder.CallR of 304 (out of reach from inside 302)
                     // The bag is on the back: the spot by the door is no longer something to press E on.
                     if (g.Knows("bagOn") && e.LevelId == "apartment") World.SetPointEnabled(e, "homeBag", false);
                     // Evacuees keep trickling out of the complex for a quarter of an hour, then the street empties.
@@ -516,6 +522,10 @@ namespace AiOn.Story
                 Shelter = point => EnterGate(ctx, point),
             });
         }
+
+        /// <summary>Pure: the player has stepped out of 302 into the 3F corridor (on 3F the home is z &gt; 0, the corridor z &lt; 0).</summary>
+        public static bool LeftHome(string levelId, double playerY, double playerZ)
+            => levelId == "apartment" && playerY > 4 && playerZ < -0.1;
 
         static JObject BagItemJson(BagItemView i)
         {
@@ -790,6 +800,7 @@ namespace AiOn.Story
             ctx.OutdoorEnv = "blackout";
             ctx.SetLevelState("town", "crowd", "sparse");
             await ctx.Goto("apartment", "lobby");
+            AlertManager.AtStairsAfterAllClear(ctx); // "소장님이 계단 비춰 주신대요": at the stair foot with his torch
             ctx.Objective("집으로", "서연과 함께 3층까지 계단으로 올라갑니다.", new List<ObjectiveStep>());
             // An upgrade over the original (where she was only a voice here): 서연 stands at the stairs with her walker,
             // facing 정민, for this conversation.

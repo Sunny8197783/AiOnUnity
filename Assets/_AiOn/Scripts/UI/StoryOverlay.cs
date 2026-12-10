@@ -556,6 +556,11 @@ namespace AiOn.UI
                 UiKit.At(row.Root, VitalsPad, y, w, rowH);
                 y += rowH + MeterGap;
             }
+            // someone else's POV (서연, 어르신): only her two meters; thirst / fatigue / tension are 정민's needs
+            bool pov = _povName != null;
+            SetActive(_statsRule.gameObject, !pov);
+            foreach (var t in _miniStats.Values) SetActive(t.gameObject, !pov);
+            if (pov) { _statsRt.sizeDelta = new Vector2(VitalsW, y + 10); return; }
             y += 4;
             UiKit.At(_statsRule, VitalsPad, y, w, 1);
             y += 9;
@@ -758,6 +763,7 @@ namespace AiOn.UI
         {
             if (s == null || !this) return; // the overlay is already gone (a modal resolving while the app quits)
             _lastStats = s;
+            if (_povName != null) return; // her meters are on the plate: 정민's come back with EndPovVitals
             if (!_statsWanted) { _statsWanted = true; ShowPart(_stats, !_hidden); }
             _health = (float)s.Health;
             string hw = GameRules.StatWord("health", s.Health); // the one word table, shared with the cards and the debrief
@@ -786,7 +792,47 @@ namespace AiOn.UI
             LayoutChips();
         }
 
-        /// <summary>Hides the stats panel until the next SetStats (someone else's POV: not their health or fatigue).</summary>
+        string _povName;
+
+        /// <summary>The plate shows the POV character's own meters (서연, 어르신), labelled with her name.</summary>
+        public bool PovVitalsOn => _povName != null;
+
+        /// <summary>
+        /// Someone else's POV (서연's relay, 304호 어르신's stairs): the vitals plate shows HER 체력 and 기력, labelled
+        /// "서연 체력" / "서연 기력" so they are not read as 정민's; his need words (thirst, fatigue, tension) step aside. The
+        /// 기력 bar keeps its per-frame feed (the controller's stamina, which the host gives her own value for the POV).
+        /// The label column grows to the longer label (Readability: boxes grow, text never shrinks).
+        /// </summary>
+        public void SetPovVitals(string name, double health)
+        {
+            if (!this || _healthRow == null || string.IsNullOrEmpty(name)) return; // not built yet / quitting
+            bool relabel = _povName != name;
+            _povName = name;
+            if (!_statsWanted) { _statsWanted = true; ShowPart(_stats, !_hidden); }
+            if (relabel)
+            {
+                if (_healthRow.Label) _healthRow.Label.text = name + " 체력";
+                if (_staminaRow.Label) _staminaRow.Label.text = name + " 기력";
+                LayoutVitals(_exposureOn);
+            }
+            _health = (float)health;
+            string hw = GameRules.StatWord("health", health);
+            SetMeter(_healthRow, _health / 100f, HudTheme.StatColor(hw), hw);
+        }
+
+        /// <summary>Back to 정민: his labels, his need words and his last stats at once.</summary>
+        public void EndPovVitals()
+        {
+            if (_povName == null) return;
+            _povName = null;
+            if (!this || _healthRow == null) return;
+            if (_healthRow.Label) _healthRow.Label.text = "체력";
+            if (_staminaRow.Label) _staminaRow.Label.text = "기력";
+            LayoutVitals(_exposureOn);
+            if (_lastStats != null) SetStats(_lastStats);
+        }
+
+        /// <summary>Hides the stats panel until the next SetStats (the director no longer uses it: a POV shows her own meters).</summary>
         public void HideStats()
         {
             _statsWanted = false;

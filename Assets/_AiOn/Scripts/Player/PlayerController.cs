@@ -58,6 +58,15 @@ namespace AiOn.Player
         public string startSpawn = "home";
 
         public float Stamina { get; private set; } = 1f;
+        /// <summary>The top of the stamina bar: 1 for 정민; someone else's POV may be lower (PovVitals.StaminaCap, 어르신 0.6).</summary>
+        [NonSerialized] public float staminaCap = 1f;
+
+        /// <summary>Sets the stamina outright (a POV starts with her own; 정민's is put back after it), within the cap.</summary>
+        public void ResetStamina(float value, bool winded = false)
+        {
+            Stamina = Mathf.Clamp(value, 0f, Mathf.Clamp01(staminaCap));
+            Winded = winded;
+        }
         public bool Winded { get; private set; }
         public bool Running { get; private set; }
         public bool Crouching { get; private set; }
@@ -186,7 +195,7 @@ namespace AiOn.Player
             var move = gated ? Vector2.zero : Vector2.ClampMagnitude(_in.Move, 1f);
             bool moving = move.sqrMagnitude > 0.0001f;
             Running = moving && canRun && !Winded && !Crouching && _in.Run;
-            Stamina = Mathf.Clamp01(Stamina + (Running ? -dt / 7f * staminaUse : dt / (moving ? 11f : 5f)));
+            Stamina = Mathf.Clamp(Stamina + (Running ? -dt / 7f * staminaUse : dt / (moving ? 11f : 5f)), 0f, Mathf.Clamp01(staminaCap));
             if (Stamina <= 0f) Winded = true;
             else if (Winded && Stamina > 0.35f) Winded = false;
 

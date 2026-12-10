@@ -18,7 +18,8 @@ namespace AiOn.Levels.Town
     /// amber lamps blinking at 1.6 Hz (steady with reduced motion), and the light towers' spot lights;</item>
     /// <item>colliders for the state solids that are off by default (closures and towers, the water point, buses and the
     /// assembly reception, the east gate and the ramp boom), switched with their states;</item>
-    /// <item>the street's real lights at night: the 103동 canopy downlight and the lamp heads nearest the story's stops.</item>
+    /// <item>the street's real lights at night: the 103동 canopy downlight and the lamp heads nearest the story's stops;</item>
+    /// <item>shelter entrance B's car-park mouth (<see cref="RampMouth"/>): the tunnel opened, lit and roofed.</item>
     /// </list>
     /// Made by <see cref="LevelCrowd"/> for the town and driven with the crowd's frame time.
     /// </summary>
@@ -91,6 +92,8 @@ namespace AiOn.Levels.Town
             Safe(() => s.BuildClosures(all));
             Safe(() => s.BuildStateSolids(root, layout));
             Safe(() => s.BuildStreetLights(all));
+            s._rampMouth = new RampMouth(); // entrance B: open tunnel, lights, canopy
+            Safe(() => s._rampMouth.Build(all, s.transform, s._made));
             Safe(s.OnState);
             return s;
         }
@@ -746,6 +749,7 @@ namespace AiOn.Levels.Town
         }
 
         Light _shelterA, _shelterC;
+        RampMouth _rampMouth;
         const float ShelterCandela = 6;
 
         /// <summary>A three.js PointLight(hex, 6, 6, 2) on the 'emergency' level.</summary>
@@ -827,6 +831,7 @@ namespace AiOn.Levels.Town
             float emergency = lm != null ? LevelMaterials.EffectiveLevel(lm.LevelOf("emergency")) : 1;
             foreach (var kv in _towers) { kv.Value.intensity = 120 * LightScale * emergency; }
             SetEmergency(emergency);
+            _rampMouth?.SetLevel(lm != null ? lm.LevelOf("indoor") : 1, emergency);
         }
 
         void LoseGrid()
@@ -839,6 +844,7 @@ namespace AiOn.Levels.Town
 
         void OnDestroy()
         {
+            _rampMouth?.Restore(); // the model's ground meshes back before their cut copies go
             foreach (var o in _made) if (o) Destroy(o);
             _made.Clear();
         }

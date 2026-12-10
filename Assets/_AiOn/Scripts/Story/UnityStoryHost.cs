@@ -217,6 +217,8 @@ namespace AiOn.Story
             _landReset = true;
             _levelState.Clear(); _undrawn.Clear(); _persons.Clear(); _slabLevel = null; _slabDoor.Clear();
             _lift = null; _liftElder = null; // died with the old level
+            if (_elderCompanion is UnityPerson oldCompanion && oldCompanion.Root) Destroy(oldCompanion.Root);
+            _elderCompanion = null;
             _spawns = FindFirstObjectByType<LevelSpawnPoints>();
             _goods = FindFirstObjectByType<ShopGoods>();
             _points.Clear(); _byIp.Clear(); _ipBy.Clear();
@@ -276,6 +278,9 @@ namespace AiOn.Story
                     return;
                 case "power":
                     EnvironmentController.Instance?.SetPower((string)value != "off");
+                    // the wet-stairs notice is an ordinary-day thing: in a blackout/emergency descent it must not take
+                    // the E prompt on the 3F landing in front of the real stairs
+                    if (_levelId == "apartment") SetPoint("stairsWet", enabled: World.StairsWetShown((string)value));
                     return;
                 case "soldOut":
                     _goods?.SetSoldOut(value is JArray a ? a.Select(t => (string)t) : new string[0]);
@@ -299,6 +304,7 @@ namespace AiOn.Story
                     return;
                 case "elder":
                     { var p = Npc("elder"); if (p != null) p.Visible = (string)value == "on"; }
+                    if (_levelId == "shelter") ElderCompanion((string)value == "on");
                     return;
                 case "hallFire":
                     {
@@ -350,6 +356,29 @@ namespace AiOn.Story
         }
         GameObject _lift;
         IStoryPerson _liftElder;
+
+        // 박 소장 beside 304호 어르신 in the shelter on D-day (the POV offer card and the Archive put him there: "경보 때 박 소장과
+        // 함께 내려왔다"). The shelter level has no 박 소장 of its own (its shelterManager is the 대피소 관리자), so the host
+        // stands one by her. From D+1 he stays behind to guard the building, so only on day 0. Unity side only: no story call.
+        IStoryPerson _elderCompanion;
+        // On her far side from 정민's mat, in the gap column between the mats (ShelterPeoplePlan.Cols -3.9) and clear of the
+        // radio table's solid (z <= 2.855): well away from the grandfather on the next mat, so he never stands over the body
+        // in the CPR screen or the collapse cutscene (CprCollapseCineTests keeps him over 1.2 m away).
+        public const double CompanionX = -3.9, CompanionZ = 3.3;
+
+        void ElderCompanion(bool on)
+        {
+            var g = getState?.Invoke();
+            bool want = on && g != null && g.Day == 0;
+            if (want && _elderCompanion == null)
+            {
+                const double ex = -2.8, ez = 3.65; // shelter-level.json npcs.elder
+                double yaw = Math.Atan2(-(ex - CompanionX), -(ez - CompanionZ));
+                _elderCompanion = SpawnPerson("manager", CompanionX, 0.012, CompanionZ, yaw);
+                if (_elderCompanion != null) { _elderCompanion.SetAnim("idle"); _elderCompanion.LookAt(ex, ez); }
+            }
+            else if (!want && _elderCompanion != null) { RemovePerson(_elderCompanion); _elderCompanion = null; }
+        }
 
         /// <summary>A wheelchair lift lowered at the second bus's door (bus x -65, door x -63.75, z -44.8 in the original frame).</summary>
         static GameObject BuildLift()
@@ -604,8 +633,30 @@ namespace AiOn.Story
             set { _flashShadows = value; if (_torch) _torch.Shadows = value; }
         }
 
+        // 정민's stamina while someone else is the player (one controller drives every POV body)
+        float _jmStamina = 1f;
+        bool _jmWinded, _jmSaved;
+
+        /// <summary>Someone else's POV runs on her own stamina (full, at her own ceiling); 정민's comes back after it.</summary>
+        void PovStamina(string preset)
+        {
+            if (!player) return;
+            if (PovVitals.IsOther(preset))
+            {
+                if (!_jmSaved) { _jmStamina = player.Stamina; _jmWinded = player.Winded; _jmSaved = true; }
+                player.staminaCap = (float)PovVitals.StaminaCap(preset);
+                player.ResetStamina(player.staminaCap);
+            }
+            else
+            {
+                player.staminaCap = 1f;
+                if (_jmSaved) { player.ResetStamina(_jmStamina, _jmWinded); _jmSaved = false; }
+            }
+        }
+
         public void SetPlayerPreset(string preset)
         {
+            PovStamina(preset);
             var prefab = peoplePrefabs.FirstOrDefault(p => p && p.name == preset);
             if (!prefab || !player) return;
             _packPreset = preset; _packBody = null; _packT = 0;

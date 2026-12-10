@@ -33,6 +33,12 @@ namespace AiOn.Game
 
         /// <summary>The story's line as he collapses (CprScene), then the first page's look at him (not the same sentence twice).</summary>
         public const string CollapseLine = "옆 돗자리의 할아버지가 말을 하다 말고 뒤로 스르르 쓰러졌다.";
+        /// <summary>The collapse cutscene's captions (Story/CprCollapseCine): him talking, the moment it starts, 정민. None repeats
+        /// CollapseLine or CheckBody, which the story and the screen show right after.</summary>
+        public const string CineChatSpeaker = "옆자리 할아버지";
+        public const string CineChat = "그래서 내가 그때도 말이야, 이런 데서 하룻밤을…";
+        public const string CineClutch = "말이 뚝 끊긴다. 할아버지가 가슴께를 움켜쥔다.";
+        public const string CineJeongmin = "할아버지?!";
         public const string CheckBody = "할아버지가 돗자리에 반듯이 누워 있다. 바닥은 평평하고 주변은 안전하다.";
         public const string CallBody = "대답이 없다. 가까이에 대피소 관리자, 노란 조끼의 자원봉사자, 파란 점퍼 입은 이웃이 있다.";
         public const string BreathBody = "관리자가 휴대폰을 스피커로 켰다. 119 상황요원: \"숨을 쉬는지 얼굴과 가슴을 봐 주세요.\" 가슴이 오르내리지 않는다. 몇 초에 한 번 '컥' 하고 헐떡일 뿐이다.";
@@ -152,6 +158,7 @@ namespace AiOn.Game
             foreach (var c in CheckChoices) yield return c.label;
             foreach (var c in CallChoices) yield return c.label;
             foreach (var c in BreathChoices) yield return c.label;
+            yield return CineChat; yield return CineClutch; yield return CineJeongmin;
             yield return CollapseLine; yield return CheckBody; yield return CallBody; yield return BreathBody; yield return CompressBody; yield return HandoverBody;
             yield return ControlsLine; yield return OneButtonLine; yield return HintSwap; yield return HintPress; yield return PracticeNote;
             yield return DemoAedNote; yield return DemoDebriefNote;

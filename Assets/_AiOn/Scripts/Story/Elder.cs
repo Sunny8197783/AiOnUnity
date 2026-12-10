@@ -27,6 +27,15 @@ namespace AiOn.Story
     public static class Elder
     {
         public const double CallR = 11, Behind = 1.1, Pace = 0.5;
+        /// <summary>"먼저 내려간다": she sets off on her own along the corridor rail to the stair door, slower than when helped.</summary>
+        public const double OwnPace = 0.45;
+        /// <summary>Her way from 304 along the 3F corridor to the stair door (the path ElderPovScene's Leave walks), and where
+        /// she waits in front of the stair door; the landing just inside it is where she steps when the door opens.</summary>
+        public static readonly IReadOnlyList<(double x, double z)> ToStairDoor = new List<(double x, double z)> { (12.0, -1.0), (6.2, -1.0), (5.0, -0.5) };
+        public const double StairDoorX = 5.0, StairDoorZ = -0.5, LandingX = 6.0, LandingZ = 0.7;
+
+        /// <summary>Pure: she is out of the player's sight once they are below 3F or out of the building.</summary>
+        public static bool OutOfSight(string levelId, double playerY) => levelId != "apartment" || playerY < 4.5;
         /// <summary>The follower keeps at least this far from the player (port fix: after a teleport she stood inside them).</summary>
         public const double MinGap = 0.8;
 
@@ -165,6 +174,12 @@ namespace AiOn.Story
     {
         readonly StoryContext ctx;
         bool asking, follow;
+        // "go": 0 not yet, 1 walking to the stair door, 2 waiting at it (the landing once the door opens), 3 gone down
+        int goPhase;
+        bool onLanding;
+        Task goWalk;
+        IStoryPerson goNpc;
+        double goLook; // seconds until the level's npc is looked up again (Engine.Npc searches the scene)
         List<Crumb> crumbs = new();
         string anim = "";
         double ny = Elder.HomeY; // her height: IStoryPerson has no Y getter, so the follower keeps it
@@ -187,6 +202,8 @@ namespace AiOn.Story
         }
 
         public bool Following => follow;
+        /// <summary>"go": 0 not yet, 1 walking to the stair door, 2 waiting at it, 3 gone down (hidden; elder304 'shelter').</summary>
+        public int GoPhase => goPhase;
 
         static async void Forget(Func<Task> run)
         {
@@ -300,9 +317,62 @@ namespace AiOn.Story
             await ctx.Say("304호 어르신", new[] { "\"다 왔네. 여기서부터는 소장님이랑 천천히 갈게요. 고마워요. 어서 가요.\"" }, null, "1층 계단 앞");
         }
 
+        /// <summary>
+        /// "먼저 내려간다": she does not stand at her door all night. Once the talk is over she lets go of the rail and walks
+        /// the corridor to the stair door at her own pace (ElderPovScene's go branch: "내 걸음으로 가 봐요"), waits there, and
+        /// goes down out of sight once 정민 is below 3F (박 소장 meets her on the stairs: the shelter has her either way).
+        /// Silent: person moves and a level-state write only, no host call is recorded.
+        /// </summary>
+        void GoOwnWay(double dt)
+        {
+            if (goPhase >= 3) return;
+            if (Elder.OutOfSight(Engine.LevelId, Engine.PlayerY)) { Gone(); return; }
+            var n = goNpc;
+            if (goPhase == 0 || (goLook -= dt) <= 0) { goLook = 0.5; n = Npc(); }
+            if (n == null) return;
+            if (goPhase == 0)
+            {
+                goPhase = 1; goNpc = n;
+                var p = Point(); if (p != null) p.Enabled = false;
+                n.LookAt(null, null);
+                goWalk = n.WalkTo(Elder.ToStairDoor, Elder.OwnPace);
+                return;
+            }
+            if (!ReferenceEquals(n, goNpc)) { goNpc = n; goWalk = null; AtDoor(n); goPhase = 2; return; } // the level was reloaded
+            if (goPhase == 1)
+            {
+                if (goWalk != null && !goWalk.IsCompleted) return;
+                goPhase = 2; AtDoor(n);
+                return;
+            }
+            // waiting at the stair door: when 정민 comes up to it (the auto door opens within 1.6 m) she steps onto the landing
+            if (!onLanding && Math.Abs(Engine.PlayerY - Elder.HomeY) < 1 && Math.Sqrt(Sq(Engine.PlayerX - 5.0) + Sq(Engine.PlayerZ)) < 1.6)
+            {
+                onLanding = true;
+                n.LookAt(null, null);
+                goWalk = n.WalkTo(new List<(double x, double z)> { (5.0, 0.3), (Elder.LandingX, Elder.LandingZ) }, Elder.OwnPace);
+            }
+        }
+
+        void AtDoor(IStoryPerson n)
+        {
+            n.SetPosition(Elder.StairDoorX, Elder.HomeY, Elder.StairDoorZ, Math.PI); // facing the stair door (+z)
+            n.SetAnim("idle");
+        }
+
+        void Gone()
+        {
+            goPhase = 3; goWalk = null;
+            var n = Npc(); if (n != null) n.Visible = false;
+            goNpc = null;
+            if (!ctx.LevelStates.TryGetValue("apartment", out var apt)) ctx.LevelStates["apartment"] = apt = new Dictionary<string, JToken>();
+            apt["elder304"] = "shelter"; // not back at her door on a return visit (as Arrive)
+        }
+
         public void Tick(double dt)
         {
             if (follow && Engine.LevelId != "apartment") { Forget(() => Arrive(false)); return; } // out of the building first
+            if (goPhase is 1 or 2 && Engine.LevelId != "apartment") Gone(); // out of the building: she went down after 정민
             if (asking || Engine.LevelId != "apartment") return;
             double px = Engine.PlayerX, py = Engine.PlayerY, pz = Engine.PlayerZ;
             if (!G.Knows("elderPick"))
@@ -312,7 +382,11 @@ namespace AiOn.Story
                     Forget(() => ctx.Modal(Ask));
                 return;
             }
-            if (!follow) return;
+            if (!follow)
+            {
+                if (Elder.Str(G.Know.TryGetValue("elderPick", out var pk) ? pk : null) == "go") GoOwnWay(dt);
+                return;
+            }
             Walk(dt);
             var n = Npc();
             if (py < 1 && n != null && ny < 1 && Math.Sqrt(Sq(n.X - px) + Sq(n.Z - pz)) < 3)

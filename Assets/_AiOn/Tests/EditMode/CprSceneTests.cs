@@ -58,6 +58,28 @@ namespace AiOn.Tests
         }
 
         [Test]
+        public void WithoutCutsceneEffects_TheCollapseIsSilent_AndTheRecordedCallsAreAsBefore()
+        {
+            // the collapse cutscene (CprCollapseCine) plays only where the host draws cutscenes; here the log is the old one
+            var (host, ctx) = Rig();
+            host.AnswerOpen(CprScene.Screen, Played(1, 50));
+            Play(host, ctx);
+            Assert.That(host.Calls("cinematic"), Is.Empty, "no cutscene");
+            Assert.That(host.Captions, Is.Empty, "no cutscene captions");
+            var spawn = host.Calls("spawnPerson").Single();
+            Assert.That(spawn.Text, Is.EqualTo(CprScene.Model));
+            var man = (FakePerson)spawn.Data;
+            Assert.That(man.Anim, Is.EqualTo("lie"));
+            var spot = new CprCollapseCine.Spot(-0.6, 0, 5.3, 0.45); // the shelter's "spot" spawn
+            Assert.That(man.X, Is.EqualTo(spot.FeetX).Within(1e-9));
+            Assert.That(man.Z, Is.EqualTo(spot.FeetZ).Within(1e-9));
+            Assert.That(host.Calls("removePerson").Count(), Is.EqualTo(1));
+            var kinds = host.Log.Select(c => c.Kind).Where(k => k is "spawnPerson" or "camera" or "objective" or "talk" or "open" or "removePerson").ToList();
+            int from = kinds.IndexOf("spawnPerson");
+            Assert.That(kinds.Skip(from).Take(7), Is.EqualTo(new[] { "spawnPerson", "camera", "objective", "talk", "open", "camera", "removePerson" }));
+        }
+
+        [Test]
         public void APreparedRun_TellsTheScreenItIsADemo_TheStoryNever()
         {
             var (_, ctx) = Rig();

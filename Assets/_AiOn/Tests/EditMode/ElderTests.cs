@@ -149,6 +149,76 @@ namespace AiOn.Tests
         }
 
         [Test]
+        public void Dilemma_Go_SheSetsOffSlowlyToTheStairDoor_AndIsGoneOnceThePlayerIsDown()
+        {
+            // final playtest: "전쟁나고 어르신 안 움직임" - after "먼저 내려간다" she stood at her door all night
+            var (host, ctx, elder) = Play("go");
+            var her = host.Person("elder");
+            Assert.That(her.Walked.Take(Elder.ToStairDoor.Count), Is.EqualTo(Elder.ToStairDoor), "along the corridor to the stair door, her own way");
+            Assert.That(her.Visible, Is.False, "gone down once 정민 was below 3F");
+            Assert.That(elder.GoPhase, Is.EqualTo(3));
+            Assert.That((string)ctx.LevelStates["apartment"]["elder304"], Is.EqualTo("shelter"), "not back at her door on a return visit");
+            Assert.That(host.Point("elder304").Enabled, Is.False, "no prompt left at an empty door");
+            // silent: nothing more is said, shown or recorded than before
+            Assert.That(host.EventTypes(), Is.EqualTo(new[] { "elder_choice" }));
+            Assert.That(host.Talks.Select(t => t.Lines[0]), Is.EqualTo(new[]
+            {
+                "\"302호 정민 씨예요? 사이렌이 울리는데 계단이 캄캄해서… 혼자 내려가기가 겁나네요.\"",
+                "\"그래요, 어서 가요. 나는 소장님 올라오면 같이 갈게요.\"",
+            }));
+            Assert.That(ctx.SpeedOverride, Is.Null);
+        }
+
+        [Test]
+        public void Dilemma_Manager_SheWaitsAtHerDoor()
+        {
+            var (host, _, elder) = Play("manager");
+            Assert.That(host.Person("elder").Walked, Is.Empty, "she holds the rail until 박 소장 comes up for her");
+            Assert.That(elder.GoPhase, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void OutOfSight_BelowThirdFloorOrOutOfTheBuilding()
+        {
+            Assert.That(Elder.OutOfSight("apartment", 5.6), Is.False);
+            Assert.That(Elder.OutOfSight("apartment", 4.2), Is.True, "the 3F-2F landing");
+            Assert.That(Elder.OutOfSight("apartment", 0), Is.True);
+            Assert.That(Elder.OutOfSight("town", 5.6), Is.True);
+        }
+
+        [Test]
+        public void LeftHome_WalkingOutThroughTheAutoDoorCounts()
+        {
+            // door302 opens by itself: stepping into the 3F corridor is leaving, E on 현관문 or not
+            Assert.That(DDay.LeftHome("apartment", 5.75, 4.5), Is.False, "the living room");
+            Assert.That(DDay.LeftHome("apartment", 5.6, 0.75), Is.False, "the entry, inside the door");
+            Assert.That(DDay.LeftHome("apartment", 5.6, -1.0), Is.True, "the corridor");
+            Assert.That(DDay.LeftHome("apartment", 0, -5.4), Is.False, "1F lobby (not a walk-out from 302)");
+            Assert.That(DDay.LeftHome("town", 5.6, -1.0), Is.False);
+        }
+
+        [Test]
+        public void Dilemma_TickedFromInside302_NeverAsks()
+        {
+            // the alert now ticks her every frame (not only after E on the door): from inside 302 she is out of call
+            var host = new FakeStoryHost { Strict = true };
+            var ctx = host.CreateContext(TestSupport.Rules);
+            host.Run(async () =>
+            {
+                await ctx.Goto("apartment", "home");
+                ElderOn(host, ctx);
+                var elder = Elder.CreateElderDilemma(ctx);
+                foreach (var (x, z) in new[] { (-1.6, 4.5), (0.2, 1.2), (-1.275, 0.75) })
+                {
+                    host.MoveTo(x, z, 5.75);
+                    elder.Tick(0.016);
+                }
+            });
+            Assert.That(host.G.Knows("elderPick"), Is.False);
+            Assert.That(host.Talks, Is.Empty);
+        }
+
+        [Test]
         public void Dilemma_LeavingTheBuildingWhileFollowing_SheComesWithTheManager()
         {
             var host = new FakeStoryHost { Strict = true };

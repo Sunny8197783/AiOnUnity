@@ -36,8 +36,24 @@ namespace AiOn.UI
 
         public static async Task<JToken> Open(JObject options)
         {
-            var r = await Show<ExtGaugeScreen>(s => s._o = options ?? new JObject(), 1400, 820);
+            var r = await Show<ExtGaugeScreen>(s => s._o = options ?? new JObject(), Layout.WinW, Layout.WinH);
             return r as JToken ?? new JObject();
+        }
+
+        /// <summary>
+        /// The window's grid in window pixels (top-left origin): the dial on the left, the answer column on the right,
+        /// Readability.PadMax (40) at every edge. Kept as numbers so an EditMode test can hold the column inside the
+        /// window (the final readability pass widened the column to 780 but left the window at 1400, so the column ran
+        /// 60 px past the panel's right edge).
+        /// </summary>
+        public static class Layout
+        {
+            public const float WinW = 1500, WinH = 860, Margin = Readability.PadMax;
+            public const float DialX = Margin, DialY = 140, DialW = 600, DialH = 560;
+            /// <summary>The right column: 780 wide holds about 31 Hangul a line at 25 px.</summary>
+            public const float ColX = DialX + DialW + Margin, ColY = DialY, ColW = WinW - ColX - Margin, ColH = WinH - ColY - Margin;
+            /// <summary>The heading block spans the window between its margins.</summary>
+            public const float HeadW = WinW - 2 * Margin;
         }
 
         public static void Register(UnityStoryHost host) => host.Screens[ExtinguisherCheck.Screen] = Open;
@@ -53,11 +69,11 @@ namespace AiOn.UI
             _lowVision = _o["profile"]?.ToString() == "lowvision";
             _reduce = _o["reduceMotion"]?.Type == JTokenType.Boolean && (bool)_o["reduceMotion"];
             // the heading block (Readability): a muted eyebrow and the title, with room under it for 글자 크기 150%
-            UiKit.At(UiKit.LabelPx("Kicker", Window, "소화기 점검 · 3층 복도 옥내소화전 옆", Readability.Small, UiKit.Dim).rectTransform, 40, 22, 1200, 36);
-            UiKit.At(UiKit.LabelPx("Title", Window, "압력계를 봅니다", Readability.Title, UiKit.Ink, style: FontStyle.Bold).rectTransform, 40, 56, 1300, 72);
+            UiKit.At(UiKit.LabelPx("Kicker", Window, "소화기 점검 · 3층 복도 옥내소화전 옆", Readability.Small, UiKit.Dim).rectTransform, Layout.Margin, 22, Layout.HeadW, 36);
+            UiKit.At(UiKit.LabelPx("Title", Window, "압력계를 봅니다", Readability.Title, UiKit.Ink, style: FontStyle.Bold).rectTransform, Layout.Margin, 56, Layout.HeadW, 72);
 
             var dial = UiKit.Box("Dial", Window, new Color(0.1f, 0.11f, 0.12f)).rectTransform;
-            UiKit.At(dial, 40, 140, 600, 560);
+            UiKit.At(dial, Layout.DialX, Layout.DialY, Layout.DialW, Layout.DialH);
             // the extinguisher itself, close up at its gauge (UI/Studio/GaugeStudio); the flat dial if the model is missing
             _studio = AiOn.UI.Studio.GaugeStudio.Create(this, AiOn.UI.Studio.MiniStudio.PixelsFor(Root.GetComponent<Canvas>(), new Vector2(600, 560)), _needle, _lowVision, _reduce);
             if (_studio)
@@ -143,13 +159,13 @@ namespace AiOn.UI
 
         /// <summary>
         /// The right column (Readability): a scrolling stack whose blocks take their wrapped height, so a long fact, 쉬운
-        /// 한국어 or 글자 크기 150% push the next block down (and scroll) instead of running over it. 780 wide: about 31
-        /// Hangul a line at 25 px.
+        /// 한국어 or 글자 크기 150% push the next block down (and scroll) instead of running over it. It sits inside the
+        /// 1500 x 860 window (<see cref="Layout"/>): x 680..1460, y 140..820, 780 wide (about 31 Hangul a line at 25 px).
         /// </summary>
         void BuildRight()
         {
             var box = UiKit.Rect("Right", Window);
-            UiKit.At(box, 680, 140, 780, 680);
+            UiKit.At(box, Layout.ColX, Layout.ColY, Layout.ColW, Layout.ColH);
             _right = UiKit.ScrollList("Flow", box, Readability.Gap);
             _right.parent.GetComponent<Image>().color = Color.clear; // no tint: the window's own panel
             _right.offsetMin = Vector2.zero; _right.offsetMax = new Vector2(-8, 0);

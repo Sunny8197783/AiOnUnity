@@ -244,10 +244,20 @@ namespace AiOn.People
                     {
                         var hand = Bone(root, "rHand");
                         t.SetParent(hand, false);
-                        // in the palm: back of the phone on the palm, long side along the fingers, screen facing out of the hand
-                        if (IsGrip(hand)) { t.localPosition = PersonRig.PalmNormal(true) * 0.008f + new Vector3(0, -0.035f, 0.005f); t.localRotation = Quaternion.LookRotation(PersonRig.PalmNormal(true), Vector3.up); }
-                        else t.SetPositionAndRotation(hand.position + yawRot * new Vector3(-0.02f, 0.02f, 0.04f), yawRot * Quaternion.Euler(-60, 0, 0));
-                        Part(t, Cube, Vector3.zero, new Vector3(0.07f, 0.145f, 0.009f), "#16181c", false);
+                        // in the palm: long side along the fingers, screen facing out of the hand. The phone clips curl the
+                        // fingers toward the palm, so a PhoneGrip re-fits it to the posed fingers every frame (no fingertip
+                        // through the screen); this static pose, clear of half-curled fingers, holds only on a rig without them.
+                        if (IsGrip(hand)) { t.localPosition = PersonRig.PalmNormal(true) * 0.03f + new Vector3(0, PhoneGrip.DefaultAlong, PhoneGrip.DefaultAcross); t.localRotation = Quaternion.LookRotation(PersonRig.PalmNormal(true), Vector3.up); }
+                        else t.SetPositionAndRotation(hand.position + yawRot * new Vector3(-0.02f, 0.02f, 0.06f), yawRot * Quaternion.Euler(-60, 0, 0));
+                        Part(t, Cube, Vector3.zero, PhoneGrip.Size, "#16181c", false);
+                        if (IsGrip(hand))
+                        {
+                            var pg = go.AddComponent<PhoneGrip>();
+                            pg.anim = root.GetComponentInChildren<Animator>(true);
+                            pg.right = true;
+                            pg.grip = hand;
+                            pg.Apply(); // the hand as it is posed now, so the first rendered frame is already fitted
+                        }
                         break;
                     }
                 case PropMask.Flashlight:
