@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>원시드 소개 장표</title>
+<style>
+@font-face{font-family:"Pretendard";font-weight:400;src:url("../fonts/Pretendard-Regular.ttf")}
+@font-face{font-family:"Pretendard";font-weight:500;src:url("../fonts/Pretendard-Medium.ttf")}
+@font-face{font-family:"Pretendard";font-weight:600;src:url("../fonts/Pretendard-SemiBold.ttf")}
+@font-face{font-family:"Pretendard";font-weight:700;src:url("../fonts/Pretendard-Bold.ttf")}
+@font-face{font-family:"Pretendard";font-weight:800;src:url("../fonts/Pretendard-Bold.ttf")}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+body{font-family:"Pretendard","Malgun Gothic",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased}
+p{margin:0}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;margin:-540px 0 0 -960px;transform-origin:center center;overflow:hidden}
+section{position:absolute;inset:0;padding:104px 128px;display:none}
+section.cur{display:block}
+section.dark{background:#12151C;color:#EEF1F6}
+section.light{background:#F3F5F8;color:#161B26}
+
+.top{display:flex;align-items:center;justify-content:space-between;margin:0 0 20px}
+.brand{font-size:32px;font-weight:700;letter-spacing:2px}
+.brand small{font-size:22px;font-weight:600;letter-spacing:3px;margin-left:12px;opacity:.8}
+.dark .brand{color:#FF8A63} .light .brand{color:#B93E12}
+.eyebrow{font-size:24px;font-weight:500;letter-spacing:2px}
+.dark .eyebrow{color:#B8C0D0} .light .eyebrow{color:#4A5568}
+h2.title{font-size:52px;font-weight:800;line-height:1.22;letter-spacing:-1px;margin:0 0 36px}
+.dark h2.title{color:#F6F7FA} .light h2.title{color:#12151C}
+.hl{color:#FF6A3D} .light .hl{color:#B93E12}
+h3{font-size:30px;font-weight:700;line-height:1.3;margin:0}
+.body{font-size:24px;line-height:1.55}
+.dark .body{color:#C9D0DC}
+
+/* p1 */
+.p1row{display:flex;gap:40px}
+.trend{width:560px;background:#1C2130;border-radius:20px;padding:36px;display:flex;flex-direction:column;gap:20px}
+.trend h3{color:#F6F7FA}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{font-size:24px;font-weight:500;color:#EEF1F6;background:#2A3142;border-radius:999px;padding:6px 16px}
+.trend .note{font-size:24px;line-height:1.5;color:#FFB59B}
+.personas{flex:1;display:flex;flex-direction:column;gap:16px}
+.persona{display:flex;align-items:center;gap:24px;background:#1C2130;border-radius:20px;padding:26px 32px}
+.persona .who{font-size:24px;font-weight:700;color:#FF8A63;margin:0 0 4px}
+.persona .quote{font-size:28px;font-weight:500;line-height:1.4;color:#F6F7FA}
+.why{margin:28px 0 0;font-size:26px;line-height:1.5;color:#C9D0DC}
+.why b{color:#F6F7FA}
+
+/* p2 */
+.flow{display:flex;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:12px}
+.colhead{font-size:24px;font-weight:700;letter-spacing:1px;color:#4A5568;margin:0 0 4px}
+.node{background:#FBFCFD;border:2px solid #D5DBE5;border-radius:16px;padding:12px 20px}
+.node .nt{font-size:26px;font-weight:700;color:#12151C}
+.node .nd{font-size:24px;color:#4A5568;margin:2px 0 0;line-height:1.35}
+.node.agent{border-color:#12151C}
+.node.team,.node.input{background:#12151C;border-color:#12151C}
+.node.team .nt{color:#FF8A63} .node.input .nt{color:#F6F7FA}
+.node.team .nd,.node.input .nd{color:#C9D0DC}
+.node.game{background:#FF6A3D;border-color:#FF6A3D}
+.node.game .nt,.node.game .nd{color:#12151C}
+.gap{width:56px;display:flex;align-items:center;justify-content:center}
+.gap svg{width:40px;height:24px}
+.stats{display:flex;gap:24px;margin:24px 0 0}
+.stat{flex:1;background:#12151C;border-radius:16px;padding:16px 28px;display:flex;align-items:center;gap:20px}
+.stat .num{font-size:52px;font-weight:700;color:#FF8A63;white-space:nowrap}
+.stat .lab{font-size:24px;line-height:1.35;color:#EEF1F6}
+
+/* p3 */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.feat{display:flex;gap:24px;background:#FBFCFD;border:2px solid #D5DBE5;border-radius:20px;padding:20px}
+.feat img{width:392px;height:245px;object-fit:contain;background:#E6EAF0;border-radius:12px;flex:none}
+.feat .ft{display:flex;flex-direction:column;gap:10px;flex:1}
+.feat .fn{font-size:24px;font-weight:700;color:#B93E12}
+.feat .fh{color:#12151C;font-size:30px}
+.feat .fd{font-size:24px;line-height:1.45;color:#4A5568}
+.feat .metric{font-size:24px;font-weight:700;color:#12151C;background:#FFE3D8;border-radius:10px;padding:4px 14px;align-self:flex-start}
+.feat .tag{font-size:20px;font-weight:600;color:#4A5568;border:2px solid #C3CAD6;border-radius:8px;padding:2px 10px;align-self:flex-start}
+
+/* p4 */
+.p4row{display:flex;gap:40px}
+.mind{position:relative;width:1000px;height:452px;flex:none}
+.mind svg.lines{position:absolute;inset:0;width:1000px;height:452px}
+.mnode{position:absolute;width:330px;background:#FBFCFD;border:2px solid #D5DBE5;border-radius:16px;padding:14px 20px}
+.mnode .mt{font-size:26px;font-weight:700;color:#B93E12;margin:0 0 4px}
+.mnode .mi{font-size:24px;line-height:1.4;color:#161B26}
+.mcenter{position:absolute;left:390px;top:176px;width:220px;height:100px;background:#12151C;border-radius:50px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.mcenter .mc1{font-size:36px;font-weight:700;letter-spacing:2px;color:#FF8A63}
+.mcenter .mc2{font-size:24px;color:#C9D0DC}
+.timebox{flex:1;background:#12151C;border-radius:20px;padding:28px 32px;display:flex;flex-direction:column;gap:10px}
+.timebox .th{color:#F6F7FA;font-size:28px}
+.timebox table{font-size:24px;color:#EEF1F6;width:100%;border-collapse:collapse}
+.timebox th{text-align:left;font-weight:600;color:#B8C0D0;padding:4px 0}
+.timebox td{padding:5px 0;border-top:1px solid #2A3142}
+.timebox td:last-child,.timebox th:last-child{text-align:right}
+.timebox .tnote{font-size:24px;color:#B8C0D0;line-height:1.4}
+.diffs{display:flex;gap:20px;margin:24px 0 0}
+.diff{flex:1;background:#FBFCFD;border:2px solid #D5DBE5;border-radius:16px;padding:16px 22px}
+.diff .dt{font-size:26px;font-weight:700;color:#12151C;margin:0 0 4px}
+.diff .dd{font-size:24px;line-height:1.4;color:#4A5568}
+
+/* p5 */
+.p5row{display:flex;gap:40px}
+.people{flex:1;display:flex;flex-direction:column;gap:20px}
+.person{background:#1C2130;border-radius:20px;padding:28px 32px;display:flex;gap:28px;align-items:center}
+.avatar{width:112px;height:112px;border-radius:56px;background:#FF6A3D;display:flex;align-items:center;justify-content:center;flex:none}
+.avatar .ai{font-size:40px;font-weight:800;color:#12151C}
+.person .pn{font-size:34px;font-weight:800;color:#F6F7FA}
+.person .pr{font-size:26px;font-weight:700;color:#FF8A63;margin:4px 0 8px}
+.person .pd{font-size:24px;line-height:1.45;color:#C9D0DC}
+.together{font-size:26px;line-height:1.5;color:#C9D0DC;margin:4px 0 0}
+.together b{color:#F6F7FA}
+.qrcard{width:600px;background:#F3F5F8;border-radius:24px;padding:32px;display:flex;flex-direction:column;align-items:center;gap:16px;flex:none}
+.qrcard img{width:300px;height:300px;object-fit:contain;image-rendering:pixelated}
+.qrcard .qt{font-size:30px;font-weight:800;color:#12151C}
+.qrcard .qu{font-size:24px;font-weight:600;color:#B93E12}
+.qrcard .qd{font-size:24px;line-height:1.4;color:#4A5568;text-align:center}
+
+/* 진행 표시 */
+#hud{position:absolute;right:40px;bottom:28px;font-size:20px;font-weight:600;letter-spacing:.04em;opacity:.55;pointer-events:none}
+#hud.on-light{color:#4A5568} #hud.on-dark{color:#B8C0D0}
+#close{position:fixed;right:18px;top:14px;z-index:5;font:600 16px "Pretendard",sans-serif;color:#B8C0D0;background:rgba(18,21,28,.7);border:1px solid #2A3142;border-radius:8px;padding:8px 14px;cursor:pointer;opacity:.35}
+#close:hover{opacity:1}
+</style>
+</head>
+<body>
+<button id="close" type="button" title="Esc">닫기 · Esc</button>
+<div id="stage">
+
+<section class="dark">
+<div class="top"><p class="brand">원시드<small>ONESEED</small></p><p class="eyebrow">01 · 문제와 트렌드</p></div>
+<h2 class="title">생성형 AI는 넘쳐나는데,<br>게임 한 편은 아직도 <span class="hl">사람이 이어 붙입니다</span></h2>
+<div class="p1row">
+<div class="trend">
+<h3>트렌드 · 생성형 AI 엔진 경쟁</h3>
+<p class="body">이미지·영상·대화형 AI가 쏟아지면서, 툴을 옮겨 다니며 배우는 데 시간이 더 듭니다.</p>
+<div class="chips"><p class="chip">ChatGPT</p><p class="chip">Gemini</p><p class="chip">Grok</p><p class="chip">Midjourney</p><p class="chip">Runway</p><p class="chip">Kling AI</p><p class="chip">Nano Banana</p><p class="chip">CapCut</p><p class="chip">Filmora</p></div>
+<p class="note">결과물은 툴마다 따로 나오고, 품질 편차는 사람이 메웁니다.</p>
+</div>
+<div class="personas">
+<div class="persona"><div><p class="who">A · 창작자</p><p class="quote">“AI마다 결과물이 들쭉날쭉해서, 작품 품질을 맞추기 어렵습니다.”</p></div></div>
+<div class="persona"><div><p class="who">B · 지망생</p><p class="quote">“새 AI 툴이 계속 나와서, 배우다가 지칩니다.”</p></div></div>
+<div class="persona"><div><p class="who">C · PD/감독</p><p class="quote">“해상도·길이 제약 탓에 클라이언트 눈높이를 맞추기 어렵습니다.”</p></div></div>
+</div>
+</div>
+<p class="why"><b>만든 이유</b> 2차 멘토링의 “원소스 멀티유즈, 콘텐츠 생산성을 높이는 시나리오 생산 툴”을 직접 만들고, 〈경보 이전〉의 새 결말과 시제품을 이 툴로 만들어 시험했습니다.</p>
+</section>
+
+<section class="light">
+<div class="top"><p class="brand">원시드<small>ONESEED</small></p><p class="eyebrow">02 · 한눈에 보는 구조</p></div>
+<h2 class="title">키워드 하나가 <span class="hl">플레이 가능한 시제품</span>이 되기까지</h2>
+<div class="flow">
+<div class="col" style="width:200px">
+<p class="colhead">입력</p>
+<div class="node input"><p class="nt">키워드 하나</p><p class="nd">+ 타깃·기획 의도</p></div>
+</div>
+<div class="gap"><svg viewBox="0 0 40 24"><path d="M0 8h24V0l16 12-16 12v-8H0z" fill="#B93E12"/></svg></div>
+<div class="col" style="width:700px">
+<p class="colhead">Claude 기반 AI 에이전트</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+<div class="node agent"><p class="nt">시나리오 에이전트</p><p class="nd">콘셉트·학습 설계·공식 출처 인용</p></div>
+<div class="node agent"><p class="nt">Unity 빌드 에이전트</p><p class="nd">Claude Code × MCP for Unity</p></div>
+<div class="node agent"><p class="nt">검증 에이전트</p><p class="nd">Play 모드 자동 플레이·판정</p></div>
+<div class="node agent"><p class="nt">게임 확장 에이전트</p><p class="nd">미니게임·엔딩 팩, 엔딩 지도</p></div>
+<div class="node agent"><p class="nt">프롬프트 최적화</p><p class="nd">6기준 진단, 블라인드 A/B</p></div>
+<div class="node team"><p class="nt">AI 제작팀 12명</p><p class="nd">PD·디렉터·기획·QA 보드 협업</p></div>
+</div>
+</div>
+<div class="gap"><svg viewBox="0 0 40 24"><path d="M0 8h24V0l16 12-16 12v-8H0z" fill="#B93E12"/></svg></div>
+<div class="col" style="width:400px">
+<p class="colhead">산출물</p>
+<div class="node"><p class="nt">기획서·GDD</p><p class="nd">개발 사양·브리프</p></div>
+<div class="node"><p class="nt">시나리오 + OSMU 7종</p><p class="nd">웹툰 콘티·숏폼·카드뉴스 등</p></div>
+<div class="node"><p class="nt">Unity 프로토타입 씬</p><p class="nd">자동 검증 리포트 포함</p></div>
+<div class="node"><p class="nt">시나리오 팩·엔딩 지도</p><p class="nd">미니게임 6종·엔딩 조건</p></div>
+<div class="node"><p class="nt">프롬프트 개선본</p><p class="nd">전후 점수·A/B 판정</p></div>
+</div>
+<div class="gap"><svg viewBox="0 0 40 24"><path d="M0 8h24V0l16 12-16 12v-8H0z" fill="#B93E12"/></svg></div>
+<div class="col" style="width:196px;justify-content:center">
+<p class="colhead">결과</p>
+<div class="node game"><p class="nt">시제품</p><p class="nd">플레이 가능한 Unity 6.3 씬</p></div>
+</div>
+</div>
+<div class="stats">
+<div class="stat"><p class="num">약 13분</p><p class="lab">키워드 → 검증된 프로토타입<br>도구 실측 시간</p></div>
+<div class="stat"><p class="num">205개</p><p class="lab">공식 행동요령 근거 ID로<br>안전 문장 검증</p></div>
+<div class="stat"><p class="num">12명</p><p class="lab">역할을 나눈 AI 제작팀<br>(관문 5단계)</p></div>
+</div>
+</section>
+
+<section class="light">
+<div class="top"><p class="brand">원시드<small>ONESEED</small></p><p class="eyebrow">03 · 핵심 기능</p></div>
+<h2 class="title">기획부터 Unity 빌드, 검증까지 <span class="hl">한 화면에서</span></h2>
+<div class="grid2">
+<div class="feat"><img src="img/scenario.jpg" alt="원시드의 시나리오 기획 화면, 생성된 두 안의 카드"><div class="ft"><p class="fn">01 시나리오 기획</p><h3 class="fh">키워드 하나로 여러 안</h3><p class="fd">서로 다른 콘셉트에 학습 목표·확인 지점·공식 출처 인용까지 씁니다.</p><p class="metric">1안 평균 3.4분</p></div></div>
+<div class="feat"><img src="img/unity.jpg" alt="원시드가 Unity에 빌드한 지진 대피 훈련 프로토타입의 첫 장면과 선택지"><div class="ft"><p class="fn">02 Unity 프로토타입</p><h3 class="fh">말로 쓴 기획이 씬으로</h3><p class="fd">Claude Code가 MCP for Unity로 씬·스크립트를 만들고 Play 모드에서 자동 검증합니다.</p><p class="metric">빌드 평균 7.7분</p></div></div>
+<div class="feat"><img src="img/endmap.jpg" alt="엔딩 지도 화면, 장면에서 행적과 엔딩으로 이어지는 흐름도"><div class="ft"><p class="fn">03 엔딩 지도</p><h3 class="fh">모든 선택을 미리 검증</h3><p class="fd">선택 조합을 전부 펼쳐 어떤 엔딩에 닿는지 게임과 같은 규칙으로 확인합니다.</p><p class="metric">96개 조합 자동 검증</p></div></div>
+<div class="feat"><img src="img/team.jpg" alt="제작팀 화면, 전문가별 작업실 모니터"><div class="ft"><p class="fn">04 AI 제작팀</p><h3 class="fh">역할을 나눈 12명</h3><p class="fd">PD·디렉터·기획·QA가 보드에서 의논하고, 작업 화면을 실시간으로 봅니다.</p><p class="metric">역할 12 · 관문 5</p><p class="tag">구조 준비 · 미공개</p></div></div>
+</div>
+</section>
+
+<section class="light">
+<div class="top"><p class="brand">원시드<small>ONESEED</small></p><p class="eyebrow">04 · 산출물 · 시간 · 차별점</p></div>
+<h2 class="title">문서가 아니라, <span class="hl">검증된 결과물</span>을 남깁니다</h2>
+<div class="p4row">
+<div class="mind">
+<svg class="lines" viewBox="0 0 1000 452"><g stroke="#9AA4B5" stroke-width="3" fill="none"><path d="M390 206 330 86"/><path d="M390 246 330 336"/><path d="M610 206 670 86"/><path d="M610 246 670 336"/></g></svg>
+<div class="mnode" style="left:0;top:0"><p class="mt">기획</p><p class="mi">시나리오 다안·학습 설계<br>개발 사양·GDD<br>출처 검토 서명</p></div>
+<div class="mnode" style="left:0;top:252px"><p class="mt">콘텐츠 OSMU 7종</p><p class="mi">웹툰 콘티·숏폼·카드뉴스<br>룰북·피치<br>수업 지도안·형성평가</p></div>
+<div class="mnode" style="left:670px;top:0"><p class="mt">게임</p><p class="mi">Unity 프로토타입 씬<br>시나리오 팩(미니게임·엔딩)<br>엔딩 지도</p></div>
+<div class="mnode" style="left:670px;top:252px"><p class="mt">품질·운영</p><p class="mi">자동 검증 리포트<br>제작 원장(비용·시간)<br>프롬프트 개선본</p></div>
+<div class="mcenter"><p class="mc1">원시드</p><p class="mc2">원소스</p></div>
+</div>
+<div class="timebox">
+<h3 class="th">도구 실측 시간 (평균)</h3>
+<table>
+<tr><th>작업</th><th>시간</th></tr>
+<tr><td>시나리오 초안 1안</td><td>3.4분</td></tr>
+<tr><td>OSMU 포맷 1건</td><td>1.0분</td></tr>
+<tr><td>개발 사양·브리프</td><td>0.4분</td></tr>
+<tr><td>1차 Unity 프로토타입</td><td>7.7분</td></tr>
+<tr><td>리비전 1건</td><td>0.4분</td></tr>
+<tr><td>시나리오 팩 1건</td><td>1.0분</td></tr>
+</table>
+<p class="tnote">제작 원장 기록 기준, 사람 검토 시간 제외</p>
+</div>
+</div>
+<div class="diffs">
+<div class="diff"><p class="dt">끝이 ‘게임’</p><p class="dd">문서에서 멈추지 않고 플레이 가능한 Unity 씬까지</p></div>
+<div class="diff"><p class="dt">공식 근거</p><p class="dd">안전 문장마다 행동요령 ID 인용과 검토 서명</p></div>
+<div class="diff"><p class="dt">스스로 검증</p><p class="dd">자동 플레이 판정, 게임과 같은 규칙으로 팩 검증</p></div>
+<div class="diff"><p class="dt">프롬프트도 개선</p><p class="dd">진단 9→23점(30점), 블라인드 A/B 28:23</p></div>
+</div>
+</section>
+
+<section class="dark">
+<div class="top"><p class="brand">원시드<small>ONESEED</small></p><p class="eyebrow">05 · 팀과 체험</p></div>
+<h2 class="title">기획서가 아니라, <span class="hl">플레이할 수 있는 게임</span>을 남깁니다</h2>
+<div class="p5row">
+<div class="people">
+<div class="person"><div class="avatar"><p class="ai">태양</p></div><div><p class="pn">김태양</p><p class="pr">개발</p><p class="pd">원시드·AI 에이전트 개발,<br>Unity 게임 〈경보 이전〉 개발</p></div></div>
+<div class="person"><div class="avatar"><p class="ai">태현</p></div><div><p class="pn">강태현</p><p class="pr">기획</p><p class="pd">게임·시나리오 기획,<br>발표 구성과 검수</p></div></div>
+<p class="together"><b>사람은 결정하고, 에이전트는 실행합니다.</b><br>두 사람이 Claude 기반 AI 에이전트 팀과 함께 만들었습니다.</p>
+</div>
+<div class="qrcard">
+<p class="qt">지금 바로 써 보기</p>
+<img src="img/qr.png" alt="원시드 GitHub 저장소로 가는 QR 코드">
+<p class="qu">github.com/Sunny8197783/ScenarioStudio</p>
+<p class="qd">Windows · start.bat 더블클릭 · Node.js 20+<br>Unity 없이도 기획·편집·샘플 체험 가능</p>
+</div>
+</div>
+</section>
+
+<div id="hud"></div>
+</div>
+<script>
+/* 원시드 소개 5장. 본 발표 장표(../index.html)의 질의응답 목록에서 S 키나 버튼으로 연다.
+   Space·→ 다음, ← 이전, 1–5 바로 가기, Esc 닫기(본 장표로 돌아감). */
+const slides = [...document.querySelectorAll("#stage > section")];
+const stage = document.getElementById("stage"), hud = document.getElementById("hud");
+let cur = 0;
+function fit(){ const k = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `scale(${k})`; }
+addEventListener("resize", fit); fit();
+function show(i){
+  cur = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, j) => s.classList.toggle("cur", j === cur));
+  hud.textContent = `원시드 소개 ${cur + 1} / ${slides.length}`;
+  hud.className = slides[cur].classList.contains("light") ? "on-light" : "on-dark";
+}
+function close(){
+  if (parent !== window) parent.postMessage({ type: "qa-close" }, "*");
+  else location.href = "../index.html";
+}
+function onKey(k){
+  if (k === " " || k === "ArrowRight" || k === "PageDown" || k === "Enter") show(cur + 1);
+  else if (k === "ArrowLeft" || k === "PageUp" || k === "Backspace") show(cur - 1);
+  else if (k === "Escape" || k === "s" || k === "S" || k === "q" || k === "Q") close();
+  else if (k === "Home") show(0);
+  else if (k === "End") show(slides.length - 1);
+  else if (/^[1-5]$/.test(k)) show(+k - 1);
+  else if ((k === "f" || k === "F") && parent === window) { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+  else return false;
+  return true;
+}
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (onKey(e.key)) e.preventDefault();
+});
+stage.addEventListener("click", e => { if (e.clientX < innerWidth * 0.25) show(cur - 1); else show(cur + 1); });
+document.getElementById("close").addEventListener("click", close);
+addEventListener("message", e => {
+  if (!e.data) return;
+  if (e.data.type === "qa-show") show(e.data.i || 0);
+  else if (e.data.type === "qa-key") onKey(e.data.key);
+});
+show(0);
+</script>
+</body>
+</html>

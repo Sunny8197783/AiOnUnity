@@ -167,6 +167,13 @@ h2{font-size:52px;font-weight:700;line-height:1.25;letter-spacing:-.015em}
 .qa li{font-size:36px;line-height:1.5;font-weight:500;padding-left:34px;position:relative}
 .qa li::before{content:"";position:absolute;left:0;top:22px;width:14px;height:4px;background:var(--teal)}
 .qa li b{color:var(--amber);font-weight:700}
+.qopen{margin-top:26px;display:flex;align-items:center;gap:22px;width:100%;background:var(--panel2);border:2px solid var(--amber);border-radius:12px;padding:22px 28px;font:600 30px "Pretendard",sans-serif;color:var(--ink);cursor:pointer;text-align:left}
+.qopen:hover{background:#1d2a4a}
+.qopen kbd{flex:none;width:48px;height:48px;border-radius:8px;background:var(--amber);display:grid;place-items:center;font:700 24px "Pretendard";color:#1a1204}
+.qopen .sub{margin-left:auto;font-size:24px;font-weight:500;color:var(--sub)}
+#qaov{position:fixed;inset:0;z-index:50;background:#000;display:none}
+#qaov.on{display:block}
+#qaov iframe{width:100%;height:100%;border:0;display:block}
 
 /* game intro */
 .intro .row{display:grid;grid-template-columns:1060px 1fr;gap:56px;margin-top:40px;align-items:center}
@@ -512,6 +519,7 @@ h2{font-size:52px;font-weight:700;line-height:1.25;letter-spacing:-.015em}
   <div class="kicker"><b>Q&amp;A</b>질의응답</div>
   <h2 style="margin-top:14px">숫자 키로 바로 엽니다.</h2>
   <div class="qlist" id="qlist"></div>
+  <button class="qopen" id="qopen" type="button"><kbd>S</kbd><span>원시드 소개 장표 열기</span><span class="sub">5장 · Esc로 돌아오기</span></button>
 </section>
 
 <div id="bar"></div>
@@ -521,6 +529,7 @@ h2{font-size:52px;font-weight:700;line-height:1.25;letter-spacing:-.015em}
 <tr><td>← · PageUp</td><td>이전 단계</td></tr>
 <tr><td>F</td><td>전체 화면</td></tr>
 <tr><td>Q</td><td>질의응답 목록 (목록에서 1–9 · 0은 열 번째)</td></tr>
+<tr><td>S</td><td>원시드 소개 장표 5장 (Esc로 돌아오기)</td></tr>
 <tr><td>M</td><td>소리 켜기/끄기</td></tr>
 <tr><td>H</td><td>진행 표시 숨기기</td></tr>
 <tr><td>Home</td><td>처음으로</td></tr>
@@ -926,9 +935,25 @@ function prev(){
   if (cur > QINDEX) return show(QINDEX, 0, -1);
   if (cur > 0) show(cur - 1, maxStep(cur - 1), -1); }
 
+/* 원시드 소개 장표(qa/index.html): 질의응답 목록의 버튼이나 S 키로 전체 화면 위에 띄운다.
+   미리 숨겨서 불러 두므로 누르는 즉시 뜬다. 다 불러오기 전에 누른 키는 모아 두었다가 넘긴다. */
+const qaov = document.createElement("div"); qaov.id = "qaov"; document.body.appendChild(qaov);
+const qaf = document.createElement("iframe"); qaf.title = "원시드 소개 장표"; qaf.src = "qa/index.html";
+let qaReady = false, qaQueue = [];
+qaf.onload = () => { qaReady = true; qaQueue.forEach(m => qaf.contentWindow.postMessage(m, "*")); qaQueue = []; if (qaov.classList.contains("on")) qaf.contentWindow.focus(); };
+qaov.appendChild(qaf);
+function qaSend(m){ if (qaReady) qaf.contentWindow.postMessage(m, "*"); else qaQueue.push(m); }
+function openQA(){ qaSend({ type: "qa-show", i: 0 }); qaov.classList.add("on"); qaf.focus(); try { qaf.contentWindow.focus(); } catch (_) {} }
+function closeQA(){ qaov.classList.remove("on"); window.focus(); }
+addEventListener("message", e => { if (e.data && e.data.type === "qa-close") closeQA(); });
+$("#qopen").addEventListener("click", openQA);
+
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
+  /* 소개 장표가 떠 있는 동안 키가 이쪽으로 오면(포커스가 바깥에 남은 경우) 장표로 넘긴다 */
+  if (qaov.classList.contains("on")) { e.preventDefault(); if (!e.repeat) qaSend({ type: "qa-key", key: k }); return; }
+  if (k === "s" || k === "S") { e.preventDefault(); openQA(); return; }
   if ($("#help").classList.contains("on")) { $("#help").classList.remove("on"); e.preventDefault(); return; }
   if (k === " " || k === "ArrowRight" || k === "PageDown" || k === "Enter") { e.preventDefault(); if (!e.repeat) next(); }
   else if (k === "ArrowLeft" || k === "PageUp" || k === "Backspace") { e.preventDefault(); if (!e.repeat) prev(); }
