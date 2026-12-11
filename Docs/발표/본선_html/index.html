@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>경보 이전 · 본선 발표</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:"Pretendard";font-weight:400;src:url("fonts/Pretendard-Regular.ttf")}
+@font-face{font-family:"Pretendard";font-weight:500;src:url("fonts/Pretendard-Medium.ttf")}
+@font-face{font-family:"Pretendard";font-weight:600;src:url("fonts/Pretendard-SemiBold.ttf")}
+@font-face{font-family:"Pretendard";font-weight:700;src:url("fonts/Pretendard-Bold.ttf")}
+:root{
+  --bg:#080c18; --panel:#111a30; --panel2:#16213c; --line:#26334f;
+  --ink:#f1f3f0; --sub:#aab3c7; --mute:#6f7b94;
+  --amber:#f5b13d; --teal:#3dc7b5; --red:#e5574a;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden;cursor:default}
+body{font-family:"Pretendard","Malgun Gothic",sans-serif;color:var(--ink);word-break:keep-all;-webkit-font-smoothing:antialiased}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;margin:-540px 0 0 -960px;background:var(--bg);overflow:hidden;transform-origin:center center}
+.slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .55s ease,visibility 0s .55s;padding:96px 120px}
+.slide.cur{opacity:1;visibility:visible;transition:opacity .55s ease}
+.tabnum{font-variant-numeric:tabular-nums}
+
+/* step reveals */
+[data-step]{opacity:0;transform:translateY(18px);transition:opacity .5s ease,transform .5s cubic-bezier(.2,.7,.2,1)}
+[data-step].on{opacity:1;transform:none}
+
+.kicker{font-size:26px;font-weight:600;color:var(--amber);letter-spacing:.02em}
+.kicker b{color:var(--mute);font-weight:600;margin-right:14px}
+h1{font-size:76px;font-weight:700;line-height:1.18;letter-spacing:-.02em;margin-top:18px;text-wrap:balance}
+h2{font-size:52px;font-weight:700;line-height:1.25;letter-spacing:-.015em}
+.lead{font-size:34px;line-height:1.5;color:var(--sub);font-weight:500}
+.note{font-size:22px;color:var(--mute);line-height:1.5}
+.amber{color:var(--amber)} .teal{color:var(--teal)}
+
+/* cover */
+.bgimg{position:absolute;inset:0;background:url("media/bg_street.jpg") center/cover;filter:blur(6px) brightness(.5) saturate(1.1);transform:scale(1.06)}
+.shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,12,24,.94) 0%,rgba(8,12,24,.72) 50%,rgba(8,12,24,.3) 100%)}
+.cover .in{position:absolute;left:250px;top:300px}
+.cover .t{font-size:168px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.cover .en{font-size:60px;font-weight:600;color:var(--amber);margin-top:22px}
+.cover .log{font-size:44px;font-weight:500;line-height:1.5;margin-top:70px}
+.cover .foot{position:absolute;left:250px;right:250px;bottom:96px;display:flex;justify-content:space-between;font-size:28px;color:var(--sub)}
+.cover .foot b{color:var(--ink);margin-right:20px}
+
+/* 22 minutes */
+.msgrow{display:flex;align-items:baseline;gap:48px;margin-top:46px}
+.clock{font-size:150px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.msg{font-size:40px;font-weight:500;color:var(--sub);line-height:1.4}
+.msg b{color:var(--ink)}
+.gap22{position:absolute;right:140px;top:250px;text-align:right}
+.gap22 .n{font-size:330px;font-weight:700;color:var(--amber);line-height:.9;letter-spacing:-.04em}
+.gap22 .u{font-size:54px;font-weight:600;color:var(--amber)}
+.bottomline{position:absolute;left:120px;right:120px;bottom:104px;font-size:46px;font-weight:600;line-height:1.4}
+
+/* three cards */
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:64px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:40px 38px 44px}
+.card .n{font-size:22px;font-weight:700;color:var(--teal);letter-spacing:.08em}
+.card h3{font-size:42px;font-weight:700;margin-top:14px;line-height:1.25}
+.card p{font-size:27px;line-height:1.5;color:var(--sub);margin-top:16px}
+.card .big{font-size:92px;font-weight:700;color:var(--amber);line-height:1;margin-top:30px}
+.card .big small{font-size:28px;color:var(--sub);font-weight:500;margin-left:10px}
+
+/* media + side stats */
+.split{display:grid;grid-template-columns:1120px 1fr;gap:48px;margin-top:44px;align-items:start}
+.frame{border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#000;position:relative;aspect-ratio:16/9}
+.frame video,.frame img{width:100%;height:100%;object-fit:cover;display:block}
+#v-studio{transform:scale(1.07);transform-origin:50% 100%}
+.frame .tag{position:absolute;left:0;right:0;bottom:0;padding:12px 20px;font-size:21px;font-weight:600;color:#1a1204;background:var(--amber)}
+.stat{padding:22px 0;border-bottom:1px solid var(--line)}
+.stat:first-child{padding-top:0}
+.stat .v{font-size:74px;font-weight:700;line-height:1.05;letter-spacing:-.02em}
+.stat .v small{font-size:30px;font-weight:600;color:var(--sub);margin-left:10px}
+.stat .k{font-size:26px;color:var(--sub);margin-top:8px;line-height:1.4}
+.flow{display:flex;flex-direction:column;gap:14px}
+.flow .f{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 26px;font-size:28px;font-weight:600;line-height:1.35}
+.flow .f small{display:block;font-size:22px;font-weight:500;color:var(--sub);margin-top:6px}
+.flow .f i{font-style:normal;color:var(--teal);margin-right:12px;font-weight:700}
+
+/* learning loop */
+.loop{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:80px}
+.loop .l{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:38px 32px 42px;position:relative;min-height:360px}
+.loop .l .n{font-size:86px;font-weight:700;color:var(--panel2);line-height:1;-webkit-text-stroke:2px var(--teal)}
+.loop .l h3{font-size:38px;font-weight:700;margin-top:22px;line-height:1.3}
+.loop .l p{font-size:25px;line-height:1.5;color:var(--sub);margin-top:14px}
+.loop .l:last-child{border-color:var(--amber)}
+.loop .l:last-child .n{-webkit-text-stroke-color:var(--amber)}
+
+/* stepped video */
+.vs{padding:0}
+.vs .vwrap{position:absolute;left:240px;top:24px;width:1440px;height:810px;border-radius:12px;overflow:hidden;background:#000;border:1px solid var(--line)}
+.vs video,.vs img.still{width:100%;height:100%;object-fit:cover;display:block}
+.vs .head{position:absolute;left:262px;top:44px;z-index:3;padding:10px 18px;border-radius:8px;background:rgba(8,12,24,.82);font-size:24px;font-weight:700}
+.vs .head span{color:var(--amber);margin-right:12px}
+.vs .rail{position:absolute;left:160px;right:160px;top:944px;height:112px;display:flex;gap:10px;align-items:stretch}
+.vs .chip{flex:1;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:14px 16px;opacity:.38;transition:all .35s ease;display:flex;flex-direction:column;justify-content:center}
+.vs .chip .i{font-size:18px;font-weight:700;color:var(--mute);letter-spacing:.06em}
+.vs .chip .t{font-size:24px;font-weight:600;line-height:1.25;margin-top:4px}
+.vs .chip.done{opacity:.8}
+.vs .chip.done .i{color:var(--teal)}
+.vs .chip.now{opacity:1;border-color:var(--amber);background:var(--panel2);transform:translateY(-6px)}
+.vs .chip.now .i{color:var(--amber)}
+.vs .chip.real{border-style:dashed}
+.vs .cap{position:absolute;left:160px;right:160px;top:852px;z-index:3;text-align:center;font-size:32px;font-weight:600;line-height:72px;height:72px;white-space:nowrap;opacity:0;transition:opacity .4s}
+.vs .cap.on{opacity:1}
+
+/* endings grid */
+.egrid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:52px}
+.e{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px 20px;transition:all .5s ease;min-height:128px}
+.e .no{font-size:19px;font-weight:700;color:var(--mute)}
+.e .tt{font-size:27px;font-weight:600;line-height:1.3;margin-top:6px}
+.egrid.pick .e{opacity:.22}
+.egrid.pick .e.true{opacity:1;border-color:var(--amber);background:#2a2110;transform:scale(1.04)}
+.egrid.pick .e.true .no{color:var(--amber)}
+.cond{margin-top:36px;font-size:34px;font-weight:600;line-height:1.5}
+
+/* choice stack */
+.stackwrap{display:grid;grid-template-columns:1040px 1fr;gap:70px;margin-top:36px}
+.stack{display:flex;flex-direction:column;gap:9px}
+.ch{display:flex;align-items:center;gap:20px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 22px;font-size:27px;font-weight:600;opacity:0;transform:translateX(-40px) scale(.98);transition:opacity .45s ease,transform .5s cubic-bezier(.2,.8,.2,1),border-color .6s}
+.ch.on{opacity:1;transform:none}
+.ch.fresh{border-color:var(--teal)}
+.ch .c{flex:none;width:64px;font-size:21px;font-weight:700;color:var(--mute)}
+.ch .x{flex:1}
+.ch .p{flex:none;font-size:27px;font-weight:700;color:var(--teal)}
+.ch.path{border-color:var(--amber);background:#2a2110}
+.ch.path .p{color:var(--amber);font-size:23px}
+.meter{position:relative;text-align:center;padding-top:20px}
+.ring{width:400px;height:400px;margin:0 auto;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:22}
+.ring .tr{stroke:var(--panel2)}
+.ring .fg{stroke:var(--teal);stroke-linecap:round;transition:stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1),stroke .5s}
+.ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .num b{font-size:128px;font-weight:700;line-height:1;letter-spacing:-.03em}
+.ring .num span{font-size:28px;color:var(--sub);font-weight:600;margin-top:6px}
+.lock{margin-top:34px;border:1px dashed var(--line);border-radius:12px;padding:24px 26px;transition:all .7s ease}
+.lock .s{font-size:22px;font-weight:700;color:var(--mute);letter-spacing:.06em}
+.lock .tt{font-size:42px;font-weight:700;margin-top:8px;color:var(--mute);transition:color .7s}
+.lock .h{font-size:22px;color:var(--mute);margin-top:8px;line-height:1.45}
+.meter.full .ring .fg{stroke:var(--amber)}
+.meter.open .lock{border:1px solid var(--amber);background:#2a2110;box-shadow:0 0 80px rgba(245,177,61,.25)}
+.meter.open .lock .s{color:var(--amber)} .meter.open .lock .tt{color:var(--ink)}
+.pressnext{margin-top:22px;font-size:22px;color:var(--amber);opacity:0;transition:opacity .6s .6s}
+.meter.open .pressnext{opacity:.9}
+
+/* ending */
+.ending{padding:0;background:#000}
+.ending video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.6s ease}
+.ending.play video{opacity:1}
+.ending .mask{position:absolute;left:0;right:0;bottom:0;height:128px;background:#000}
+.ending .fin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#000;opacity:0;transition:opacity 2.2s ease;pointer-events:none}
+.ending.done .fin{opacity:1}
+.fin .q{font-size:60px;font-weight:600;line-height:1.5}
+.fin .t{font-size:40px;font-weight:700;margin-top:86px}
+.fin .t span{color:var(--amber);font-weight:600;margin-left:18px}
+.fin .th{font-size:30px;color:var(--sub);margin-top:20px}
+
+/* Q&A */
+.qlist{display:grid;grid-template-columns:1fr 1fr;gap:14px 28px;margin-top:50px}
+.qi{display:flex;gap:22px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 26px;font-size:29px;font-weight:600;cursor:pointer}
+.qi kbd{flex:none;width:48px;height:48px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;font:700 24px "Pretendard";color:var(--amber)}
+.qa h2{margin-top:18px;font-size:60px}
+.qa ul{list-style:none;margin-top:56px;display:flex;flex-direction:column;gap:26px;max-width:1500px}
+.qa li{font-size:36px;line-height:1.5;font-weight:500;padding-left:34px;position:relative}
+.qa li::before{content:"";position:absolute;left:0;top:22px;width:14px;height:4px;background:var(--teal)}
+.qa li b{color:var(--amber);font-weight:700}
+
+/* game intro */
+.intro .row{display:grid;grid-template-columns:1060px 1fr;gap:56px;margin-top:40px;align-items:center}
+.intro .frame{aspect-ratio:1920/810}
+.intro .who{font-size:36px;line-height:1.55;font-weight:500;color:var(--sub)}
+.intro .who b{color:var(--ink);font-weight:700}
+.tl{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-top:44px}
+.tl div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 16px 18px}
+.tl i{font-style:normal;display:block;font-size:20px;font-weight:700;color:var(--teal)}
+.tl b{display:block;font-size:25px;font-weight:700;margin-top:6px;line-height:1.3}
+.tl span{display:block;font-size:19px;color:var(--mute);margin-top:6px}
+.tl div.hot{border-color:var(--amber)} .tl div.hot i{color:var(--amber)}
+.intro .rule{margin-top:34px;font-size:36px;font-weight:600;line-height:1.45}
+.arrowrow{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;margin-top:70px}
+.arrowrow .l{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:34px 30px;position:relative}
+.arrowrow .l h3{font-size:38px;font-weight:700;line-height:1.3}
+.arrowrow .l p{font-size:25px;line-height:1.5;color:var(--sub);margin-top:12px}
+.arrowrow .l::after{content:"→";position:absolute;right:-22px;top:50%;transform:translate(50%,-50%);font-size:30px;color:var(--mute);z-index:2}
+.arrowrow .l:last-child::after{content:"↺";color:var(--amber)}
+.sowe{margin-top:60px;font-size:50px;font-weight:700;line-height:1.4}
+
+/* pile of real choice screens */
+.pile{padding:0}
+.pile .kicker{position:absolute;left:44px;top:26px;z-index:60}
+.pc{position:absolute;width:440px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.55);opacity:0;transform:translateY(-60px) scale(1.15);transition:opacity .45s ease,transform .6s cubic-bezier(.2,.9,.25,1),filter .8s ease}
+.pc.on{opacity:1}
+.pc.fresh{border-color:var(--amber)}
+.pc img{display:block;width:440px;height:248px;object-fit:cover}
+.pc .t{display:flex;gap:10px;align-items:flex-start;padding:9px 12px 10px;min-height:58px}
+.pc .t i{font-style:normal;flex:none;font-size:18px;font-weight:700;color:var(--amber);padding-top:3px}
+.pc .t span{flex:1;font-size:19px;font-weight:600;line-height:1.35}
+.pc .t em{font-style:normal;flex:none;font-size:17px;font-weight:700;color:var(--teal);padding-top:3px}
+.pile.unlock .pc{filter:brightness(.32) saturate(.7)}
+.unlockcard{position:absolute;left:50%;top:50%;width:900px;margin-left:-450px;transform:translateY(-40%) scale(.94);z-index:80;text-align:center;padding:54px 40px 46px;border-radius:16px;border:1px solid var(--amber);background:rgba(28,22,10,.96);box-shadow:0 0 140px rgba(245,177,61,.35);opacity:0;transition:opacity .7s ease .2s,transform .7s cubic-bezier(.2,.8,.2,1) .2s;pointer-events:none}
+.pile.unlock .unlockcard{opacity:1;transform:translateY(-50%)}
+.unlockcard .s{font-size:26px;font-weight:700;color:var(--amber);letter-spacing:.06em}
+.unlockcard .tt{font-size:92px;font-weight:700;margin-top:10px;letter-spacing:-.02em}
+.unlockcard .h{font-size:28px;color:var(--sub);margin-top:14px;line-height:1.5}
+.unlockcard .n{font-size:22px;color:var(--amber);margin-top:26px;opacity:.9}
+.vs .cap small{font-size:22px;color:var(--mute);font-weight:500;margin-left:14px}
+
+/* full-screen tool recording with motion callouts */
+.fs{padding:0;background:#000}
+.fs video{position:absolute;left:0;top:0;width:1920px;height:1080px;opacity:0;transition:opacity .35s ease}
+.fs video.on{opacity:1}
+.fs .co{position:absolute;border:5px solid var(--amber);border-radius:12px;opacity:0;transform:scale(1.06);transition:opacity .3s ease,transform .45s cubic-bezier(.2,.9,.25,1);box-shadow:0 0 0 3px rgba(8,12,24,.55),0 0 34px rgba(245,177,61,.55);pointer-events:none;z-index:4}
+.fs .co.on{opacity:1;transform:none}
+.fs .co b{position:absolute;left:-5px;bottom:100%;margin-bottom:8px;background:var(--amber);color:#1a1204;font-size:27px;font-weight:700;line-height:1;padding:9px 16px 10px;border-radius:9px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.fs .co.in b{bottom:auto;top:10px;left:10px;margin:0}
+.fs .co.below b{bottom:auto;top:100%;margin:8px 0 0}
+.fs .bar{position:absolute;left:0;right:0;top:0;height:112px;background:rgba(8,12,24,.97);border-bottom:3px solid var(--amber);z-index:6;display:flex;align-items:center;gap:26px;padding:0 40px}
+.fs .bar .n{flex:none;font-size:24px;font-weight:700;color:var(--amber);white-space:nowrap}
+.fs .bar .n i{font-style:normal;color:var(--mute);margin-right:12px}
+.fs .bar .c{flex:1;font-size:30px;font-weight:600;line-height:1.3}
+.fs .bar .tag{flex:none;font-size:22px;font-weight:700;color:#1a1204;background:var(--amber);padding:8px 14px;border-radius:8px;white-space:nowrap}
+
+/* four big record cards */
+.pile .pc{width:660px}
+.pile .pc img{width:660px;height:371px}
+.pile .pc .t{display:block;padding:12px 18px 14px;min-height:0}
+.pile .pc .t i{display:block;font-size:20px;padding:0}
+.pile .pc .t span{display:block;font-size:27px;line-height:1.3;margin-top:3px}
+.pile .pc .t u{display:block;text-decoration:none;font-size:19px;line-height:1.4;color:var(--sub);margin-top:6px}
+.pile .pc .t u b{color:var(--teal);font-weight:700;margin-right:8px}
+.pile .pc .chip{position:absolute;right:14px;top:14px;font-size:19px;font-weight:700;padding:7px 13px;border-radius:8px;background:var(--teal);color:#06231f;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.pile .pc .chip.stay{background:var(--amber);color:#1a1204}
+.unlockcard .h small{display:block;font-size:21px;color:var(--mute);margin-top:10px}
+
+/* ending: film label, the game's own ending document, closing */
+.ending .mask{display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;color:var(--sub);opacity:0;transition:opacity 1s ease 1s}
+.ending.play .mask{opacity:1}
+.ending .mask b{color:var(--amber);margin-right:14px}
+.ending .mask{position:absolute}
+.ending .mask .src{position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:21px}
+.ending .mask .fc{position:absolute;left:0;right:0;top:14px;text-align:center;font-size:38px;font-weight:700;color:#fff;opacity:0;transition:opacity .4s ease}
+.ending .mask .fc.on{opacity:1}
+.ending .doc{position:absolute;inset:0;background:var(--bg);opacity:0;transition:opacity 1.2s ease;pointer-events:none}
+.ending.doc-on .doc{opacity:1}
+.ending .doc .paper{position:absolute;left:-206px;top:92px;width:1920px;height:1080px;transform:scale(.82);transform-origin:0 0}
+.ending .doc .paper img{display:block;width:1920px;height:1080px}
+.ending .doc .hl{position:absolute;border:4px solid var(--amber);border-radius:8px;opacity:0;transition:opacity .5s ease;box-shadow:0 0 24px rgba(245,177,61,.5)}
+.ending .doc .hl.line{border-width:0 0 5px 0;border-radius:0;box-shadow:none}
+.ending .doc .hl.on{opacity:1}
+.ending .doc .top{position:absolute;left:44px;top:30px;font-size:24px;font-weight:700;color:var(--amber)}
+.ending .doc .top span{color:var(--mute);font-weight:600;margin-left:14px}
+.ending .doc .side{position:absolute;left:1172px;right:44px;top:110px;display:flex;flex-direction:column;gap:20px}
+.ending .doc .note{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--amber);border-radius:12px;padding:20px 24px 22px;opacity:0;transform:translateX(30px);transition:opacity .5s ease,transform .6s cubic-bezier(.2,.8,.2,1)}
+.ending .doc .note.on{opacity:1;transform:none}
+.ending .doc .note h4{font-size:22px;font-weight:700;color:var(--amber)}
+.ending .doc .note p{font-size:27px;font-weight:600;line-height:1.38;margin-top:6px}
+.ending .doc .note{padding:16px 22px 18px}
+.ending .doc .side{gap:16px}
+.ending .doc .note q{display:block;quotes:none;font-size:25px;line-height:1.45;color:#9cc7ff;margin-top:10px}
+.ending .doc .note cite{display:block;font-style:normal;font-size:20px;color:var(--mute);margin-top:6px}
+.ending .doc .sum{position:absolute;left:1172px;right:44px;bottom:60px;font-size:31px;font-weight:700;line-height:1.4;opacity:0;transition:opacity .6s ease}
+.ending .doc .sum.on{opacity:1}
+.ending .fin{z-index:9}
+.ending.done .fin{opacity:0}
+.ending.fin-on .fin{opacity:1}
+.fin .loopline{font-size:24px;font-weight:600;color:var(--teal);letter-spacing:.04em;margin-bottom:44px}
+
+/* real git history as a timeline */
+.tline{list-style:none;display:flex;flex-direction:column;gap:9px}
+.tline li{display:grid;grid-template-columns:96px 1fr;gap:18px;align-items:baseline;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 20px}
+.tline li i{font-style:normal;font-size:20px;font-weight:700;color:var(--teal);font-variant-numeric:tabular-nums}
+.tline li b{font-size:25px;font-weight:700}
+.tline li span{font-size:20px;color:var(--sub);margin-left:12px}
+.tline li.fix{border-color:var(--amber)} .tline li.fix i{color:var(--amber)}
+.tsrc{font-size:18px;color:var(--mute);margin-top:10px}
+/* record cards: photo source label and chip kinds */
+.pile .pc .ph{position:absolute;left:12px;top:331px;font-size:16px;font-weight:600;color:#e8ecf4;background:rgba(8,12,24,.78);padding:4px 10px;border-radius:6px}
+.pile .pc .chip.film{background:#9cc7ff;color:#0b1a33}
+/* situation card (5장) */
+.unlockcard.sit{width:1180px;margin-left:-590px;text-align:left;padding:40px 52px 36px}
+.unlockcard.sit .tt{font-size:58px}
+.unlockcard.sit .sms{margin-top:18px;background:#f3f1ea;color:#1a1a1a;border-radius:12px;padding:16px 22px;font-size:25px;line-height:1.45;font-weight:600}
+.unlockcard.sit .sms b{color:#b45309}
+.unlockcard.sit .rumor{margin-top:12px;font-size:24px;color:var(--sub)}
+.unlockcard.sit .rumor s{color:var(--ink)}
+.unlockcard.sit .paths{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.unlockcard.sit .paths span{font-size:23px;font-weight:600;padding:9px 16px;border-radius:9px;border:1px solid var(--line);color:var(--mute)}
+.unlockcard.sit .paths span.go{border-color:var(--amber);background:var(--amber);color:#1a1204}
+.unlockcard.sit .so{margin-top:18px;font-size:30px;font-weight:700}
+.unlockcard.sit .tag{position:absolute;right:22px;top:18px;font-size:17px;font-weight:700;color:var(--mute)}
+/* ---- 한 판을 처음부터: 장면이 한 장씩 앞 장면을 덮는다 ---- */
+.story{padding:0;background:#05070d}
+.story .rail{position:absolute;left:192px;right:192px;top:30px;height:38px;display:flex;gap:6px;z-index:70}
+.story .rail div{flex:1;border-radius:7px;background:rgba(255,255,255,.06);color:var(--mute);font-size:19px;font-weight:700;display:flex;align-items:center;justify-content:center;transition:background .5s,color .5s}
+.story .rail div.past{background:rgba(51,201,177,.16);color:#9fe3d6}
+.story .rail div.now{background:var(--amber);color:#1a1204}
+.story .sc{position:absolute;left:192px;top:80px;width:1536px;height:864px;border-radius:12px;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.75);background:#000;
+  transform:translateX(110%) rotate(2deg);opacity:0;transition:transform .75s cubic-bezier(.2,.85,.25,1),opacity .4s ease,filter .75s ease}
+.story .sc img{display:block;width:100%;height:100%;object-fit:cover}
+.story .sc.on{transform:none;opacity:1}
+.story .sc.under{filter:brightness(.38) saturate(.6)}
+.story .sc .ph{position:absolute;right:14px;top:14px;font-size:17px;font-weight:600;color:#e8ecf4;background:rgba(8,12,24,.8);padding:5px 11px;border-radius:7px}
+.story .sc .fx{position:absolute;border:4px solid var(--amber);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.28),0 0 40px rgba(245,177,61,.6);opacity:0;transition:opacity .5s ease .7s}
+.story .sc.top .fx{opacity:1}
+.story .band{position:absolute;left:192px;right:192px;top:956px;height:116px;z-index:70;display:flex;gap:28px;align-items:flex-start}
+.story .band .when{flex:none;width:250px;font-size:24px;font-weight:700;color:var(--amber);line-height:1.3;padding-top:4px}
+.story .band .when small{display:block;font-size:20px;color:var(--sub);font-weight:600;margin-top:2px}
+.story .band .txt{flex:1}
+.story .band .did{font-size:36px;font-weight:700;line-height:1.25;letter-spacing:-.01em}
+.story .band .back{margin-top:8px;font-size:24px;line-height:1.35;color:#9fe3d6;font-weight:600}
+.story .band .back b{display:inline-block;font-size:19px;font-weight:700;padding:3px 10px;border-radius:6px;background:var(--teal);color:#06231f;margin-right:10px;vertical-align:2px}
+.story .band .back:empty{display:none}
+.story .band > *{transition:opacity .35s ease}
+.story .band.swap > *{opacity:0}
+.story .open{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:60;transition:opacity .5s ease}
+.story .open .k{font-size:28px;font-weight:700;color:var(--amber);letter-spacing:.06em}
+.story .open .h{font-size:76px;font-weight:700;margin-top:14px;letter-spacing:-.02em}
+.story .open .s{font-size:30px;color:var(--sub);margin-top:22px;line-height:1.5}
+.story.go .open{opacity:0}
+
+/* pains */
+.pains{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:56px}
+.pains .p{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:30px 30px 34px}
+.pains .p i{font-style:normal;font-size:22px;font-weight:700;color:var(--red)}
+.pains .p h3{font-size:34px;font-weight:700;line-height:1.3;margin-top:10px}
+.pains .p p{font-size:24px;line-height:1.5;color:var(--sub);margin-top:12px}
+/* studio run record */
+.runrec{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:40px}
+.runrec .r{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 24px 22px}
+.runrec .r i{font-style:normal;font-size:19px;font-weight:700;color:var(--teal)}
+.runrec .r b{display:block;font-size:28px;font-weight:700;margin-top:6px;line-height:1.3}
+.runrec .r span{display:block;font-size:21px;color:var(--sub);margin-top:8px;line-height:1.45}
+.runrec .r.fix{border-color:var(--amber)} .runrec .r.fix i{color:var(--amber)}
+.runtot{margin-top:26px;font-size:28px;font-weight:600}
+/* roadmap */
+.road{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:50px}
+.road .s{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px 26px 30px;position:relative}
+.road .s.now{border-color:var(--teal)}
+.road .s i{font-style:normal;font-size:20px;font-weight:700;color:var(--amber)}
+.road .s.now i{color:var(--teal)}
+.road .s h3{font-size:31px;font-weight:700;line-height:1.3;margin-top:10px}
+.road .s p{font-size:22px;line-height:1.5;color:var(--sub);margin-top:12px}
+.roadrule{margin-top:36px;font-size:30px;font-weight:600;line-height:1.45}
+
+/* presenter aids */
+#bar{position:absolute;left:0;bottom:0;height:4px;background:var(--amber);opacity:.7;transition:width .4s ease;z-index:20}
+#hud{position:absolute;right:22px;top:12px;font-size:17px;color:var(--mute);z-index:21;font-variant-numeric:tabular-nums;opacity:.75}
+#hud.hide,#bar.hide{display:none}
+#help{position:absolute;inset:0;background:rgba(4,6,12,.92);z-index:40;display:none;align-items:center;justify-content:center}
+#help.on{display:flex}
+#help table{font-size:30px;border-spacing:28px 14px}
+#help td:first-child{color:var(--amber);font-weight:700;text-align:right}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- 0 · 표지 -->
+<section class="slide cover" data-name="표지">
+  <div class="bgimg"></div><div class="shade"></div>
+  <div class="in">
+    <div class="lead" style="font-size:32px">이야기 중심 생존 시뮬레이션 · 가상 동네 연무동</div>
+    <div class="t" style="margin-top:26px">〈경보 이전〉</div>
+    <div class="en">Before the Siren</div>
+    <div class="log">전쟁 직전의 준비가,<br>전쟁 이후의 선택지를 바꿉니다.</div>
+  </div>
+  <div class="foot"><div><b>팀 HWH</b>김태양 · 강태현</div><div>AI:ON 2026 본선</div></div>
+</section>
+
+<!-- 게임 소개 -->
+<section class="slide intro" data-name="어떤 게임인가" data-steps="2" data-hook="intro">
+  <div class="kicker"><b>소개</b>어떤 게임인가</div>
+  <h2 style="margin-top:14px">경보가 울리기 사흘 전부터 열이틀 뒤까지를 <span class="amber">직접 살아 보는</span> 이야기 게임</h2>
+  <div class="row">
+    <div class="frame"><video id="v-intro" src="media/intro.mp4" muted loop playsinline preload="auto"></video></div>
+    <div class="who">플레이어는 가상 동네 연무동,<br><b>한빛아파트 302호의 정민</b>입니다.<br>뉴스가 달라진 화요일부터 준비하고,<br>금요일 밤 경보를 맞고,<br>정전과 단수를 이웃과 버팁니다.</div>
+  </div>
+  <div class="tl" data-step="1">
+    <div><i>프롤로그 · D-3</i><b>평소와 다른 화요일</b><span>사실, 추정, 소문 나누기</span></div>
+    <div><i>1장 · D-2~D-1</i><b>준비</b><span>여섯 칸의 시간</span></div>
+    <div class="hot"><i>2장 · D-day 밤</i><b>정전과 경보</b><span>대피소까지</span></div>
+    <div><i>3장 · D+1~D+3</i><b>버티기</b><span>정전, 단수, 이웃</span></div>
+    <div><i>4장 · D+6</i><b>남을까, 떠날까</b><span>조건이 바뀌면 답도</span></div>
+    <div><i>5장 · D+12</i><b>공식 대피</b><span>가방 하나와 새 길</span></div>
+    <div><i>엔딩</i><b>생존 기록</b><span>13가지 결말</span></div>
+  </div>
+  <div class="rule" data-step="2">싸울 적도, 사재기도 없습니다. <span class="amber">정보를 확인하고, 상황에 맞게 판단하고, 이웃과 함께 버팁니다.</span></div>
+</section>
+
+<!-- 2 · 어떤 게임인가 -->
+
+
+<!-- 1 · 왜 만들었나 -->
+<section class="slide" data-name="왜 만들었나" data-steps="3">
+  <div class="kicker"><b>01</b>왜 만들었나</div>
+  <div class="lead" style="margin-top:22px">2023. 5. 31. 서울</div>
+  <div class="msgrow">
+    <div class="clock tabnum">06:41</div>
+    <div class="msg"><b>경계경보</b> 위급재난문자<br>이유도, 갈 곳도 적혀 있지 않았습니다.</div>
+  </div>
+  <div class="msgrow" data-step="1">
+    <div class="clock tabnum">07:03</div>
+    <div class="msg"><b>'오발령'</b>이라는 문자</div>
+  </div>
+  <div class="gap22" data-step="2"><div class="n tabnum">22</div><div class="u">분</div></div>
+  <div class="bottomline" data-step="3">막막한 22분 대신,<br><span class="amber">'이거 해 봤어' 하는 22분</span>을 만들고 싶었습니다.</div>
+</section>
+
+<!-- 3 · 어떻게 만들었나 ① -->
+
+
+<!-- 불편함 → 툴 -->
+<section class="slide" data-name="왜 툴을 만들었나" data-steps="2">
+  <div class="kicker"><b>02</b>왜 툴을 만들었나</div>
+  <h1>게임을 만들면서, 이런 불편함이 있었습니다.</h1>
+  <div class="pains">
+    <div class="p" data-step="1"><i>불편 1</i><h3>장면 하나에 같은 일 네 번</h3><p>시나리오 쓰기, 출처 확인, 게임 형식으로 옮기기, 테스트. 새 장면마다 사람이 처음부터 반복했습니다.</p></div>
+    <div class="p" data-step="1"><i>불편 2</i><h3>안전 문장은 한 줄씩 손으로 대조</h3><p>게임 속 안전 문장 111건을 공식 행동요령과 일일이 맞춰 봐야 했습니다.</p></div>
+    <div class="p" data-step="1"><i>불편 3</i><h3>떠올린 장면을 보려면 개발부터</h3><p>기획이 맞는지 확인하려면 Unity에서 장면을 만들어 봐야 했습니다.</p></div>
+  </div>
+  <div class="sowe" data-step="2">그래서 <span class="amber">키워드 한 줄 → 시나리오 → 출처 대조 → Unity 시제품 → 검증</span>을 잇는 툴을 만들었습니다.<br><span class="note" style="font-size:28px">원시드 · Claude Code와 Unity MCP로 연동 · 2차 멘토링의 원소스 멀티유즈 조언에서 출발</span></div>
+</section>
+
+<!-- 원시드 (전체 화면 + 모션 표시) -->
+
+
+<!-- 제작팀(게임 회사) 모드 -->
+
+
+<!-- 툴을 실제로 돌린 기록 -->
+<section class="slide" data-name="툴로 만든 새 장면" data-steps="2">
+  <div class="kicker"><b>02</b>툴로 실제로 만들어 본 새 장면 · 2026-12-11 실제 작업 기록</div>
+  <h2 style="margin-top:14px">키워드 「지하철 비상 탈출」 한 줄에서 <span class="amber">3D 학습 장면</span>까지</h2>
+  <div class="runrec">
+    <div class="r"><i>1 · 시나리오</i><b>키워드 → 시나리오 2안</b><span>근거 자료 「정전·지하철 사고 시 국민행동요령」을 붙여 두 안을 썼습니다. 1안 「멈춘 7호선, 문 옆 빨간 덮개」를 골랐습니다.</span></div>
+    <div class="r"><i>2 · 사양</i><b>사양 질문지 → 개발 브리프</b><span>시점, 조작, 범위를 질문지로 정했습니다. 범위는 '장치를 단계별로 조작하는 장면 하나'.</span></div>
+    <div class="r"><i>3 · 빌드</i><b>Unity 시제품 7분</b><span>Claude Code가 Unity MCP로 샌드박스 프로젝트의 새 폴더에 객실, 문, 비상 개폐 장치, 단계 진행을 만들었습니다.</span></div>
+    <div class="r fix" data-step="1"><i>4 · 자동 검증</i><b>판정: 보완 필요</b><span>툴이 Play 모드에서 끝까지 눌러 봤습니다. 결과 화면에 버튼이 없어 진행이 멈춘 것을 찾았습니다.</span></div>
+    <div class="r fix" data-step="1"><i>5 · 고침</i><b>자동 보완 + 리비전 요청</b><span>멈춘 곳은 자동으로 고치고, 화면에 표시한 요청으로 장치(덮개·레버)와 두 짝 문을 실제처럼 바꿨습니다.</span></div>
+    <div class="r fix" data-step="1"><i>6 · 다시 검증</i><b>엔딩까지 진행 · 오류 0</b><span>다시 돌려 끝까지 도달했습니다. 남은 지적: '반대편 선로 확인' 학습 기록이 아직 안 남음.</span></div>
+  </div>
+  <div class="runtot" data-step="2">키워드에서 검증까지 약 19분 · Claude 사용료 약 2.7달러<br><span class="note" style="font-size:24px">시제품은 샌드박스 Unity 프로젝트에 있습니다. 다음 장은 이 시제품을 본편 실습 화면 형식으로 다시 만든 장면이며, 별도 브랜치에 있고 출품 게임에는 넣지 않았습니다.</span></div>
+</section>
+
+<!-- 시제품 영상 -->
+<section class="slide vs" data-name="지하철 시제품" data-hook="vs" data-vs="subway"></section>
+
+<!-- 발전 계획 -->
+
+
+<!-- 5 · 왜 학습이 되나 -->
+
+
+<!-- 6 · 라디오 -->
+<section class="slide vs" data-name="라디오" data-hook="vs" data-vs="radio"></section>
+
+<!-- 7 · 소화기 -->
+<section class="slide vs" data-name="소화기" data-hook="vs" data-vs="ext"></section>
+
+<!-- 8 · 결말 13가지 -->
+
+
+<!-- 선택 더미: 실제 게임 화면 -->
+<section class="slide story" data-name="한 판을 처음부터" data-hook="story" id="story">
+  <div class="rail"></div>
+  <div class="open"><div class="k">04 · 실제 게임 화면</div><div class="h">엔딩 2 「국도의 끝」까지, 한 판을 처음부터</div>
+    <div class="s">프롤로그부터 5장까지, 이 판의 플레이어가 한 일을 차례로 봅니다.<br><span class="teal">초록 줄</span>은 그 일이 엔딩에서 어떻게 돌아오는지입니다.</div></div>
+  <div class="band swap"><div class="when"></div><div class="txt"><div class="did"></div><div class="back"></div></div></div>
+</section>
+
+<!-- 10 · 엔딩: 영상 → 게임의 엔딩 문서 → 맺음 -->
+<section class="slide ending" data-name="엔딩" data-hook="ending" data-steps="2">
+  <video id="v-end" src="media/ending_road.mp4" muted playsinline preload="auto"></video>
+  <div class="mask">
+    <div class="fc" data-a="0.6" data-b="3.4">D+12 오후. 14시 버스를 기다리지 않고, 걸어서 떠난 길입니다.</div>
+    <div class="fc" data-a="4.0" data-b="11.4">같은 길을 고른 사람들과 물을 나눠 마시며 걷습니다.</div>
+    <div class="fc" data-a="12.0" data-b="16.2">계단에서 부축한 304호 어르신이 안부를 전해 옵니다.</div>
+    <div class="fc" data-a="16.8" data-b="23.2">프롤로그에서 문자를 보냈던 그 김 기사님이 차를 세웁니다.</div>
+    <span class="src"><b>엔딩 2 「국도의 끝」</b>준비한 저장(엔딩 미리보기)으로 띄운 실제 엔딩 화면 · 일부 구간</span>
+  </div>
+  <div class="doc">
+    <div class="top">엔딩 뒤에 게임이 보여 주는 문서<span>준비한 저장으로 띄운 실제 게임 화면</span></div>
+    <div class="paper">
+      <img src="media/ending_doc_road.jpg" alt="">
+      <div class="hl line" data-t="600"  style="left:466px;top:370px;width:866px;height:40px"></div>
+      <div class="hl"      data-t="1200" style="left:468px;top:526px;width:986px;height:46px"></div>
+      <div class="hl"      data-t="2800" style="left:468px;top:582px;width:986px;height:76px"></div>
+      <div class="hl"      data-t="6000" style="left:707px;top:953px;width:206px;height:60px"></div>
+      <div class="hl"      data-t="7600" style="left:1347px;top:951px;width:236px;height:66px"></div>
+    </div>
+    <div class="side">
+      <div class="note" data-t="600"><h4>앞 장 카드의 문자가 여기에</h4><p>사흘 전 보낸 문자 한 통이, 2주 뒤 국도 위의 화물차가 됐습니다.</p></div>
+      <div class="note" data-t="2800"><h4>이 결말로 이끈 선택</h4><p>정전 때 라디오부터 켠 기록 옆에 공식 행동요령과 출처가 붙습니다.</p><q>"비상사태에는 TV·라디오의 민방위 방송을 계속 들으며 정부 안내에 따릅니다."</q><cite>국민안전24 · 비상사태 시 국민행동요령</cite></div>
+      <div class="note" data-t="6000"><h4>학습 리포트 · 사후 퀴즈</h4><p>계단 대피, 소화기 순서, 공식 정보 확인 등 일곱 개념을 시작 전과 끝난 뒤에 다른 문장으로 묻습니다.</p></div>
+      <div class="note" data-t="7600"><h4>다른 판이라면</h4><p>비상연락카드에 가족 번호를 적어 둔 판에서는 "종이 카드에 적어 둔 번호로 대구 부모님께 전화를 걸었다."가 더해집니다.</p></div>
+    </div>
+    <div class="sum" data-t="9400">같은 피난길도, 고른 일에 따라 다른 문장으로 끝납니다.<br><span class="amber">그래서 다시 고르게 만듭니다.</span></div>
+  </div>
+  <div class="fin">
+    <div class="loopline">해 본다 · 바로 듣는다 · 결말로 돌려받는다 · 다시 고른다</div>
+    <div class="q">막막한 22분 대신,<br><span class="amber">'이거 해 봤어' 하는 22분.</span></div>
+    <div class="t">〈경보 이전〉<span>Before the Siren</span></div>
+    <div class="th">감사합니다 · 팀 HWH</div>
+  </div>
+</section>
+
+<!-- 11 · 질의응답 목록 -->
+<section class="slide" data-name="질의응답" data-hook="qindex" id="qindex">
+  <div class="kicker"><b>Q&amp;A</b>질의응답</div>
+  <h2 style="margin-top:14px">숫자 키로 바로 엽니다.</h2>
+  <div class="qlist" id="qlist"></div>
+</section>
+
+<div id="bar"></div>
+<div id="hud"></div>
+<div id="help"><table>
+<tr><td>Space · → · PageDown</td><td>다음 단계</td></tr>
+<tr><td>← · PageUp</td><td>이전 단계</td></tr>
+<tr><td>F</td><td>전체 화면</td></tr>
+<tr><td>Q</td><td>질의응답 목록 (목록에서 1–9 · 0은 열 번째)</td></tr>
+<tr><td>M</td><td>소리 켜기/끄기</td></tr>
+<tr><td>H</td><td>진행 표시 숨기기</td></tr>
+<tr><td>Home</td><td>처음으로</td></tr>
+<tr><td>?</td><td>이 도움말</td></tr>
+</table></div>
+</div>
+
+<script>
+/* ============================================================ 내용 설정 ============================================================
+   영상을 새로 찍으면 여기만 고치면 됩니다. a, b는 영상 안의 초(시작, 멈출 곳). */
+const VS = {
+  radio: {
+    title: "휴대용 라디오", kicker: "손으로 익히기",
+    video: "media/radio.mp4", volume: 0.4,   // HD1_radio_take2 의 4.3초부터 (닳은 건전지 → 손잡이 충전 판)
+    steps: [
+      { t: "둘러보기",       a: 0.2,  b: 6.7,  rate: 1.5, cap: "돌려 보며 네 부품을 찾습니다. 건전지 덮개는 뒷면에 있습니다." },
+      { t: "건전지 넣기",    a: 6.7,  b: 16.6, cap: "게임이 막습니다. \"들어가지 않는다. 칸에 새겨진 +, - 표시에 맞춰 뒤집는다.\"" },
+      { t: "뒤집어 넣기",    a: 16.6, b: 22.2, cap: "거꾸로 넣으면 들어가지 않습니다. 표시에 맞춰 뒤집어야 딸깍 들어갑니다." },
+      { t: "전원 켜기",      a: 22.2, b: 25.9, cap: "\"불이 희미하게 들어왔다가 꺼진다. 건전지가 거의 다 닳았다.\"" },
+      { t: "손잡이로 충전",  a: 25.9, b: 35.2, cap: "뒷면 손잡이를 펴서 꾸준히 돌려 충전합니다. 건전지가 없어도 켜집니다." },
+      { t: "FM · 안테나",    a: 35.2, b: 41.1, cap: "밴드를 FM으로 밀고, 안테나를 끝까지 뽑습니다." },
+      { t: "주파수 · 방송",  a: 41.1, b: 62.0, rate: 1.75, cap: "102.1MHz. 잡음이 걷히고 안내 방송이 또렷해집니다." },
+    ],
+  },
+  ext: {
+    title: "분말 소화기", kicker: "손으로 익히기 → 3장 실제 상황",
+    video: "media/ext.mp4", volume: 0.4,
+    steps: [
+      { t: "봉인줄 떼기",    a: 0.3,  b: 3.6,  cap: "작업대. 소화기를 돌려 보고, 안전핀에 걸린 봉인줄부터 뗍니다." },
+      { t: "안전핀 뽑기",    a: 3.6,  b: 6.2,  cap: "몸통을 잡고 안전핀 고리를 끝까지 당깁니다." },
+      { t: "노즐 잡기",      a: 6.2,  b: 7.8,  cap: "노즐을 빼서 앞쪽으로 향합니다." },
+      { t: "손잡이 쥐기",    a: 7.8,  b: 11.2, cap: "손잡이를 움켜쥡니다. 순서를 모두 해 봤습니다." },
+      { t: "\"불이야!\"",    a: 13.6, b: 17.4, cap: "3장, 복도에 불. 먼저 외쳐 알리고 다가갑니다.", real: true },
+      { t: "핀 뽑고 겨누기", a: 17.4, b: 20.9, cap: "손에 익힌 순서 그대로. 불 밑동을 겨눕니다.", real: true },
+      { t: "쓸듯이 뿌리기",  a: 20.9, b: 28.4, cap: "게임이 바로 알려 줍니다. \"한곳에만 뿌리고 있다. 빗자루로 쓸듯이 좌우로.\"", real: true },
+    ],
+  },
+};
+
+/* 전체 화면 녹화 + 모션 표시. 단계마다 영상 하나(media/studio/*.mp4, 1920×1080).
+   co: 짚을 곳 [이름, x, y, w, h, 나타나는 초, 사라지는 초(없으면 끝까지), 이름표 자리("in" 안쪽 / "below" 아래)] */
+const FS = {
+  studio: {
+    name: "원시드", tag: "시험 프로젝트 기록 재생 · 출품 게임에는 없음",
+    title: "원시드 · Claude와 연동한 제작 툴",
+    steps: [
+      { src: "a_home", t: "작업 모드", cap: "네 가지 작업 모드. 이 기록에서 쓴 것은 C, 게임에 새 이야기를 더하는 모드입니다.",
+        co: [["작업 모드 4가지", 492, 439, 1380, 578, 0.4, 3.4], ["C · 게임 확장", 1191, 439, 332, 578, 1.4, 3.4, "below"], ["C · 게임 확장: 키워드 한 줄 입력", 500, 430, 1370, 225, 4.0]] },
+      { src: "b_keyword", t: "키워드 → 시나리오", cap: "키워드 한 줄을 넣으면, Claude가 시나리오를 두 안으로 씁니다. (기록 재생 · 4배속)",
+        co: [["키워드", 524, 483, 427, 116, 0.3, 3.1], ["Claude가 쓴 시나리오 2안", 492, 576, 1380, 504, 4.6], ["고른 안", 1194, 576, 678, 504, 5.4, null, "in"]] },
+      { src: "c_sources", t: "출처 번호", cap: "안전 문장마다 출처 번호가 붙고, 누르면 공식 행동요령을 요약해 둔 항목이 원문 링크와 함께 열립니다.",
+        co: [["안전 문장", 542, 295, 346, 345, 0.4], ["출처 번호 FIRE-02", 591, 634, 92, 32, 1.2, null, "below"], ["요약 항목 · 원문 링크", 1346, 482, 513, 332, 3.6]] },
+      { src: "d_build", t: "팩 만들기 · 작업 사본 시험", cap: "고른 안을 게임이 읽는 팩으로 만들어 규칙 검사를 거치고, 출품작이 아닌 별도 작업 사본에서만 시험합니다. (12월 7일 시험 기록)",
+        co: [["시험 팩 · 출품 게임에는 없음", 492, 487, 1380, 319, 0.6, 2.2], ["팩 규칙 검사", 492, 287, 1380, 161, 3.9], ["작업 사본에만 씀 · 출품작에는 쓰지 않음", 508, 530, 1340, 130, 4.6, null, "below"]] },
+      { src: "e_endmap", from: 2.8, t: "선택 → 엔딩 지도", cap: "시험 팩을 작업 사본에 넣었을 때의 지도입니다. 장면에서 행적, 엔딩까지 어떤 선택이 어디에 닿는지 확인합니다.",
+        co: [["장면 · 미니게임", 540, 196, 404, 514, 3.6], ["행적(한 일)", 998, 196, 374, 410, 4.3], ["시험 팩을 넣었을 때의 엔딩", 1426, 196, 398, 150, 5.0, null, "below"]] },
+    ],
+  },
+  team: {
+    name: "제작팀 모드", tag: "구조만 준비 · 아직 실행 전 · 미공개",
+    title: "마지막으로 더한 제작팀 모드 · 게임 회사처럼 직무를 나눈 구조 (아직 실행 전)",
+    steps: [
+      { src: "f1_team_intro", t: "게임 회사처럼", cap: "게임 회사처럼 직무를 나눠, AI 전문가들이 보드에서 의논하고 사람이 결정하도록 짰습니다. 아직 한 번도 돌리지 않았습니다.",
+        co: [["직무를 나눈 AI 전문가 팀 · 결정은 사람", 403, 171, 946, 68, 0.4, 2.4, "below"], ["누적 실행 0회 · 아직 실행 전", 1422, 734, 458, 100, 0.9, 2.4],
+             ["총괄 PD", 403, 202, 474, 497, 4.2, null, "in"], ["게임 디렉터", 901, 202, 474, 497, 4.6, null, "in"], ["시나리오 기획", 1398, 202, 474, 497, 5.0, null, "in"]] },
+      { src: "f2_team_floor", t: "직무마다 한 자리", cap: "기획, 교수설계, 사실 검수, 프로그래밍, QA까지. 직무마다 모니터 한 대씩 두었습니다. 모두 대기 상태입니다.",
+        co: [["시스템 · 밸런스", 403, 668, 474, 412, 0.2, 1.8, "in"], ["레벨 · 미니게임", 901, 668, 474, 412, 0.2, 1.8, "in"], ["교수설계 · 학습평가", 1398, 668, 474, 412, 0.2, 1.8, "in"],
+             ["안전 사실 검수", 403, 393, 474, 143, 6.9], ["Unity 프로그래머", 901, 393, 474, 143, 7.0], ["QA · 테스트", 1398, 393, 474, 143, 7.1]] },
+      { src: "f3_team_gates", t: "관문 다섯 개", cap: "관문 다섯 개는 통과 조건만 적어 둔 상태입니다. 마지막 릴리스는 사람만 승인하게 했습니다. 통과한 관문은 아직 없습니다.",
+        co: [["아직 통과 0개", 395, 240, 922, 60, 0.4], ["1 콘셉트 · 승인: 사실 검수", 395, 314, 277, 568, 1.2, null, "below"], ["3 · 4 · 통과 조건 (진행 전)", 996, 314, 577, 568, 2.2, null, "below"], ["5 릴리스 · 승인: 사람", 1596, 314, 277, 568, 3.2, null, "below"]] },
+    ],
+  },
+};
+
+VS.subway = {
+  title: "지하철 비상 개폐 장치", kicker: "원시드로 만든 시제품 · 출품 게임에는 없음", chip: "단계",
+  video: "media/subway.mp4", volume: 0.4,
+  steps: [
+    {
+      "t": "사고로 정차",
+      "a": 0.2,
+      "b": 4,
+      "cap": "터널에서 멈춘 열차. 안내방송은 \"승무원 안내에 따라 주십시오\"."
+    },
+    {
+      "t": "문이 안 열림",
+      "a": 4,
+      "b": 10,
+      "cap": "열림 버튼을 눌러도 문이 열리지 않습니다."
+    },
+    {
+      "t": "비상 개폐 장치",
+      "a": 10,
+      "b": 16,
+      "cap": "평소 문 옆에 보이던 빨간 덮개, 비상 개폐 장치를 찾습니다."
+    },
+    {
+      "t": "순서 고르기",
+      "a": 16,
+      "b": 22,
+      "cap": "승무원 지시가 나온 뒤에 덮개를 열고 손잡이를 당기는 순서를 고릅니다."
+    },
+    {
+      "t": "덮개 · 손잡이",
+      "a": 22,
+      "b": 32,
+      "cap": "덮개를 열고 손잡이를 아래로 당깁니다. 문이 살짝 풀립니다."
+    },
+    {
+      "t": "반대편 선로",
+      "a": 32,
+      "b": 37,
+      "cap": "문틈으로 반대편 선로에 열차가 오는지 먼저 살핍니다."
+    },
+    {
+      "t": "문 열기",
+      "a": 37,
+      "b": 45.5,
+      "cap": "양손으로 밀어 문을 엽니다. (툴로 만든 시제품 화면)"
+    }
+  ],
+};
+
+/* 결말 13가지 (Endings.cs 의 제목 그대로) */
+const ENDINGS = ["남쪽에서 온 편지","국도의 끝","같은 속도로","두 번째 버스","지킨 사람","남은 손","불 꺼진 단지의 공동 부엌","다시 문을 연 가게","물길을 잇는 사람","확인된 것만 적는 사람","닫힌 문","짧고 정확한 한 줄","돌봄 순번표"];
+const TRUE_ENDING = 2;
+
+/* 그 결말까지의 기록: 실제 게임 화면 3장. line 은 그 일이 엔딩 문서·영상에 남긴 게임 원문.
+   ph: 사진이 무엇을 찍은 것인지(선택 그 순간의 화면이 아닐 때 밝힌다). chip: "doc" 이 결말로 이끈 선택(문서 목록에 있음) / "film" 엔딩 영상에 돌아옴 */
+const PILE = [
+  { img: "road_driver", c: "프롤로그 · D-3 · 물류센터", x: "출차하지 못한 김 기사님께 \"무슨 일 있으면 연락 주세요\" 문자를 보냅니다.", line: "국도에서 낯익은 화물차가 섰다. 문자를 받았던 김 기사님이었다.", chip: "doc", ph: "사진: 오프닝 영상 · 선택 화면 아님" },
+  { img: "road_radio",  c: "2장 · D-day · 정전된 밤", x: "불이 나가자, 휴대폰보다 먼저 라디오를 켜 안내를 듣습니다.", line: "정전이 되자 먼저 라디오를 켜 안내를 들었다.", chip: "doc", ph: "사진: 1장 라디오 연습 화면" },
+  { img: "elder",       c: "2장 · 경보가 울린 계단", x: "\"어르신, 부축해 드릴게요. 같이 천천히 내려가요.\"", line: "\"그날 정말 고마웠어요. 끼니 거르지 말아요.\" (304호 어르신)", chip: "film" },
+];
+
+/* 한 판을 처음부터 (엔딩 2 「국도의 끝」). 장면마다 실제 게임 화면 한 장.
+   ch: 위 줄의 칸, when/clock: 게임이 보여 주는 장·시각, did: 이 판의 플레이어가 한 일,
+   back: 그 일이 엔딩에서 돌아오는 게임 원문(src: 엔딩 문서 / 엔딩 영상), ph: 그 순간의 화면이 아닐 때 무엇을 찍은 것인지,
+   fx: 강조 상자 [x, y, w, h] (1920×1080 원본 화면 기준 픽셀) */
+const STORY_RAIL = ["프롤로그", "1장", "2장", "3장", "4장", "5장", "엔딩"];
+const STORY = [
+  { img: "01_driver_text", ch: "프롤로그", when: "프롤로그", clock: "D-3 17:30 · 물류센터", fx: [570, 708, 780, 148],
+    did: "출차하지 못한 김 기사님께 \"무슨 일 있으면 연락 주세요\" 문자를 보냅니다.",
+    back: ["엔딩 문서", "국도에서 낯익은 화물차가 섰다. 문자를 받았던 김 기사님이었다."] },
+  { img: "02_plan_board", ch: "1장", when: "1장 · 준비", clock: "D-2 저녁 · 계획표", fx: [1257, 375, 564, 240],
+    did: "경보 이틀 전, 계획표에서 '집 안 대비'를 골라 물을 받아 두고 비상식량을 확인합니다.", back: null },
+  { img: "03_blackout_radio", ch: "2장", when: "2장", clock: "D-day 저녁 · 정전", fx: [1050, 176, 770, 150],
+    did: "불이 나가자, 휴대폰보다 먼저 라디오를 켜 정전 안내를 듣습니다.",
+    back: ["엔딩 문서", "정전이 되자 먼저 라디오를 켜 안내를 들었다. (국민안전24 행동요령과 함께)"] },
+  { img: "04_airraid_alert", ch: "2장", when: "2장", clock: "D-day 20:05 · 공습경보", fx: [740, 356, 440, 404],
+    did: "공습경보 위급재난문자. 지하시설이나 건물 안으로 대피해야 합니다.", back: null },
+  { img: "05_elder_stairs", ch: "2장", when: "2장", clock: "D-day · 경보 속 3층 복도", fx: [680, 640, 560, 62],
+    did: "계단이 캄캄해 혼자 못 내려가는 304호 어르신을 부축해 함께 내려갑니다.",
+    back: ["엔딩 영상", "어르신이 \"그날 정말 고마웠어요\" 하고 안부를 전해 온다."] },
+  { img: "06_manager_window", ch: "2장", when: "2장", clock: "D-day · 1층 관리사무소", fx: [424, 840, 1076, 190],
+    did: "대피하는 길에 관리사무소 창구에 들러, 박 소장에게 대피 길과 연락 방법을 확인합니다.",
+    back: ["엔딩 문서", "대피하는 길에 관리사무소 창구에 들러 연락 방법을 정했다."] },
+  { img: "07_corridor_fire", ch: "3장", when: "3장", clock: "D+2 21:40 · 복도 화재", fx: [450, 700, 960, 100],
+    did: "이틀 뒤 밤, 복도에 불이 납니다. 그 어르신이 먼저 문을 두드려 알려 줍니다.",
+    back: ["엔딩의 회상 카드", "계단을 함께 내려간 어르신 → 먼저 문을 두드려, 불이 작을 때 알았다."] },
+  { img: "08_yoon_text", ch: "4장", when: "4장", clock: "D+6 · 윤 팀장의 문자", fx: [1032, 424, 366, 58],
+    did: "구호물자 분류를 도와 달라는 윤 팀장의 문자에 \"가능한 날 나가겠습니다\"라고 답합니다.",
+    back: ["엔딩 문서", "구호물자 분류를 도와 달라는 윤 팀장의 문자에 가능한 날 나가겠다고 답했다."] },
+  { img: "09_evac_walk_choice", ch: "5장", when: "5장", clock: "D+12 · 공식 대피", fx: [24, 486, 310, 30],
+    did: "공식 대피 날. 이 판은 버스를 기다리지 않고, 큰길 끝까지 걸어서 떠납니다.",
+    back: ["엔딩 문서", "버스를 기다리지 않고 걸어서 도시를 빠져나왔다."] },
+];
+/* 엔딩 뒤 게임 문서 단계를 보일지. false 면 엔딩 영상 → 맺음 (한 판 장면이 그 역할을 한다) */
+const ENDING_DOC = false;
+
+/* 엔딩 음악: 영상이 시작될 때 이 초부터 튼다 (곡 길이 약 108초, 끝이 맺음 카드 위에 오도록) */
+const BGM = { src: "media/bgm_walk.ogg", from: 62, volume: 0.9 };   // 국도의 끝 곡(108초). 영상 30초 + 문서 약 11초 + 맺음
+
+/* 질의응답 */
+const QA = [
+  { q:"AI 대회인데 게임 안에 AI가 없나요?", a:[
+    "의도한 설계입니다. 안전 문장은 <b>공식 출처 111건</b>에 고정했고, 게임이 도는 동안 AI가 문장을 쓰지 않습니다.",
+    "AI는 만드는 쪽에 썼습니다. 게임 코드(Claude Code + Unity MCP), 시연 영상, 다음 이야기를 쓰는 도구입니다." ]},
+  { q:"AI가 코드를 썼다면 팀은 무엇을 했나요?", a:[
+    "무엇을 만들고 뺄지 정하고, 조건을 붙여 지시하고, 결과를 <b>받아들일지 · 고칠지 · 버릴지</b> 정했습니다.",
+    "시험 팩을 출품 빌드에서 뺀 것도 사람의 결정입니다. 본편의 완성도에 집중하기로 했습니다.",
+    "강태현은 기획에 참여하고, 원작 웹판 베타테스트에서 31개를 지적했습니다." ]},
+  { q:"테스트도 AI가 썼다면, AI가 AI를 검사하는 것 아닌가요?", a:[
+    "그래서 한 겹으로 두지 않았습니다. 원작 웹 게임 출력과 대조하는 <b>골든 테스트</b>, 빌드를 실제로 켜는 <b>스모크 점검</b>, 기계적인 <b>출처 번호 대조</b>, 독립 검토, 그리고 사람의 결정입니다.",
+    "독립 검토도 Claude이므로 '외부 검증'이라고는 하지 않습니다." ]},
+  { q:"숫자를 정확히 말해 주세요.", a:[
+    "동결 태그 기준 <b>커밋 27개</b>, 모두 Claude 공동 작성 표기. 기간은 11월 17일부터 12월 10일까지입니다.",
+    "EditMode 테스트 <b>2,088개 · 통과 2,082 · 실패 0 · 건너뜀 6</b> (12월 10일 실행). 건너뛴 6개는 촬영용 저장을 만드는 도구입니다.",
+    "게임 코드 374파일 약 10만 9천 줄, 테스트 155파일 약 4만 2천 줄입니다." ]},
+  { q:"원시드로 만든 이야기가 지금 게임에 있나요?", a:[
+    "<b>지금 출품 게임에는 없습니다.</b> 화면은 시험 프로젝트 기록을 다시 튼 것입니다.",
+    "팩을 읽는 장치와 테스트 35개는 게임에 남아 있고 통과합니다. 출품 빌드에 실린 팩은 0개, 결말은 13개입니다." ]},
+  { q:"영상은 사람이 플레이한 건가요?", a:[
+    "모두 최종 빌드를 녹화한 화면입니다. 입력은 <b>촬영 레시피</b>가 키 입력으로 재생했고, 게임은 사람 입력과 똑같이 받습니다.",
+    "엔딩 영상과 문서는 게임의 <b>엔딩 미리보기 저장</b>으로 띄운 2번 결말 화면입니다. 기록 카드의 사진 중 두 장은 선택 화면이 아니라서 사진 아래에 무엇인지 적었습니다.",
+    "소화기 등의 레시피는 저장소에 있고, 라디오와 엔딩용 레시피는 이 노트북의 작업 폴더에 있습니다. 출품 빌드로 직접 해 보셔도 됩니다." ]},
+  { q:"학습 효과의 근거는요?", a:[
+    "사람 대상 효과 데이터는 <b>아직 없습니다.</b> 수치는 지어내지 않습니다.",
+    "수업 한 차시용 교사 모드(대표 장면 4개, 사전·사후 퀴즈)를 준비했고, 학교 시범 수업이 다음 단계입니다." ]},
+  { q:"멘토링은 어떻게 반영했나요?", a:[
+    "2차 멘토링의 <b>원소스 멀티유즈</b> 조언으로, 원래 계획에 없던 원시드를 만들어 공개했습니다.",
+    "한 시나리오를 수업 지도안, 카드뉴스 등 7가지 포맷으로 펼칩니다." ]},
+  { q:"2번 결말은 어떻게 열리나요? 학습 리포트의 숫자는요?", a:[
+    "5장 마지막 날, 버스를 타러 집결지에 가지 않고 <b>큰길 끝 통제선 밖으로 걸어 나가면</b> 열립니다. 대화창 선택이 아니라 걸어간 방향으로 정해집니다.",
+    "프롤로그에서 기사님께 문자를 보냈는지, 비상연락카드에 가족 번호를 적었는지에 따라 같은 결말의 장면과 문장이 바뀝니다.",
+    "학습 리포트의 %는 생존 확률이나 학습 효과가 아니라, <b>그 판에 기록된 행동 중 행동요령과 같았던 비율</b>입니다." ]},
+  { q:"학교에서 써도 되나요?", a:[
+    "적, 폭력, 부상 장면이 없습니다. 동네, 인물, 재난문자는 모두 가상입니다.",
+    "교사용 모드는 수업 한 차시에 맞춘 대표 장면 4개로 되어 있습니다." ]},
+];
+
+/* 앱 안 미리보기는 이 파일을 '스냅숏'으로 띄워서 영상·그림·글꼴을 못 읽는다(주소가 data: 로 시작).
+   그때는 로컬 서버(localhost:5199)가 켜져 있으면 그쪽으로 넘어가고, 아니면 여는 법을 알려 준다. */
+if (location.protocol !== 'http:' && location.protocol !== 'https:' && location.protocol !== 'file:') {
+  const probe = new Image();
+  probe.onload = () => location.replace('http://localhost:5199/' + location.hash);
+  probe.onerror = () => { const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:999;padding:18px 24px;background:#f5b13d;color:#1a1204;font:600 20px/1.5 sans-serif';
+    d.textContent = '이 미리보기에서는 게임 화면과 영상이 나오지 않습니다. 같은 폴더의 「open-deck.bat」을 더블클릭하거나, index.html을 크롬에서 직접 여세요.';
+    document.body.appendChild(d); };
+  probe.src = 'http://localhost:5199/media/bg_street.jpg?' + Date.now();
+}
+
+/* ============================================================ 엔진 ============================================================ */
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const stage = $("#stage");
+function fit(){ const k = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `scale(${k})`; }
+addEventListener("resize", fit); fit();
+
+/* 4분에 맞춘 단계 (원래 단계는 위 상수에 그대로 있음) */
+VS.radio.steps = [VS.radio.steps[1], Object.assign({}, VS.radio.steps[6], { b: 54 })];
+VS.ext.steps = [3, 4, 6].map(i => VS.ext.steps[i]);
+/* 지하철: 툴 시제품을 본편 실습 화면 형식으로 다시 만든 녹화 (studio/subway-bench 브랜치, 출품 빌드에는 없음) */
+VS.subway.video = "media/subway_game.mp4";
+VS.subway.kicker = "툴 시제품을 본편 실습 화면으로 다시 만든 장면 · 출품 게임에는 없음";
+VS.subway.steps = [
+  { t: "문이 안 열림", a: 4.9, b: 10.7, cap: "문 옆 열림 버튼을 눌러도 문은 열리지 않습니다." },
+  { t: "덮개 · 손잡이", a: 17.0, b: 29.2, cap: "승무원 안내가 나온 뒤 덮개를 열고, 노란 손잡이를 끝까지 돌립니다. 문이 풀려 틈이 생깁니다." },
+  { t: "반대편 선로", a: 31.7, b: 34.7, cap: "문틈으로 반대편 선로에 다가오는 열차가 없는지 먼저 봅니다." },
+  { t: "문 열기", a: 34.9, b: 43.5, cap: "양손으로 밀어 문을 옆으로 엽니다." },
+];
+
+/* ---- 슬라이드 만들기 ---- */
+for (const sec of $$(".vs")) {
+  const d = VS[sec.dataset.vs];
+  sec.dataset.steps = d.steps.length;
+  sec.innerHTML = `<div class="vwrap">${d.video ? `<video src="${d.video}" playsinline preload="auto"></video>` : `<img class="still" src="${d.still}" alt="">`}</div>
+    <div class="head"><span>${d.kicker}</span>${d.title}</div><div class="cap"></div>
+    <div class="rail">${d.steps.map((s, i) => `<div class="chip${s.real ? " real" : ""}"><div class="i">${d.chip || (s.real ? "실전" : "연습")} ${i + 1}</div><div class="t">${s.t}</div></div>`).join("")}</div>`;
+}
+if ($("#egrid")) $("#egrid").innerHTML = ENDINGS.map((t, i) => `<div class="e${i + 1 === TRUE_ENDING ? " true" : ""}"><div class="no tabnum">${String(i + 1).padStart(2, "0")}</div><div class="tt">${t}</div></div>`).join("");
+if ($("#story")) { // 한 판을 처음부터
+  const sec = $("#story"), k = 1536 / 1920;
+  $(".rail", sec).innerHTML = STORY_RAIL.map(c => `<div data-ch="${c}">${c}</div>`).join("");
+  STORY.forEach((c, i) => { const el = document.createElement("div"); el.className = "sc"; el.dataset.i = i + 1; el.style.zIndex = 10 + i;
+    el.innerHTML = `<img src="media/story/${c.img}.jpg" alt="" loading="eager">${c.ph ? `<div class="ph">${c.ph}</div>` : ""}`
+      + (c.fx ? `<div class="fx" style="left:${c.fx[0] * k}px;top:${c.fx[1] * k}px;width:${c.fx[2] * k}px;height:${c.fx[3] * k}px"></div>` : "");
+    sec.insertBefore(el, $(".band", sec)); });
+  sec.dataset.steps = STORY.length;
+}
+if (!ENDING_DOC) $(".slide.ending").dataset.steps = 1;
+if ($("#pile")) { // 기록 카드 4장: 2×2 자리에 엇갈린 순서로 놓는다
+  const slots = [[230, 56], [1030, 62], [630, 590]], rot = [-1.6, 1.8, -1.0];
+  const pile = $("#pile");
+  PILE.forEach((c, i) => { const el = document.createElement("div"); el.className = "pc"; el.dataset.i = i + 1; el.dataset.rot = rot[i];
+    el.style.left = slots[i][0] + "px"; el.style.top = slots[i][1] + "px"; el.style.zIndex = 10 + i;
+    el.innerHTML = `<img src="media/choices/${c.img}.jpg" alt=""><div class="chip${c.chip === "film" ? " film" : ""}">${c.chip === "film" ? "엔딩 영상에 돌아옴" : "이 결말로 이끈 선택"}</div>${c.ph ? `<div class="ph">${c.ph}</div>` : ""}<div class="t"><i>${c.c}</i><span>${c.x}</span><u><b>결말에 남은 문장</b>${c.line}</u></div>`;
+    pile.insertBefore(el, $(".unlockcard", pile)); });
+  pile.dataset.steps = PILE.length + 1;
+}
+// 전체 화면 녹화 장
+for (const sec of $$(".fs")) {
+  const d = FS[sec.dataset.fs]; sec.dataset.steps = d.steps.length;
+  sec.innerHTML = d.steps.map((st, i) => `<video data-i="${i + 1}" src="media/studio/${st.src}.mp4" muted playsinline preload="auto"></video>`).join("")
+    + d.steps.map((st, i) => st.co.map(c => `<div class="co${c[7] ? " " + c[7] : ""}" data-i="${i + 1}" data-a="${c[5]}" data-b="${c[6] == null ? 999 : c[6]}" style="left:${c[1]}px;top:${c[2]}px;width:${c[3]}px;height:${c[4]}px"><b>${c[0]}</b></div>`).join("")).join("")
+    + `<div class="bar"><div class="n"></div><div class="c"></div><div class="tag">${d.tag}</div></div>`;
+  d.steps.forEach((st, i) => { if (!st.from) return; const v = $(`video[data-i="${i + 1}"]`, sec); v.addEventListener("loadedmetadata", () => { v.currentTime = st.from; }, { once: true }); });
+}
+$("#qlist").innerHTML = QA.map((q, i) => `<div class="qi" data-q="${i}"><kbd>${(i + 1) % 10}</kbd><span>${q.q}</span></div>`).join("");
+QA.forEach((q, i) => {
+  const s = document.createElement("section"); s.className = "slide qa"; s.dataset.name = "Q" + (i + 1);
+  s.innerHTML = `<div class="kicker"><b>Q${i + 1}</b>질의응답</div><h2>${q.q}</h2><ul>${q.a.map(x => `<li>${x}</li>`).join("")}</ul>`;
+  stage.insertBefore(s, $("#bar"));
+});
+
+const slides = $$(".slide");
+const QINDEX = slides.indexOf($("#qindex"));
+const MAIN_LAST = QINDEX - 1;
+let cur = 0, step = 0, muted = false, t0 = null, holdUntil = 0;
+const maxStep = i => +(slides[i].dataset.steps || 0);
+
+/* ---- 영상 구간 재생 ---- */
+const watchers = new Map();
+function stopSeg(v){ if (watchers.has(v)) cancelAnimationFrame(watchers.get(v)); watchers.delete(v); v.pause(); }
+function playSeg(v, a, b){ stopSeg(v); v.currentTime = a; const p = v.play(); if (p) p.catch(() => {});
+  const tick = () => { if (v.currentTime >= b || v.ended) { v.pause(); watchers.delete(v); return; } watchers.set(v, requestAnimationFrame(tick)); };
+  watchers.set(v, requestAnimationFrame(tick)); }
+
+let bgm = null, bgmFade = null;
+function fadeTo(a, target, ms, then){ clearInterval(bgmFade); const from = a.volume, n = Math.max(1, ms / 50); let k = 0;
+  bgmFade = setInterval(() => { k++; a.volume = Math.max(0, Math.min(1, from + (target - from) * k / n)); if (k >= n) { clearInterval(bgmFade); then && then(); } }, 50); }
+
+const hooks = {
+  intro: { enter(){ const v = $("#v-intro"); v.currentTime = 0; const p = v.play(); if (p) p.catch(() => {}); }, leave(){ $("#v-intro").pause(); } },
+  vs: {
+    step(s, dir, sec){ const d = VS[sec.dataset.vs], v = $("video", sec), cap = $(".cap", sec);
+      $$(".chip", sec).forEach((c, i) => { c.classList.toggle("done", i < s - 1); c.classList.toggle("now", i === s - 1); });
+      if (s === 0) { cap.classList.remove("on"); if (v) { stopSeg(v); v.currentTime = d.steps[0].a || 0; } return; }
+      const st = d.steps[s - 1]; cap.innerHTML = st.cap; cap.classList.add("on");
+      if (!v) return;
+      v.muted = muted || !!d.muted; v.volume = d.volume ?? 0.4; v.playbackRate = st.rate || 1;
+      if (dir > 0) playSeg(v, st.a, st.b); else { stopSeg(v); v.currentTime = st.b - 0.05; } },
+    leave(sec){ const v = $("video", sec); if (v) stopSeg(v); },
+  },
+  egrid: { step(s){ $("#egrid").classList.toggle("pick", s >= 1); } },
+  pile: {
+    step(s){ const open = s > PILE.length;
+      $$("#pile .pc").forEach(el => { const i = +el.dataset.i, on = i <= s; el.classList.toggle("on", on); el.classList.toggle("fresh", i === s);
+        el.style.transform = on ? `rotate(${el.dataset.rot}deg)` : ""; });
+      $("#pile").classList.toggle("unlock", open); },
+  },
+  story: {
+    step(s, dir, sec){ const band = $(".band", sec);
+      sec.classList.toggle("go", s >= 1);
+      $$(".sc", sec).forEach(el => { const i = +el.dataset.i, d = Math.min(4, s - i); el.classList.toggle("on", i <= s); el.classList.toggle("top", i === s); el.classList.toggle("under", i < s);
+        el.style.transform = i < s ? `translate(${-d * 16}px, ${-d * 7}px) scale(${1 - d * 0.015})` : ""; });   // 덮인 장면은 뒤로 조금씩 밀려 쌓인다
+      const c = STORY[s - 1], at = c ? STORY_RAIL.indexOf(c.ch) : -1;
+      $$(".rail div", sec).forEach((d, i) => { d.classList.toggle("now", i === at); d.classList.toggle("past", at >= 0 && i < at); });
+      clearTimeout(sec._t); band.classList.add("swap");
+      if (!c) return;
+      sec._t = setTimeout(() => {
+        $(".when", band).innerHTML = `${c.when}<small>${c.clock}</small>`;
+        $(".did", band).textContent = c.did;
+        $(".back", band).innerHTML = c.back ? `<b>${c.back[0]}에서</b>${c.back[1]}` : "";
+        band.classList.remove("swap"); }, dir > 0 ? 380 : 0); },
+    leave(sec){ clearTimeout(sec._t); },
+  },
+  fs: {
+    step(s, dir, sec){ const d = FS[sec.dataset.fs], idx = Math.max(1, s), st = d.steps[idx - 1]; cancelAnimationFrame(sec._raf);
+      $$("video", sec).forEach(v => { const on = +v.dataset.i === idx; v.classList.toggle("on", on); if (!on) v.pause(); });
+      const v = $(`video[data-i="${idx}"]`, sec), cos = $$(`.co[data-i="${idx}"]`, sec);
+      $$(".co", sec).forEach(c => { if (+c.dataset.i !== idx) c.classList.remove("on"); });
+      $(".bar .n", sec).innerHTML = s === 0 ? d.name : `<i>${idx} / ${d.steps.length}</i>${st.t}`;
+      $(".bar .c", sec).textContent = s === 0 ? d.title : st.cap;
+      if (s === 0) { v.pause(); v.currentTime = st.from || 0; cos.forEach(c => c.classList.remove("on")); return; }
+      if (dir > 0) { v.currentTime = st.from || 0; const p = v.play(); if (p) p.catch(() => {}); }
+      else { v.pause(); const toEnd = () => { if (slides[cur] === sec && step === s && v.paused) v.currentTime = Math.max(0, v.duration - 0.05); }; if (v.readyState >= 1) toEnd(); else v.addEventListener("loadedmetadata", toEnd, { once: true }); }
+      const tick = () => { const t = v.currentTime;
+        cos.forEach(c => { const a = +c.dataset.a, b = +c.dataset.b; c.classList.toggle("on", t >= a && t <= b); });
+        sec._raf = requestAnimationFrame(tick); };
+      tick(); },
+    leave(sec){ cancelAnimationFrame(sec._raf); $$("video", sec).forEach(v => v.pause()); },
+  },
+  ending: {
+    timers: [],
+    clear(){ this.timers.forEach(clearTimeout); this.timers = []; },
+    enter(sec, dir){ const v = $("#v-end"); this.clear(); sec.classList.remove("done", "play", "doc-on", "fin-on"); $$(".doc [data-t], .fc", sec).forEach(e => e.classList.remove("on"));
+      v.onended = () => { if (slides[cur] === sec && step === 0) { holdUntil = performance.now() + 1500; show(cur, 1, 1); } };     // 영상이 끝나면 게임처럼 엔딩 문서로
+      v.ontimeupdate = () => { const t = v.currentTime; $$(".fc", sec).forEach(e => e.classList.toggle("on", step === 0 && t >= +e.dataset.a && t <= +e.dataset.b)); };
+      if (dir < 0) return;
+      holdUntil = performance.now() + 700;
+      v.currentTime = 0; v.muted = true;
+      this.timers.push(setTimeout(() => { if (slides[cur] !== sec) return; sec.classList.add("play"); const p = v.play(); if (p) p.catch(() => {}); }, 500));
+      if (!bgm) { bgm = new Audio(BGM.src); bgm.preload = "auto"; }
+      try { bgm.currentTime = BGM.from; } catch (e) {}
+      bgm.volume = 0; const p = bgm.play(); if (p) p.catch(() => {}); fadeTo(bgm, muted ? 0 : BGM.volume, 2500); },
+    step(s, dir, sec){ const v = $("#v-end"); const keep = s === 0 && dir > 0; if (!keep) this.clear();
+      sec.classList.toggle("doc-on", ENDING_DOC && s >= 1); sec.classList.toggle("fin-on", s === (ENDING_DOC ? 2 : 1));
+      if (s === 0) { if (dir < 0) { sec.classList.add("play"); if (v.paused && !v.ended) { const p = v.play(); if (p) p.catch(() => {}); } if (bgm && !bgm.paused) fadeTo(bgm, muted ? 0 : BGM.volume, 900); } return; }
+      $$(".fc", sec).forEach(e => e.classList.remove("on"));
+      this.timers.push(setTimeout(() => v.pause(), 1300));
+      const marks = $$(".doc [data-t]", sec);
+      if (s === 1 && dir > 0) { marks.forEach(e => { e.classList.remove("on"); this.timers.push(setTimeout(() => e.classList.add("on"), +e.dataset.t)); }); }
+      else marks.forEach(e => e.classList.add("on"));
+      if (bgm && !bgm.paused) fadeTo(bgm, muted ? 0 : (ENDING_DOC && s === 1 ? BGM.volume * 0.4 : BGM.volume), 900); },   // 문서 설명 동안은 음악을 낮춘다
+    leave(sec){ const v = $("#v-end"); this.clear(); holdUntil = 0; v.pause(); v.onended = null; v.ontimeupdate = null; sec.classList.remove("play"); if (bgm) fadeTo(bgm, 0, 800, () => bgm.pause()); },
+  },
+};
+const hookOf = i => hooks[slides[i].dataset.hook] || {};
+
+/* ---- 이동 ---- */
+function hud(){ const s = t0 === null ? 0 : Math.floor((Date.now() - t0) / 1000);
+  $("#hud").textContent = `${slides[cur].dataset.name} · 남은 Space ${maxStep(cur) - step} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+setInterval(hud, 1000);
+function paint(){
+  const sec = slides[cur];
+  $$("[data-step]", sec).forEach(el => el.classList.toggle("on", +el.dataset.step <= step));
+  $("#bar").style.width = cur > MAIN_LAST ? "0" : (100 * (cur + (maxStep(cur) ? step / (maxStep(cur) + 1) : 0)) / (MAIN_LAST + 1)) + "%";
+  history.replaceState(null, "", "#" + cur + "." + step);
+  hud();
+}
+function show(i, s, dir){
+  if (i !== cur) { const h = hookOf(cur); h.leave && h.leave(slides[cur]); slides[cur].classList.remove("cur"); cur = i; slides[cur].classList.add("cur"); const n = hookOf(cur); n.enter && n.enter(slides[cur], dir); }
+  step = s; paint(); const h = hookOf(cur); h.step && h.step(step, dir, slides[cur]);
+}
+function next(){ if (slides[cur].dataset.hook === "ending" && performance.now() < holdUntil) return;   // 방금 자동으로 넘어간 직후의 Space 는 버린다
+  if (t0 === null) t0 = Date.now();
+  if (step < maxStep(cur)) return show(cur, step + 1, 1);
+  if (cur >= MAIN_LAST) return show(QINDEX, 0, 1);      // 엔딩 뒤, 그리고 Q&A 장에서는 목록으로
+  show(cur + 1, 0, 1); }
+function prev(){
+  if (step > 0) return show(cur, step - 1, -1);
+  if (cur > QINDEX) return show(QINDEX, 0, -1);
+  if (cur > 0) show(cur - 1, maxStep(cur - 1), -1); }
+
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if ($("#help").classList.contains("on")) { $("#help").classList.remove("on"); e.preventDefault(); return; }
+  if (k === " " || k === "ArrowRight" || k === "PageDown" || k === "Enter") { e.preventDefault(); if (!e.repeat) next(); }
+  else if (k === "ArrowLeft" || k === "PageUp" || k === "Backspace") { e.preventDefault(); if (!e.repeat) prev(); }
+  else if (k === "f" || k === "F") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+  else if (k === "q" || k === "Q") show(QINDEX, 0, 1);
+  else if (k === "Home") show(0, 0, -1);
+  else if (k === "h" || k === "H") { $("#hud").classList.toggle("hide"); $("#bar").classList.toggle("hide"); }
+  else if (k === "m" || k === "M") { muted = !muted; $$(".vs").forEach(sec => { const v = $("video", sec); if (v) v.muted = muted || !!VS[sec.dataset.vs].muted; }); if (bgm && !bgm.paused && slides[cur].dataset.hook === "ending") fadeTo(bgm, muted ? 0 : (step === 1 ? BGM.volume * 0.4 : BGM.volume), 150); }
+  else if (k === "?" || k === "/") $("#help").classList.add("on");
+  else if (/^[0-9]$/.test(k) && cur >= QINDEX) { const n = k === "0" ? 10 : +k; if (QA[n - 1]) show(QINDEX + n, 0, 1); }
+});
+$("#qlist").addEventListener("click", e => { const q = e.target.closest(".qi"); if (q) show(QINDEX + 1 + +q.dataset.q, 0, 1); });
+
+/* 시작 위치 (#슬라이드.단계 로 다시 열 수 있음) */
+(function(){ const m = /^#(\d+)\.(\d+)$/.exec(location.hash); let i = 0, s = 0; if (m) { i = Math.min(+m[1], slides.length - 1); s = Math.min(+m[2], maxStep(i)); }
+  cur = i; slides[cur].classList.add("cur"); const h = hookOf(cur);
+  /* 엔딩 장에서 다시 열면 단계 훅이 상태를 맞춘다 */
+  step = s; paint();
+  if (s === 0) { h.enter && h.enter(slides[cur], 1); h.step && h.step(0, 1, slides[cur]); }
+  else { if (slides[cur].dataset.hook === "intro") h.enter(slides[cur], -1); h.step && h.step(step, -1, slides[cur]); } })();
+</script>
+</body>
+</html>
