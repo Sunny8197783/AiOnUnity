@@ -64,6 +64,17 @@ namespace AiOn.Story
         public const string Note = "미리 준비한 상태에서 바로 시작합니다. 이어하기 저장은 바뀌지 않습니다.";
         public const string SoonLabel = "준비 중";
 
+        // ---------- 손으로 익히기 (the six hands-on benches in 3D), the list's last row ----------
+        // Not a prepared save: the row opens the hands-on gallery over the screen (as the title's own 손으로 익히기 button
+        // does), and closing the gallery comes back to this list. No run starts and no save is touched.
+
+        public const string HandsOnId = "handson";
+        public const string HandsOnNo = "3D";
+        public const string HandsOnMeta = "물건 6가지";
+        public const string HandsOnTitle = "손으로 익히기";
+        public const string HandsOnLine = "소화기, 라디오, 손전등, AED, 가스 밸브, 분전반을 3D로 돌려 보며 순서대로 직접 다뤄 봅니다.";
+        public const string HandsOnChip = "열기 ▶";
+
         public static readonly IReadOnlyList<DemoMoment> Moments = new[]
         {
             new DemoMoment { Id = "twentytwo", No = "1장", Chapter = "prep", Key = Prep.TwentyTwoResume, Title = "22분", When = "D-1 목 06:41",

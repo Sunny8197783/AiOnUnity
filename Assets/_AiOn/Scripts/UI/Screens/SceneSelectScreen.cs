@@ -52,6 +52,13 @@ namespace AiOn.UI
                 if (first == null) first = b;
             }
 
+            // 손으로 익히기: the six hands-on benches in 3D, opened over this screen (the list stays when it closes)
+            var hands = Rows.Row(list, "Moment_" + SceneSelect.HandsOnId, true, SceneSelect.HandsOnNo, SceneSelect.HandsOnMeta,
+                SceneSelect.HandsOnTitle, SceneSelect.HandsOnLine, UiKit.Teal, 190, SceneSelect.HandsOnChip);
+            hands.onClick.AddListener(OpenHandsOn);
+            _ring.Add(hands);
+            if (first == null) first = hands;
+
             // the ending epilogues (competition upgrade): their own list, one per last-day path
             if (_epilogues != null && _epilogues.Count > 0)
             {
@@ -75,6 +82,16 @@ namespace AiOn.UI
             UiKit.At((RectTransform)close.transform, W - 40 - 240, btnY, 240, btnH);
             _ring.Add(close);
             if (first) _ring.Focus((RectTransform)first.transform); else _ring.Focus((RectTransform)close.transform);
+        }
+
+        async void OpenHandsOn()
+        {
+            if (_child) return;
+            MenuBits.Cue();
+            _child = true;
+            try { await AiOn.UI.HandsOn.HandsOnGalleryScreen.Open(); }
+            catch (System.Exception e) { Debug.LogException(e); }
+            finally { _child = false; _childFrame = Time.frameCount; }
         }
 
         protected override void Update()
